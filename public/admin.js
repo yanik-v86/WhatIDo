@@ -23,6 +23,7 @@ function doLogout() {
 const NAV = [
   { page: 'dashboard', label: 'Дашборд' },
   { page: 'journal', label: 'Журнал' },
+  { page: 'trash', label: 'Корзина' },
   { page: 'files', label: 'Файлы' },
   { page: 'links', label: 'Ссылки' },
   { page: 'students', label: 'Ученики' },

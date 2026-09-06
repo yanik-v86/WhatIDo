@@ -282,8 +282,9 @@ async function saveEdit() {
 }
 
 async function delEntry(id) {
-  if (!confirm('Удалить запись?')) return;
+  if (!confirm('Переместить запись в корзину? Файлы и фото сохранятся.')) return;
   await fetch(`${API}/api/entries/${id}`, { method: 'DELETE', headers: hdr() });
+  showToast('Запись перемещена в корзину');
   loadEntries();
 }
 

@@ -44,3 +44,16 @@ CREATE TABLE IF NOT EXISTS project_files (
 UPDATE project_files SET token = md5(random()::text || clock_timestamp()::text) WHERE token IS NULL;
 ALTER TABLE project_files ALTER COLUMN token SET NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS project_files_token_key ON project_files(token);
+
+ALTER TABLE entries ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+
+CREATE TABLE IF NOT EXISTS group_photos (
+  id SERIAL PRIMARY KEY,
+  group_id INT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  photo_path VARCHAR(255) NOT NULL,
+  caption TEXT,
+  taken_at DATE,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_group_photos_group_id ON group_photos(group_id);

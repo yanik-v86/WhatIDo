@@ -44,3 +44,11 @@ INSERT INTO groups (name) VALUES
   ('Intermediate'),
   ('Advanced')
 ON CONFLICT (name) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS project_files (
+  id SERIAL PRIMARY KEY,
+  entry_id INT NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+  path VARCHAR(255) NOT NULL,
+  name VARCHAR(255) NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT now()
+);

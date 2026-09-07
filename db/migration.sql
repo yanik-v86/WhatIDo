@@ -45,6 +45,9 @@ UPDATE project_files SET token = md5(random()::text || clock_timestamp()::text) 
 ALTER TABLE project_files ALTER COLUMN token SET NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS project_files_token_key ON project_files(token);
 
+ALTER TABLE project_files ALTER COLUMN entry_id DROP NOT NULL;
+ALTER TABLE project_files ADD COLUMN IF NOT EXISTS detached_at TIMESTAMPTZ;
+
 ALTER TABLE entries ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
 
 CREATE TABLE IF NOT EXISTS group_photos (

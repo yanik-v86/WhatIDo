@@ -113,11 +113,34 @@ function isImageFile(name) {
 
 function filesHTML(files) {
   if (!files || !files.length) return '';
-  return `<div class="entry-files">${files.map(f =>
-    isImageFile(f.name)
+  return `<div class="entry-files">${files.map(f => {
+    const link = isImageFile(f.name)
       ? `<a class="f-link" href="#" onclick="showImg('${API}/api/files/${f.token}');return false;" title="Открыть">${esc(f.name)}</a>`
-      : `<a class="f-link" href="${API}/api/files/${f.token}" download title="Скачать">${esc(f.name)}</a>`
-  ).join('')}</div>`;
+      : `<a class="f-link" href="${API}/api/files/${f.token}" download title="Скачать">${esc(f.name)}</a>`;
+    return `<span class="f-item">${link}<button class="f-detach" onclick="detachFile(${f.id})" title="Открепить файл">✕</button></span>`;
+  }).join('')}</div>`;
+}
+
+function findFile(id) {
+  for (const e of currentEntries) {
+    const f = (e.files || []).find(x => x.id === id);
+    if (f) return f;
+  }
+  return null;
+}
+
+async function detachFile(id) {
+  const f = findFile(id);
+  if (!f) return;
+  if (!confirm(`Открепить файл «${f.name}» от записи? Он переместится в «Файлы → Откреплённые».`)) return;
+  const res = await fetch(`${API}/api/files/${id}/detach`, { method: 'POST', headers: hdr() });
+  if (res.ok) {
+    showToast('Файл откреплён');
+    loadEntries();
+  } else {
+    const err = await res.json().catch(() => ({}));
+    alert(err.error || 'Ошибка');
+  }
 }
 
 function gridEntryHTML(e) {

@@ -6,13 +6,11 @@ services:
     environment:
       POSTGRES_DB: whereldo
       POSTGRES_USER: app
-      POSTGRES_PASSWORD: app
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
       TZ: Europe/Moscow
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
-    ports:
-      - "5432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U app -d whereldo"]
       interval: 2s
@@ -21,11 +19,12 @@ services:
 
   app:
     build: .
+    # --- Публикация портов через reverse-proxy (Caddy), см. сервис caddy ниже ---
     ports:
       - "3000:3000"
       - "3443:3443"
     environment:
-      DATABASE_URL: postgres://app:app@db:5432/whereldo
+      DATABASE_URL: postgres://app:${DB_PASSWORD}@db:5432/whereldo
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       TZ: Europe/Moscow
     depends_on:
@@ -34,5 +33,36 @@ services:
     volumes:
       - ./uploads:/app/uploads
 
+  # --- Настоящий TLS (Let's Encrypt) перед публичным запуском ---
+  #
+  # Расскомментируйте сервис caddy, скопируйте Caddyfile.example в Caddyfile,
+  # замените yourdomain.example на реальный домен и в app замените блок ports:
+  #
+  #   expose:
+  #     - "3000"
+  #     - "3443"
+  #   ports:
+  #     - "127.0.0.1:3000:3000"
+  #     - "127.0.0.1:3443:3443"     (и удалить внешние "3000:3000" / "3443:3443")
+  #
+  # Затем: docker compose up -d --build
+  #
+  # caddy:
+  #   image: caddy:2-alpine
+  #   restart: unless-stopped
+  #   ports:
+  #     - "80:80"
+  #     - "443:443"
+  #   environment:
+  #     DOMAIN: yourdomain.example          # ЗАМЕНИТЕ на реальный домен
+  #   volumes:
+  #     - ./Caddyfile:/etc/caddy/Caddyfile:ro
+  #     - caddy_data:/data
+  #     - caddy_config:/config
+  #   depends_on:
+  #     - app
+
 volumes:
   pgdata:
+  # caddy_data:
+  # caddy_config:

@@ -1,7 +1,9 @@
 const express = require('express');
 const { Pool, types } = require('pg');
 const multer = require('multer');
-const cors = require('cors');
+const rateLimit = require('express-rate-limit');
+const helmet = require('helmet');
+
 const https = require('https');
 const path = require('path');
 const fs = require('fs');
@@ -12,9 +14,37 @@ types.setTypeParser(1082, v => v);
 const app = express();
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin';
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Слишком много запросов. Попробуйте позже.' },
+});
 
-app.use(cors());
+const entryLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Слишком много запросов. Подождите немного.' },
+});
+
+const fileLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Слишком много запросов. Попробуйте позже.' },
+});
+
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+if (!ADMIN_PASSWORD) {
+  console.error('FATAL: ADMIN_PASSWORD environment variable is not set. Refusing to start.');
+  process.exit(1);
+}
+
+app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json());
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 app.use(express.static(path.join(__dirname, 'public')));
@@ -33,6 +63,10 @@ function fixFilename(str) {
   }
 }
 
+const BLOCKED_EXT = /\.(?:html?|js|mjs|cjs|svg|xml|json|map|wasm|php\d?|phtml|asp|aspx|jsp|sh|bat|cmd|cgi|exe|dll|com|msi|scr|hta|vbs|py|r|rb|htaccess)$/i;
+const ALLOWED_IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.avif', '.ico']);
+const MAX_TOTAL_UPLOAD_BYTES = 30 * 1024 * 1024;
+
 const upload = multer({
   storage: multer.diskStorage({
     destination: (_, __, cb) => {
@@ -48,8 +82,14 @@ const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     file.originalname = fixFilename(file.originalname);
-    if (file.fieldname === 'photo' && !file.mimetype.startsWith('image/')) cb(new Error('Only images'));
-    else cb(null, true);
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (file.fieldname === 'photo') {
+      if (!file.mimetype || !file.mimetype.startsWith('image/') || !ALLOWED_IMAGE_EXT.has(ext)) {
+        return cb(new Error('Only images'));
+      }
+    }
+    if (ext && BLOCKED_EXT.test(ext)) return cb(new Error('Not allowed extension'));
+    cb(null, true);
   },
 });
 
@@ -58,9 +98,15 @@ async function getSetting(key, def) {
   return rows.length ? rows[0].value : def;
 }
 
+const UPLOADS_DIR = path.join(__dirname, 'uploads');
+
 function safeUnlink(relPath) {
-  if (!relPath) return;
-  const fp = path.join(__dirname, String(relPath).replace(/^\/+/, ''));
+  if (!relPath || typeof relPath !== 'string') return;
+  const parts = String(relPath).replace(/\\/g, '/').replace(/^\/+/, '').split('/');
+  if (parts[0] === 'uploads') parts.shift();
+  if (!parts.length || parts.includes('..') || parts.includes('')) return;
+  const fp = path.resolve(UPLOADS_DIR, ...parts);
+  if (fp === UPLOADS_DIR || !fp.startsWith(UPLOADS_DIR + path.sep)) return;
   if (fs.existsSync(fp)) fs.unlinkSync(fp);
 }
 
@@ -105,7 +151,7 @@ app.get('/api/settings', requireAdmin, async (_, res) => {
   res.json(out);
 });
 
-app.get('/api/public-settings', async (_, res) => {
+app.get('/api/public-settings', apiLimiter, async (_, res) => {
   const keys = ['footer_left', 'footer_right'];
   const out = {};
   for (const k of keys) out[k] = await getSetting(k, '');
@@ -148,6 +194,104 @@ const uploadBackup = multer({
 });
 
 const SAFE_NAME = /^[\w,.()-]+$/;
+
+function isSafeUploadPath(p) {
+  if (typeof p !== 'string' || !p.startsWith('/uploads/')) return false;
+  const name = p.slice('/uploads/'.length);
+  return name !== '' && !name.includes('/') && !name.includes('..') && SAFE_NAME.test(name);
+}
+
+function reqInt(v) {
+  const n = Number(v);
+  if (!Number.isInteger(n)) throw new Error('Invalid integer');
+  return n;
+}
+
+function optInt(v, lo = -Infinity, hi = Infinity) {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < lo || n > hi) throw new Error('Invalid integer');
+  return n;
+}
+
+function reqStr(v, max) {
+  if (typeof v !== 'string') throw new Error('Invalid string');
+  const s = v.trim();
+  if (!s || s.length > max) throw new Error('Invalid string length');
+  return s;
+}
+
+function optStr(v, max) {
+  if (v === null || v === undefined) return null;
+  return reqStr(v, max);
+}
+
+function optTs(v) {
+  if (v === null || v === undefined) return null;
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(v)) throw new Error('Invalid timestamp');
+  return v;
+}
+
+function optTime(v) {
+  if (v === null || v === undefined) return null;
+  if (typeof v !== 'string' || !/^\d{2}:\d{2}(:\d{2})?$/.test(v)) throw new Error('Invalid time');
+  return v;
+}
+
+function reqToken(v) {
+  if (typeof v !== 'string' || !/^[0-9a-f]{16,64}$/.test(v)) throw new Error('Invalid token');
+  return v;
+}
+
+function reqUploadPath(v, max) {
+  if (typeof v !== 'string' || v.length > max) throw new Error('Invalid path');
+  if (!isSafeUploadPath(v)) throw new Error('Invalid upload path');
+  return v;
+}
+
+function optUploadPath(v, max) {
+  if (v === null || v === undefined) return null;
+  return reqUploadPath(v, max);
+}
+
+function normalizeRestoreData(data) {
+  const groups = (data.groups || []).map(x => ({
+    id: reqInt(x.id),
+    name: reqStr(x.name, 100),
+    created_at: optTs(x.created_at),
+    day_of_week: optInt(x.day_of_week, 0, 6),
+    time_start: optTime(x.time_start),
+    time_end: optTime(x.time_end),
+  }));
+  const students = (data.students || []).map(x => ({
+    id: reqInt(x.id),
+    name: reqStr(x.name, 150),
+    created_at: optTs(x.created_at),
+    group_id: optInt(x.group_id, 0, 2147483647),
+  }));
+  const entries = (data.entries || []).map(x => ({
+    id: reqInt(x.id),
+    student_name: reqStr(x.student_name, 150),
+    group_id: reqInt(x.group_id),
+    description: reqStr(x.description, 100000),
+    photo_path: optUploadPath(x.photo_path, 255),
+    deleted_at: optTs(x.deleted_at),
+    created_at: optTs(x.created_at),
+  }));
+  const project_files = (data.project_files || []).map(x => ({
+    id: reqInt(x.id),
+    entry_id: optInt(x.entry_id, 0, 2147483647),
+    token: reqToken(x.token),
+    path: reqUploadPath(x.path, 255),
+    name: reqStr(x.name, 255),
+    created_at: optTs(x.created_at),
+  }));
+  const settings = {};
+  for (const [k, v] of Object.entries(data.settings || {})) {
+    settings[reqStr(k, 100)] = reqStr(String(v), 10000);
+  }
+  return { groups, students, entries, project_files, settings };
+}
 
 app.get('/api/backup', requireAdmin, async (_, res) => {
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'wido-bk-'));
@@ -211,37 +355,44 @@ app.post('/api/restore', requireAdmin, uploadBackup.single('backup'), async (req
     fs.rmSync(staging, { recursive: true, force: true });
     return res.status(400).json({ error: 'Неверный формат бэкапа' });
   }
+  let ndata;
+  try {
+    ndata = normalizeRestoreData(data);
+  } catch (e) {
+    fs.rmSync(staging, { recursive: true, force: true });
+    return res.status(400).json({ error: 'Неверный формат бэкапа: ' + e.message });
+  }
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     await client.query('DELETE FROM entries');
     await client.query('DELETE FROM students');
     await client.query('DELETE FROM groups');
-    for (const x of data.groups) {
+    for (const x of ndata.groups) {
       await client.query(
         'INSERT INTO groups (id, name, created_at, day_of_week, time_start, time_end) VALUES ($1,$2,$3,$4,$5,$6)',
-        [x.id, x.name, x.created_at, x.day_of_week ?? null, x.time_start ?? null, x.time_end ?? null]
+        [x.id, x.name, x.created_at, x.day_of_week, x.time_start, x.time_end]
       );
     }
-    for (const x of data.students) {
+    for (const x of ndata.students) {
       await client.query(
         'INSERT INTO students (id, name, created_at, group_id) VALUES ($1,$2,$3,$4)',
-        [x.id, x.name, x.created_at, x.group_id ?? null]
+        [x.id, x.name, x.created_at, x.group_id]
       );
     }
-    for (const x of data.entries) {
+    for (const x of ndata.entries) {
       await client.query(
         'INSERT INTO entries (id, student_name, group_id, description, photo_path, deleted_at, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-        [x.id, x.student_name, x.group_id, x.description, x.photo_path ?? null, x.deleted_at ?? null, x.created_at]
+        [x.id, x.student_name, x.group_id, x.description, x.photo_path, x.deleted_at, x.created_at]
       );
     }
-    for (const x of data.project_files || []) {
+    for (const x of ndata.project_files) {
       await client.query(
         'INSERT INTO project_files (id, entry_id, token, path, name, created_at) VALUES ($1,$2,$3,$4,$5,$6)',
         [x.id, x.entry_id, x.token, x.path, x.name, x.created_at]
       );
     }
-    for (const [k, v] of Object.entries(data.settings || {})) {
+    for (const [k, v] of Object.entries(ndata.settings)) {
       await client.query(
         'INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value',
         [k, String(v ?? '')]
@@ -326,7 +477,7 @@ app.delete('/api/links/:id', requireAdmin, async (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/share/:token', async (req, res) => {
+app.get('/api/share/:token', fileLimiter, async (req, res) => {
   const { rows } = await pool.query(
     `SELECT l.*, g.name AS group_name FROM share_links l
      LEFT JOIN groups g ON g.id = l.group_id WHERE l.token = $1`,
@@ -384,7 +535,7 @@ app.get('/s/:token', (req, res) => {
 });
 
 // --- Groups CRUD ---
-app.get('/api/groups', async (_, res) => {
+app.get('/api/groups', apiLimiter, async (_, res) => {
   const { rows } = await pool.query(
     `SELECT g.*, gp.photo_path AS cover_path
      FROM groups g
@@ -398,7 +549,7 @@ app.get('/api/groups', async (_, res) => {
   res.json(rows);
 });
 
-app.get('/api/groups/active', async (_, res) => {
+app.get('/api/groups/active', apiLimiter, async (_, res) => {
   const { rows } = await pool.query(`
     SELECT * FROM groups
     WHERE day_of_week IS NOT NULL
@@ -516,7 +667,7 @@ app.delete('/api/groups/:id/photos/:photoId', requireAdmin, async (req, res) => 
 });
 
 // --- Students CRUD ---
-app.get('/api/students', async (_, res) => {
+app.get('/api/students', apiLimiter, async (_, res) => {
   const { rows } = await pool.query(
     `SELECT s.*, g.name AS group_name FROM students s
      LEFT JOIN groups g ON g.id = s.group_id ORDER BY s.name`
@@ -640,7 +791,7 @@ app.get('/api/entries/:id/files', requireAdmin, async (req, res) => {
 });
 
 function isImageName(name) {
-  return /\.(jpe?g|png|gif|webp|bmp|avif|svg|ico)$/i.test(name || '');
+  return /\.(jpe?g|png|gif|webp|bmp|avif|ico)$/i.test(name || '');
 }
 
 app.get('/api/files', requireAdmin, async (req, res) => {
@@ -723,7 +874,7 @@ app.delete('/api/files/:id', requireAdmin, async (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/files/:token', async (req, res) => {
+app.get('/api/files/:token', fileLimiter, async (req, res) => {
   const { rows } = await pool.query('SELECT path, name FROM project_files WHERE token = $1', [req.params.token]);
   if (!rows.length) return res.status(404).json({ error: 'Not found' });
   const r = rows[0];
@@ -814,7 +965,16 @@ app.get('/api/dashboard', requireAdmin, async (req, res) => {
   });
 });
 
-app.post('/api/entries', upload.fields([{ name: 'photo', maxCount: 1 }, { name: 'files', maxCount: 10 }]), async (req, res) => {
+const entryFields = upload.fields([{ name: 'photo', maxCount: 1 }, { name: 'files', maxCount: 10 }]);
+app.post('/api/entries', entryLimiter, (req, res, next) => {
+  entryFields(req, res, (err) => {
+    if (!err) return next();
+    if (err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: 'Файл слишком большой (макс. 10 МБ)' });
+    if (err.message === 'Only images') return res.status(400).json({ error: 'Фото: допустимы только изображения (jpg, png, gif, webp, bmp, avif, ico)' });
+    if (err.message === 'Not allowed extension') return res.status(400).json({ error: 'Недопустимый тип файла (*.html, *.js, *.svg и т.п. запрещены)' });
+    return res.status(400).json({ error: 'Недопустимый файл' });
+  });
+}, async (req, res) => {
   const { student_name, group_id, description } = req.body;
   const photo = req.files?.photo?.[0] || null;
   const projectFiles = req.files?.files || [];
@@ -822,6 +982,24 @@ app.post('/api/entries', upload.fields([{ name: 'photo', maxCount: 1 }, { name: 
     removeUpload(photo);
     projectFiles.forEach(removeUpload);
     return res.status(400).json({ error: 'All fields required' });
+  }
+  const totalBytes = (photo?.size || 0) + projectFiles.reduce((s, f) => s + (f.size || 0), 0);
+  if (totalBytes > MAX_TOTAL_UPLOAD_BYTES) {
+    removeUpload(photo);
+    projectFiles.forEach(removeUpload);
+    return res.status(400).json({ error: 'Суммарный размер файлов слишком велик (макс. 30 МБ)' });
+  }
+  const gid = Number.parseInt(group_id, 10);
+  if (!Number.isInteger(gid)) {
+    removeUpload(photo);
+    projectFiles.forEach(removeUpload);
+    return res.status(400).json({ error: 'Группа не найдена' });
+  }
+  const grpCheck = await pool.query('SELECT id FROM groups WHERE id = $1', [gid]);
+  if (!grpCheck.rows.length) {
+    removeUpload(photo);
+    projectFiles.forEach(removeUpload);
+    return res.status(400).json({ error: 'Группа не найдена' });
   }
   const intervalMin = parseInt(await getSetting('spam_interval_min', '30'), 10) || 0;
   if (intervalMin > 0) {
@@ -846,7 +1024,7 @@ app.post('/api/entries', upload.fields([{ name: 'photo', maxCount: 1 }, { name: 
     const { rows } = await client.query(
       `INSERT INTO entries (student_name, group_id, description, photo_path)
        VALUES ($1, $2, $3, $4) RETURNING *`,
-      [student_name.trim(), group_id, description.trim(), photo_path]
+      [student_name.trim(), gid, description.trim(), photo_path]
     );
     for (const f of projectFiles) {
       const token = crypto.randomBytes(16).toString('hex');
@@ -950,7 +1128,7 @@ function isApiRoute(req) {
 }
 
 function escapeHtml(str) {
-  return String(str).replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>').replace(/"/g, '"').replace(/'/g, '&#039;');
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
 }
 
 function renderErrorPage(code, title, message, details) {

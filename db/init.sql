@@ -37,8 +37,13 @@ CREATE TABLE IF NOT EXISTS share_links (
   student_name VARCHAR(150),
   date_from DATE,
   date_to DATE,
+  anonymize_names BOOLEAN DEFAULT false,
+  expires_at TIMESTAMPTZ,
+  access_password_hash VARCHAR(255),
   created_at TIMESTAMPTZ DEFAULT now()
 );
+
+CREATE INDEX IF NOT EXISTS idx_share_links_expires_at ON share_links(expires_at);
 
 INSERT INTO groups (name) VALUES
   ('Beginner'),

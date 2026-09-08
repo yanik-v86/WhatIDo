@@ -28,6 +28,7 @@ services:
     environment:
       DATABASE_URL: postgres://app:${DB_PASSWORD}@db:5432/whereldo
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      NODE_ENV: production
       TZ: Europe/Moscow
     depends_on:
       db:

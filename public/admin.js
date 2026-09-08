@@ -28,6 +28,7 @@ const NAV = [
   { page: 'links', label: 'Ссылки' },
   { page: 'students', label: 'Ученики' },
   { page: 'groups', label: 'Группы' },
+  { page: 'audit', label: 'Аудит' },
   { page: 'settings', label: 'Настройки' }
 ];
 function buildSidebar(active) {

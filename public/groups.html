@@ -11,8 +11,9 @@
   <div class="sidebar" id="sidebar"></div>
   <div class="main">
     <h2>Группы</h2>
-    <div class="add-row">
-      <input type="text" id="newGroup" placeholder="Название группы">
+    <div class="add-row" style="align-items:center;gap:8px">
+      <input type="text" id="newGroup" placeholder="Название группы" style="flex:1;max-width:300px">
+      <select id="newGroupBranch" style="background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 12px;font-size:.85rem;min-width:180px"><option value="">— без филиала —</option></select>
       <button onclick="addGroup()">Добавить</button>
     </div>
     <div class="list" id="groupList"></div>
@@ -62,8 +63,20 @@
 <script>
 // --- Groups ---
 const DAYS = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+let branchesCache = [];
+
+async function loadBranchesCache() {
+  const res = await fetch(`${API}/api/branches`, { headers: hdr() });
+  if (res.ok) branchesCache = await res.json();
+}
+
+function branchSelectHTML(selectedId) {
+  const opts = branchesCache.map(b => `<option value="${b.id}" ${b.id === selectedId ? 'selected' : ''}>${esc(b.name)}</option>`).join('');
+  return `<div><label>Филиал</label><select class="branch-select" style="background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:6px 8px;font-size:.8rem"><option value="">— без филиала —</option>${opts}</select></div>`;
+}
 
 async function loadGroups() {
+  await loadBranchesCache();
   const res = await fetch(`${API}/api/groups`, { headers: hdr() });
   const groups = await res.json();
   const list = document.getElementById('groupList');
@@ -73,13 +86,14 @@ async function loadGroups() {
     return `
     <div class="group-card">
       ${g.cover_path
-        ? `<img class="group-cover" src="${API}${g.cover_path}" onclick="openPhotos(${g.id}, '${esc(g.name).replace(/'/g, '&#39;')}')" title="Фото группы (хронология)" alt="">`
-        : `<div class="group-cover empty-cover" onclick="openPhotos(${g.id}, '${esc(g.name).replace(/'/g, '&#39;')}')" title="Фото группы (хронология)">📷</div>`}
+        ? `<img class="group-cover" src="${API}${g.cover_path}" data-group-id="${g.id}" data-group-name="${esc(g.name).replace(/"/g, '"')}" title="Фото группы (хронология)" alt="">`
+        : `<div class="group-cover empty-cover" data-group-id="${g.id}" data-group-name="${esc(g.name).replace(/"/g, '"')}" title="Фото группы (хронология)">📷</div>`}
       <div class="group-head">
         <input class="name-input" id="name-${g.id}" value="${esc(g.name)}">
         <button class="del" onclick="delGroup(${g.id})" title="Удалить">&times;</button>
       </div>
       <div class="group-schedule">
+        ${branchSelectHTML(g.branch_id)}
         <div><label>День</label>
           <select id="dow-${g.id}">
             <option value="">—</option>
@@ -96,9 +110,9 @@ async function loadGroups() {
       <div class="group-foot">
         <div style="display:flex;gap:8px">
           <button class="save-sched" onclick="saveGroup(${g.id})">Сохранить</button>
-          <button class="photo-btn" onclick="openPhotos(${g.id}, '${esc(g.name).replace(/'/g, '&#39;')}')" title="Фото группы (хронология)">Фото</button>
-          <button class="btn-link" onclick="exportGroup(${g.id}, '${esc(g.name).replace(/'/g, '&#39;')}')" title="Экспортировать записи группы">CSV</button>
-          <button class="btn-link" onclick="exportGroupUrls(${g.id}, '${esc(g.name).replace(/'/g, '&#39;')}')" title="Скачать .url файлы учеников группы">URL</button>
+          <button class="photo-btn" data-group-id="${g.id}" data-group-name="${esc(g.name).replace(/"/g, '"')}" title="Фото группы (хронология)">Фото</button>
+          <button class="btn-link" onclick="exportGroup(${g.id}, \`${esc(g.name).replace(/'/g, '')}\`)" title="Экспортировать записи группы">CSV</button>
+          <button class="btn-link" onclick="exportGroupUrls(${g.id}, \`${esc(g.name).replace(/'/g, '')}\`)" title="Скачать .url файлы учеников группы">URL</button>
         </div>
         <div class="sched-status">${schedSet ? `${DAYS[g.day_of_week]} ${g.time_start.slice(0,5)}–${g.time_end.slice(0,5)}` : 'Не настроено'}</div>
       </div>
@@ -109,13 +123,17 @@ async function loadGroups() {
 async function saveGroup(id) {
   const name = document.getElementById(`name-${id}`).value.trim();
   if (!name) return;
+  const nameInput = document.getElementById(`name-${id}`);
+  const groupCard = nameInput.closest('.group-card');
+  const branchSelect = groupCard ? groupCard.querySelector('.branch-select') : null;
+  const branch_id = branchSelect ? branchSelect.value : '';
   const dow = document.getElementById(`dow-${id}`).value;
   const ts = document.getElementById(`ts-${id}`).value;
   const te = document.getElementById(`te-${id}`).value;
   const res = await fetch(`${API}/api/groups/${id}`, {
     method: 'PUT',
     headers: hdrJson(),
-    body: JSON.stringify({ name, day_of_week: dow !== '' ? parseInt(dow) : null, time_start: ts || null, time_end: te || null })
+    body: JSON.stringify({ name, branch_id: branch_id || null, day_of_week: dow !== '' ? parseInt(dow) : null, time_start: ts || null, time_end: te || null })
   });
   if (res.ok) {
     loadGroups();
@@ -129,7 +147,10 @@ async function addGroup() {
   const input = document.getElementById('newGroup');
   const name = input.value.trim();
   if (!name) return;
-  const res = await fetch(`${API}/api/groups`, { method: 'POST', headers: hdrJson(), body: JSON.stringify({ name }) });
+  await loadBranchesCache();
+  const branchSelect = document.getElementById('newGroupBranch');
+  const branch_id = branchSelect ? branchSelect.value : '';
+  const res = await fetch(`${API}/api/groups`, { method: 'POST', headers: hdrJson(), body: JSON.stringify({ name, branch_id: branch_id || null }) });
   if (res.ok) { input.value = ''; loadGroups(); }
   else { const e = await res.json(); alert(e.error); }
 }
@@ -315,9 +336,29 @@ async function exportGroupUrls(groupId, groupName) {
 document.getElementById('newGroup').addEventListener('keydown', e => { if (e.key === 'Enter') addGroup(); });
 document.getElementById('photoFile').addEventListener('change', previewPhotoFile);
 
+// Event delegation for group cover clicks
+document.getElementById('groupList').addEventListener('click', e => {
+  const target = e.target.closest('[data-group-id]');
+  if (target) {
+    const id = parseInt(target.dataset.groupId, 10);
+    const name = target.dataset.groupName;
+    if (!isNaN(id)) openPhotos(id, name);
+  }
+});
+
+async function populateNewGroupBranch() {
+  const res = await fetch(`${API}/api/branches`, { headers: hdr() });
+  if (res.ok) {
+    const branches = await res.json();
+    const sel = document.getElementById('newGroupBranch');
+    sel.innerHTML = '<option value="">— без филиала —</option>' + branches.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('');
+  }
+}
+
 (async () => {
   if (await checkAuth()) {
     buildSidebar(document.body.dataset.page);
+    await populateNewGroupBranch();
     loadGroups();
   }
 })();

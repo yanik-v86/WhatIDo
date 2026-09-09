@@ -61,7 +61,7 @@ function goPage(p) { page = p; loadTrash(); }
 async function restoreEntry(id) {
   const res = await fetch(`${API}/api/entries/${id}/restore`, { method: 'PUT', headers: hdr() });
   if (res.ok) { showToast('Запись восстановлена'); loadTrash(); }
-  else { const err = await res.json(); alert(err.error || 'Ошибка'); }
+  else { const err = await res.json(); showToast(err.error || 'Ошибка восстановления'); }
 }
 
 async function hardDelete(id) {

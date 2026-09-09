@@ -14,5 +14,8 @@
     "tar": "^7.4.3",
     "bcrypt": "^5.1.1",
     "heic-convert": "^2.1.0"
+  },
+  "allowScripts": {
+    "bcrypt@5.1.1": true
   }
 }

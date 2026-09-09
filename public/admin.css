@@ -196,6 +196,10 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 .photo-item .p-actions button{background:none;border:none;cursor:pointer;font-size:1rem;color:var(--muted);padding:4px}
 .photo-item .p-actions .p-edit:hover{color:var(--accent)}
 .photo-item .p-actions .p-del:hover{color:#ef4444}
+.photo-item .p-actions .p-cover:hover{color:#8b5cf6}
+.photo-item .p-actions .p-cover.active{color:#8b5cf6}
+.photo-item .p-actions .p-cover:disabled{cursor:default;opacity:.75}
+.photo-item .p-actions .p-cover:disabled:hover{color:var(--muted)}
 .edit-modal input[type=file]{padding:8px;cursor:pointer}
 .edit-modal input[type=file]::file-selector-button{background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:6px 12px;font-size:.8rem;font-weight:600;cursor:pointer;margin-right:10px;transition:border-color .15s}
 .edit-modal input[type=file]::file-selector-button:hover{border-color:var(--accent)}

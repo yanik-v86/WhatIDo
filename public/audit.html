@@ -69,6 +69,9 @@ function fmtTime(t) {
 
 function dt(t) {
   if (!t) return '';
+  if (typeof t === 'object') {
+    return esc(JSON.stringify(t).slice(0, 120));
+  }
   try {
     const o = JSON.parse(t);
     return esc(JSON.stringify(o).slice(0, 120));

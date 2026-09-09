@@ -23,5 +23,8 @@ tmp/
 .DS_Store
 Thumbs.db
 
+# --- Playwright test artifacts ---
+.playwright-mcp/
+
 # --- Internal audit (not for commit) ---
 SECURITY_AUDIT.md

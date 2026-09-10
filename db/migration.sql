@@ -102,4 +102,6 @@ CREATE TABLE IF NOT EXISTS group_photos (
   created_at TIMESTAMPTZ DEFAULT now()
 );
 
+ALTER TABLE group_photos ADD COLUMN IF NOT EXISTS sort_order INT DEFAULT 0;
+
 CREATE INDEX IF NOT EXISTS idx_group_photos_group_id ON group_photos(group_id);

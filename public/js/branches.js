@@ -110,7 +110,7 @@ document.getElementById('branchesGrid').addEventListener('click', e => {
 });
 
 (async () => {
-  if (await checkAuth()) {
+  if (await requireAdminPage()) {
     buildSidebar(document.body.dataset.page);
     loadBranches();
   }

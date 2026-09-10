@@ -70,6 +70,7 @@ CREATE TABLE IF NOT EXISTS group_photos (
   photo_path VARCHAR(255) NOT NULL,
   caption TEXT,
   taken_at DATE,
+  sort_order INT DEFAULT 0,
   created_at TIMESTAMPTZ DEFAULT now()
 );
 

@@ -15,7 +15,17 @@
       <p class="page-sub">Параметры формы и данные системы</p>
     </div>
 
-    <div class="settings-stack">
+    <div class="settings-stack settings-stack-grid">
+      <div class="settings-card wide">
+        <div class="card-head">
+          <div class="ic">📊</div>
+          <h3>Системная информация</h3>
+        </div>
+        <div id="systemInfo" class="sys-grid">
+          <div class="sys-card loading">Загрузка…</div>
+        </div>
+      </div>
+
       <div class="settings-card">
         <div class="card-head">
           <div class="ic">🛡️</div>
@@ -64,16 +74,6 @@
           <input type="file" id="restoreFile" accept=".tar.gz,.gz,application/gzip" style="display:none">
         </div>
         <div class="restore-status" id="restoreStatus"></div>
-      </div>
-
-      <div class="settings-card">
-        <div class="card-head">
-          <div class="ic">📊</div>
-          <h3>Системная информация</h3>
-        </div>
-        <div id="systemInfo" class="sys-grid">
-          <div class="sys-card loading">Загрузка…</div>
-        </div>
       </div>
     </div>
   </div>

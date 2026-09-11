@@ -53,6 +53,7 @@ function buildSidebar(active) {
     { page: 'branches', label: 'Филиалы' },
     { page: 'users', label: 'Пользователи' },
     { page: 'audit', label: 'Аудит' },
+    { page: 'worker', label: 'Воркер ИИ' },
     { page: 'settings', label: 'Настройки' },
   ];
   const nav = [...base, ...(isAdmin() ? adminNav : [])];

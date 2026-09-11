@@ -45,6 +45,8 @@ async function openLinkModal() {
   document.getElementById('linkExpiresDays').value = '7';
   document.getElementById('linkAnonymizeNames').checked = false;
   document.getElementById('linkPassword').value = '';
+  document.getElementById('linkMessage').value = '';
+  document.getElementById('linkUrl').value = '';
   if (!groups.length) {
     const res = await fetch(`${API}/api/groups`, { headers: hdr() });
     groups = await res.json();
@@ -72,6 +74,8 @@ async function openLinkEdit(id) {
   document.getElementById('linkExpiresDays').value = l.expires_at ? Math.ceil((new Date(l.expires_at) - new Date()) / (1000 * 60 * 60 * 24)) : '7';
   document.getElementById('linkAnonymizeNames').checked = l.anonymize_names || false;
   document.getElementById('linkPassword').value = '';
+  document.getElementById('linkMessage').value = l.message || '';
+  document.getElementById('linkUrl').value = l.link_url || '';
   if (!groups.length) {
     const res = await fetch(`${API}/api/groups`, { headers: hdr() });
     groups = await res.json();
@@ -104,10 +108,12 @@ async function saveLink() {
   const expires_days = parseInt(document.getElementById('linkExpiresDays').value, 10);
   const anonymize_names = document.getElementById('linkAnonymizeNames').checked;
   const access_password = document.getElementById('linkPassword').value;
+  const message = document.getElementById('linkMessage').value.trim();
+  const link_url = document.getElementById('linkUrl').value.trim();
   if (!name) { alert('Введите название'); return; }
   if (expires_days < 1 || expires_days > 365) { alert('Дней истечения: 1-365'); return; }
   const expires_at = new Date(Date.now() + expires_days * 24 * 60 * 60 * 1000).toISOString();
-  const body = JSON.stringify({ name, group_id: group_id || null, student_name: student_name || null, date_from: date_from || null, date_to: date_to || null, anonymize_names, expires_at, access_password: access_password || null });
+  const body = JSON.stringify({ name, group_id: group_id || null, student_name: student_name || null, date_from: date_from || null, date_to: date_to || null, anonymize_names, expires_at, access_password: access_password || null, message: message || null, link_url: link_url || null });
   const res = await fetch(editingId ? `${API}/api/links/${editingId}` : `${API}/api/links`, {
     method: editingId ? 'PUT' : 'POST',
     headers: hdrJson(),

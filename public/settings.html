@@ -63,6 +63,29 @@
 
       <div class="settings-card">
         <div class="card-head">
+          <div class="ic">🤖</div>
+          <h3>Промпт ИИ для исправления текста</h3>
+        </div>
+        <p class="hint">Инструкция для нейросети при исправлении ошибок в записи «Что делала(а)».</p>
+        <div class="settings-row">
+          <div class="settings-field" style="flex:1">
+            <label for="aiPrompt">Промпт</label>
+            <textarea id="aiPrompt" class="settings-input" rows="4" style="min-height:100px;font-family:monospace;font-size:.85rem"></textarea>
+          </div>
+        </div>
+        <div class="settings-row">
+          <div class="settings-field" style="flex:1">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+              <input type="checkbox" id="aiAutoCheck">
+              Автоматически проверять новые записи (без участия человека)
+            </label>
+          </div>
+        </div>
+        <div class="ai-queue" id="aiQueueInfo"></div>
+      </div>
+
+      <div class="settings-card">
+        <div class="card-head">
           <div class="ic">🗄️</div>
           <h3>Резервное копирование</h3>
         </div>

@@ -15,3 +15,7 @@ ALTER TABLE share_links ADD COLUMN IF NOT EXISTS access_password_hash VARCHAR(25
 
 -- 5. Add index for cleanup of expired links
 CREATE INDEX IF NOT EXISTS idx_share_links_expires_at ON share_links(expires_at);
+
+-- 6. Add public message and external link shown on the share page
+ALTER TABLE share_links ADD COLUMN IF NOT EXISTS message TEXT;
+ALTER TABLE share_links ADD COLUMN IF NOT EXISTS link_url VARCHAR(500);

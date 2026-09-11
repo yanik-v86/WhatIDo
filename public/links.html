@@ -17,58 +17,52 @@
 </div>
 
 <div class="modal-overlay" id="linkModal">
-  <div class="edit-modal" style="max-width:480px">
+  <div class="edit-modal" style="max-width:640px">
     <h3 id="linkModalTitle">Новая ссылка</h3>
-    <div class="settings-stack" style="gap:12px">
-      <div class="settings-row">
-        <div class="settings-field" style="flex:1">
-          <label>Название <span style="color:#ef4444">*</span></label>
-          <input type="text" id="linkName" class="settings-input" required placeholder="Например: СБ1400 05.09">
-        </div>
+    <div class="link-fields">
+      <div class="settings-field">
+        <label>Название <span style="color:#ef4444">*</span></label>
+        <input type="text" id="linkName" class="settings-input" required placeholder="Например: СБ1400 05.09">
       </div>
-      <div class="settings-row">
-        <div class="settings-field" style="flex:1">
-          <label>Группа</label>
-          <select id="linkGroup" class="settings-input"><option value="">— без группы —</option></select>
-        </div>
+      <div class="settings-field">
+        <label>Группа</label>
+        <select id="linkGroup" class="settings-input"><option value="">— без группы —</option></select>
       </div>
-      <div class="settings-row">
-        <div class="settings-field" style="flex:1">
-          <label>Ученик (необязательно)</label>
-          <input type="text" id="linkStudent" class="settings-input" list="linkStudentList" placeholder="Все / введите имя..."><datalist id="linkStudentList"></datalist>
-        </div>
+      <div class="settings-field">
+        <label>Ученик (необязательно)</label>
+        <input type="text" id="linkStudent" class="settings-input" list="linkStudentList" placeholder="Все / введите имя..."><datalist id="linkStudentList"></datalist>
       </div>
-      <div class="settings-row">
-        <div class="settings-field" style="flex:1">
-          <label>С</label>
-          <input type="date" id="linkDateFrom" class="settings-input">
-        </div>
-        <div class="settings-field" style="flex:1">
-          <label>По</label>
-          <input type="date" id="linkDateTo" class="settings-input">
-        </div>
+      <div class="settings-field">
+        <label>Ссылка</label>
+        <input type="url" id="linkUrl" class="settings-input" placeholder="https://...">
       </div>
-      <div class="settings-row">
-        <div class="settings-field" style="flex:1">
-          <label>Истекает через (дни)</label>
-          <input type="number" id="linkExpiresDays" class="settings-input" min="1" max="365" value="7" placeholder="7">
-        </div>
+      <div class="settings-field full">
+        <label>Сообщение</label>
+        <textarea id="linkMessage" class="settings-input" rows="3" placeholder="Текст, который увидят на публичной странице"></textarea>
       </div>
-      <div class="settings-row">
-        <div class="settings-field" style="flex:1">
-          <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
-            <input type="checkbox" id="linkAnonymizeNames">
-            Показывать только инициалы учеников (анонимизировать)
-          </label>
-        </div>
+      <div class="settings-field">
+        <label>С</label>
+        <input type="date" id="linkDateFrom" class="settings-input">
       </div>
-      <div class="settings-row">
-        <div class="settings-field" style="flex:1">
-          <label>Пароль для доступа (необязательно)</label>
-          <input type="password" id="linkPassword" class="settings-input" placeholder="Оставьте пустым для открытого доступа">
-        </div>
+      <div class="settings-field">
+        <label>По</label>
+        <input type="date" id="linkDateTo" class="settings-input">
       </div>
-      <div class="card-foot" style="justify-content:flex-end;gap:8px">
+      <div class="settings-field">
+        <label>Истекает через (дни)</label>
+        <input type="number" id="linkExpiresDays" class="settings-input" min="1" max="365" value="7" placeholder="7">
+      </div>
+      <div class="settings-field">
+        <label>Пароль для доступа (необязательно)</label>
+        <input type="password" id="linkPassword" class="settings-input" placeholder="Оставьте пустым для открытого доступа">
+      </div>
+      <div class="settings-field full">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+          <input type="checkbox" id="linkAnonymizeNames">
+          Показывать только инициалы учеников (анонимизировать)
+        </label>
+      </div>
+      <div class="card-foot full" style="justify-content:flex-end;gap:8px">
         <button type="button" class="btn-primary ghost" id="linkCancelBtn">Отмена</button>
         <button type="button" class="btn-primary" id="linkSaveBtn">Сохранить</button>
       </div>

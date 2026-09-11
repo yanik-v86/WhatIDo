@@ -62,6 +62,10 @@ body{font-family:'Segoe UI',system-ui,-apple-system,Roboto,sans-serif;background
   .password-box input{width:100%;padding:14px 16px;border:1px solid #EBEBEB;border-radius:12px;font-size:1rem;margin-bottom:16px}
   .password-box button{width:100%;padding:14px;background:var(--yellow);color:var(--dark);border:none;border-radius:12px;font-size:1rem;font-weight:700;cursor:pointer}
   .password-box button:hover{opacity:.9}
+  .share-message{background:var(--card-bg);border-radius:20px;padding:20px 24px;margin-bottom:32px;box-shadow:0 1px 3px rgba(20,30,40,.06);font-size:.98rem;line-height:1.55;color:#3a3f4a;white-space:pre-wrap;word-break:break-word}
+  .share-link-block{margin-bottom:32px}
+  .share-link-btn{display:inline-flex;align-items:center;gap:8px;background:var(--dark);color:#fff;text-decoration:none;border-radius:999px;padding:13px 24px;font-size:.92rem;font-weight:700;transition:opacity .15s,transform .15s}
+  .share-link-btn:hover{opacity:.9;transform:translateY(-2px)}
 </style>
 </head>
 <body>
@@ -70,6 +74,8 @@ body{font-family:'Segoe UI',system-ui,-apple-system,Roboto,sans-serif;background
   <div class="chips" id="chips"></div>
 </section>
 <main class="wrap">
+  <div id="shareMessage" class="share-message" style="display:none"></div>
+  <div id="shareLinkBlock" class="share-link-block" style="display:none"></div>
   <div id="photosBlock">
     <div class="photos-label">Фото группы</div>
     <div class="photos-grid" id="photosGrid"></div>

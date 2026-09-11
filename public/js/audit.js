@@ -19,6 +19,14 @@ const ACTION_LABELS = {
   'link.delete': 'Удалена ссылка',
   'backup.download': 'Скачан бэкап',
   'backup.restore': 'Выполнено восстановление',
+  'entry.ai.auto-check': 'ИИ-автопроверка записи',
+  'entry.ai.retry': 'Повтор ИИ-проверки записи',
+  'entry.ai.recheck': 'Запись отправлена на ИИ-проверку',
+  'entry.ai.revert': 'Возвращён оригинал текста записи',
+  'entry.ai.error': 'Ошибка ИИ-проверки записи',
+  'ai.wake': 'Воркер ИИ разбужен вручную',
+  'ai.enabled': 'Переключена автопроверка ИИ',
+  'ai.requeue-failed': 'Ошибочные записи возвращены в очередь ИИ',
 };
 
 const AUDIT_PAGE_SIZE = 50;

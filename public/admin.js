@@ -60,6 +60,7 @@ function buildSidebar(active) {
     { page: 'users', label: 'Пользователи', icon: 'user-cog' },
     { page: 'worker', label: 'Воркер ИИ', icon: 'bot' },
     { page: 'audit', label: 'Аудит', icon: 'scroll-text' },
+    { page: 'bans', label: 'Блокировки', icon: 'shield-off' },
     { page: 'settings', label: 'Настройки', icon: 'settings' },
   ];
   const nav = [...base, ...(isAdmin() ? adminNav : [])];

@@ -54,9 +54,17 @@ CREATE TABLE IF NOT EXISTS settings (
 
 INSERT INTO settings (key, value) VALUES ('spam_interval_min', '30')
 ON CONFLICT (key) DO NOTHING;
-INSERT INTO settings (key, value) VALUES ('ai_prompt', 'Ты — редактор текстов для педагогического журнала. Исправь грамматические, орфографические и пунктуационные ошибки. Сохрани смысл и стиль. Верни ТОЛЬКО исправленный текст, без пояснений.')
+INSERT INTO settings (key, value) VALUES ('ai_prompt', 'Ты — редактор текстов. Исправь ТОЛЬКО грамматические, орфографические и пунктуационные ошибки в тексте. Приведи к правильному регистру буквы. НЕ меняй слова, структуру предложений, стиль или смысл текста. Верни ТОЛЬКО исправленный текст без пояснений.')
 ON CONFLICT (key) DO NOTHING;
 INSERT INTO settings (key, value) VALUES ('ai_autocheck_enabled', 'true')
+ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('share_show_student_message', 'false')
+ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('share_show_entry_date', 'false')
+ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('share_show_student_names', 'true')
+ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('share_show_group_photos', 'true')
 ON CONFLICT (key) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS share_links (
@@ -67,11 +75,14 @@ CREATE TABLE IF NOT EXISTS share_links (
   student_name VARCHAR(150),
   date_from DATE,
   date_to DATE,
-  anonymize_names BOOLEAN DEFAULT false,
+  show_student_names BOOLEAN,
   expires_at TIMESTAMPTZ,
   access_password_hash VARCHAR(255),
   message TEXT,
   link_url VARCHAR(500),
+  show_student_message BOOLEAN,
+  show_entry_date BOOLEAN,
+  show_group_photos BOOLEAN,
   created_at TIMESTAMPTZ DEFAULT now()
 );
 

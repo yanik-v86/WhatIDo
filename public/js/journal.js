@@ -63,7 +63,7 @@ function aiBadge(e) {
   const st = e.ai_status;
   const label = AI_STATUS_LABELS[st] || `ИИ: ${st}`;
   const icon = AI_STATUS_ICONS[st] || 'sparkles';
-  return `<span class="ai-badge ai-badge-${esc(st)}" title="${esc(label)}" role="img" aria-label="${esc(label)}"><i data-lucide="${icon}"></i></span>`;
+  return `<span class="ai-badge ai-badge-ic ai-badge-${esc(st)}" title="${esc(label)}" role="img" aria-label="${esc(label)}"><i data-lucide="${icon}"></i></span>`;
 }
 
 function findFile(id) {

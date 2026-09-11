@@ -1,4 +1,13 @@
 node_modules
-uploads
 .git
+uploads
+backups
+certs
+models
+*.log
+*.tar.gz
 .env
+.env.*
+.vscode
+.idea
+.DS_Store

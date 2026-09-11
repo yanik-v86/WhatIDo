@@ -4,6 +4,8 @@ const ACTION_LABELS = {
   'user.create': 'Создан пользователь',
   'user.update': 'Изменён пользователь',
   'user.delete': 'Удалён пользователь',
+  'ip.ban': 'Заблокирован IP-адрес',
+  'ip.unban': 'Разблокирован IP-адрес',
   'group.create': 'Создана группа',
   'group.update': 'Изменена группа',
   'group.delete': 'Удалена группа',

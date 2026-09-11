@@ -1,6 +1,6 @@
 const IDLE_MIN_MS = 2000;
 const IDLE_MAX_MS = 60000;
-const REQUEST_TIMEOUT_MS = 30000;
+const REQUEST_TIMEOUT_MS = parseInt(process.env.AI_REQUEST_TIMEOUT_MS || '120000', 10);
 const MAX_INPUT_CHARS = 2000;
 const MIN_TEXT_CHARS = 4;
 

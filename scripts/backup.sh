@@ -14,6 +14,7 @@ echo ">> Копирование фотографий"
 rm -rf backups/_uploads
 mkdir -p backups/_uploads
 docker cp "whatido-app-1:/app/uploads/." "backups/_uploads/"
+rm -rf backups/_uploads/.thumbs
 
 echo ">> Сборка архива"
 tar -czf "backups/whatido-backup-$STAMP.tar.gz" -C backups db.sql.gz _uploads

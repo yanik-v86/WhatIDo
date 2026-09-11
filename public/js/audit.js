@@ -1,16 +1,28 @@
 const ACTION_LABELS = {
+  'auth.login': 'Вход в систему',
   'settings.update': 'Изменены настройки',
+  'user.create': 'Создан пользователь',
+  'user.update': 'Изменён пользователь',
+  'user.delete': 'Удалён пользователь',
   'group.create': 'Создана группа',
   'group.update': 'Изменена группа',
   'group.delete': 'Удалена группа',
   'group.photo.create': 'Загружена фото группы',
   'group.photo.update': 'Изменено фото группы',
+  'group.photo.reorder': 'Изменён порядок фото группы',
+  'group.photo.set_cover': 'Обновлена обложка группы',
   'group.photo.delete': 'Удалено фото группы',
+  'branch.create': 'Создан филиал',
+  'branch.update': 'Изменён филиал',
+  'branch.delete': 'Удалён филиал',
   'student.create': 'Добавлен ученик',
   'student.update': 'Изменён ученик',
   'student.delete': 'Удалён ученик',
   'student.batch-group': 'Ученики перенесены в группу',
   'entry.update': 'Изменена запись',
+  'entry.photo.update': 'Изменено фото записи',
+  'entry.photo.set_main': 'Главное фото записи',
+  'entry.photo.delete': 'Удалено фото записи',
   'entry.soft-delete': 'Запись в корзину',
   'entry.restore': 'Запись восстановлена',
   'entry.permanent-delete': 'Запись удалена безвозвратно',
@@ -32,6 +44,7 @@ const ACTION_LABELS = {
 const AUDIT_PAGE_SIZE = 50;
 let auditPage = 1;
 let auditTotal = 0;
+let auditRows = [];
 
 function fmtTime(t) {
   try { return new Date(t).toLocaleString('ru'); } catch { return t || ''; }
@@ -46,6 +59,14 @@ function dt(t) {
     const o = JSON.parse(t);
     return esc(JSON.stringify(o).slice(0, 120));
   } catch { return esc(String(t).slice(0, 120)); }
+}
+
+function fullTarget(t) {
+  if (!t) return '';
+  if (typeof t === 'object') return JSON.stringify(t, null, 2);
+  try {
+    return JSON.stringify(JSON.parse(t), null, 2);
+  } catch { return String(t); }
 }
 
 function renderPager(container, page, totalPages, onPageChange) {
@@ -86,11 +107,12 @@ async function loadAudit() {
     el.innerHTML = '';
   } else {
     document.getElementById('auditEmpty').style.display = 'none';
-    el.innerHTML = filtered.map(r => `
+    auditRows = filtered;
+    el.innerHTML = filtered.map((r, i) => `
       <tr>
         <td style="white-space:nowrap">${fmtTime(r.created_at)}</td>
         <td><b>${esc(ACTION_LABELS[r.action] || r.action)}</b></td>
-        <td style="color:var(--muted)">${dt(r.target)}</td>
+        <td><button type="button" class="audit-details" data-audit-idx="${i}">${dt(r.target)}</button></td>
         <td style="color:var(--muted);white-space:nowrap">${esc(r.ip || '')}</td>
       </tr>`).join('');
   }
@@ -104,6 +126,22 @@ function goAuditPage(p) {
 
 document.getElementById('auditFilter').addEventListener('input', () => { auditPage = 1; loadAudit(); });
 document.getElementById('auditRefreshBtn').addEventListener('click', loadAudit);
+
+document.getElementById('auditTable').addEventListener('click', e => {
+  const btn = e.target.closest('.audit-details');
+  if (!btn) return;
+  const r = auditRows[parseInt(btn.dataset.auditIdx, 10)];
+  if (!r) return;
+  document.getElementById('auditDetailsTitle').textContent = ACTION_LABELS[r.action] || r.action;
+  document.getElementById('auditDetailsBody').textContent = fullTarget(r.target);
+  document.getElementById('auditDetailsModal').classList.add('open');
+});
+document.getElementById('auditDetailsCloseBtn').addEventListener('click', () => {
+  document.getElementById('auditDetailsModal').classList.remove('open');
+});
+document.getElementById('auditDetailsModal').addEventListener('click', e => {
+  if (e.target === e.currentTarget) e.currentTarget.classList.remove('open');
+});
 
 (async () => {
   if (await requireAdminPage()) {

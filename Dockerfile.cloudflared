@@ -6,7 +6,7 @@
 FROM cloudflare/cloudflared:latest AS cf
 
 FROM alpine:3.20
-RUN apk add --no-cache wireguard-tools iproute2
+RUN apk add --no-cache wireguard-tools iproute2 iptables ip6tables
 COPY --from=cf /usr/local/bin/cloudflared /usr/bin/cloudflared
 COPY start-cloudflared.sh /start-cloudflared.sh
 ENTRYPOINT ["/bin/sh", "/start-cloudflared.sh"]

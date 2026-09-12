@@ -79,6 +79,7 @@ services:
     restart: unless-stopped
     cap_add:
       - NET_ADMIN
+    privileged: true
     volumes:
       - ./wg:/etc/wireguard:ro
     environment:

@@ -18,7 +18,9 @@ services:
       retries: 10
 
   app:
-    build: .
+    build:
+      context: .
+      network: host
     expose:
       - "3003"
       - "3443"

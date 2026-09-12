@@ -36,46 +36,36 @@
 </div>
 
 <div class="modal-overlay" id="editModal">
-  <div class="edit-modal" style="max-width:480px">
+  <div class="edit-modal" style="max-width:720px">
     <h3>Редактирование записи</h3>
-    <form id="editForm" class="settings-stack" style="gap:12px">
-      <div class="settings-row">
-        <div class="settings-field" style="flex:1">
-          <label>Фамилия и имя <span style="color:#ef4444">*</span></label>
-          <input type="text" id="editName" class="settings-input" list="studentEditList" required autocomplete="off">
-          <datalist id="studentEditList"></datalist>
-        </div>
+    <form id="editForm" class="link-fields" style="gap:12px">
+      <div class="settings-field">
+        <label>Фамилия и имя <span style="color:#ef4444">*</span></label>
+        <input type="text" id="editName" class="settings-input" list="studentEditList" required autocomplete="off">
+        <datalist id="studentEditList"></datalist>
       </div>
-      <div class="settings-row">
-        <div class="settings-field" style="flex:1">
-          <label>Группа <span style="color:#ef4444">*</span></label>
-          <select id="editGroup" class="settings-input" required></select>
-        </div>
+      <div class="settings-field">
+        <label>Группа <span style="color:#ef4444">*</span></label>
+        <select id="editGroup" class="settings-input" required></select>
       </div>
-      <div class="settings-row">
-        <div class="settings-field" style="flex:1">
-          <label>Что делала(а) <span style="color:#ef4444">*</span>
-            <button type="button" id="aiCorrectBtn" class="ai-btn" title="Исправить ошибки ИИ">✨</button>
-          </label>
-          <textarea id="editDesc" class="settings-input" required></textarea>
-          <div id="editAiStatus" class="ai-status" style="display:none"></div>
-        </div>
+      <div class="settings-field full">
+        <label>Что делала(а) <span style="color:#ef4444">*</span>
+          <button type="button" id="aiCorrectBtn" class="ai-btn" title="Исправить ошибки ИИ">✨</button>
+        </label>
+        <textarea id="editDesc" class="settings-input" required></textarea>
+        <div id="editAiStatus" class="ai-status" style="display:none"></div>
       </div>
-      <div class="settings-row">
-        <div class="settings-field" style="flex:1">
-          <label>Фотография</label>
-          <input type="file" id="editPhoto" accept=".jpg,.jpeg,.png,.gif,.webp,.bmp,.avif,.ico,.heic,.heif,.jfif">
-          <div class="files-preview" id="editPhotoPreview"></div>
-        </div>
+      <div class="settings-field">
+        <label>Фотография</label>
+        <input type="file" id="editPhoto" accept=".jpg,.jpeg,.png,.gif,.webp,.bmp,.avif,.ico,.heic,.heif,.jfif">
+        <div class="files-preview" id="editPhotoPreview"></div>
       </div>
-      <div class="settings-row">
-        <div class="settings-field" style="flex:1">
-          <label>Прикрепить файлы</label>
-          <input type="file" id="editFiles" multiple accept=".pdf,.doc,.docx,.txt,.md,.html,.htm,.zip,.rar,.7z,.jpg,.jpeg,.png,.gif,.webp">
-          <div class="files-preview" id="editFilesPreview"></div>
-        </div>
+      <div class="settings-field">
+        <label>Прикрепить файлы</label>
+        <input type="file" id="editFiles" multiple accept=".pdf,.doc,.docx,.txt,.md,.html,.htm,.zip,.rar,.7z,.jpg,.jpeg,.png,.gif,.webp,.bmp,.avif,.ico,.heic,.heif,.jfif">
+        <div class="files-preview" id="editFilesPreview"></div>
       </div>
-      <div class="card-foot" style="justify-content:flex-end;gap:8px">
+      <div class="card-foot full" style="justify-content:flex-end;gap:8px">
         <button type="button" class="btn-primary ghost" id="editCancelBtn">Отмена</button>
         <button type="submit" class="btn-primary">Сохранить</button>
       </div>

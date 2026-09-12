@@ -146,12 +146,18 @@ function capture() {
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (!capturedBlob) {
+    toast.textContent = 'Сначала сделайте фотографию';
+    toast.classList.add('show', 'error');
+    setTimeout(() => toast.classList.remove('show', 'error'), 3200);
+    return;
+  }
   const btn = document.getElementById('submitBtn');
   btn.disabled = true;
   btn.textContent = 'Отправка...';
 
   const fd = new FormData();
-  if (capturedBlob) fd.append('photo', capturedBlob, 'photo.jpg');
+  fd.append('photo', capturedBlob, 'photo.jpg');
   selectedFiles.forEach(f => fd.append('files', f, f.name));
   fd.append('student_name', studentName || document.getElementById('nameInput').value);
   fd.append('group_id', groupInput.value);

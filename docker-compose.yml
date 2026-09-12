@@ -85,6 +85,7 @@ services:
     environment:
       TZ: Europe/Moscow
       CLOUDFLARE_TUNNEL_URL: ${CLOUDFLARE_TUNNEL_URL:-http://app:3003}
+      WG_HANDSHAKE_TIMEOUT: ${WG_HANDSHAKE_TIMEOUT:-60}
     depends_on:
       - app
 

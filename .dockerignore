@@ -4,6 +4,7 @@ uploads
 backups
 certs
 models
+wg
 *.log
 *.tar.gz
 .env

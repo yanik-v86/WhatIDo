@@ -2688,6 +2688,10 @@ app.post('/api/entries', entryLimiter, (req, res, next) => {
     projectFiles.forEach(removeUpload);
     return res.status(400).json({ error: 'All fields required' });
   }
+  if (!photos.length) {
+    projectFiles.forEach(removeUpload);
+    return res.status(400).json({ error: 'Фото обязательно' });
+  }
   const totalBytes = photos.reduce((s, f) => s + (f.size || 0), 0) + projectFiles.reduce((s, f) => s + (f.size || 0), 0);
   if (totalBytes > MAX_TOTAL_UPLOAD_BYTES) {
     photos.forEach(removeUpload);

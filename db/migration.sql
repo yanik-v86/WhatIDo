@@ -110,6 +110,8 @@ ON CONFLICT (key) DO NOTHING;
 DELETE FROM settings WHERE key = 'share_anonymize_names';
 INSERT INTO settings (key, value) VALUES ('share_show_group_photos', 'true')
 ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('cookie_notice_text', 'Этот сайт использует cookie-файлы для корректной работы. Продолжая просмотр, вы соглашаетесь с их использованием.')
+ON CONFLICT (key) DO NOTHING;
 
 DO $$
 BEGIN

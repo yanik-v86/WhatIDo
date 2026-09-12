@@ -1,7 +1,7 @@
 function esc(s){return String(s==null?'':s).replace(/&/g,'&').replace(/</g,'<').replace(/>/g,'>').replace(/"/g,'"')}
 function fmt(d){return d?d.split('-').reverse().join('.'):'весь период'}
 function showImg(src){document.getElementById('lightboxImg').src=src;document.getElementById('lightbox').classList.add('open')}
-function isImageFile(name){return /\.(jpe?g|png|gif|webp|bmp|avif|svg|ico)$/i.test(name||'')}
+function isImageFile(name){return /\.(jpe?g|jfif|png|gif|webp|bmp|avif|svg|ico)$/i.test(name||'')}
 function thumbSrc(p){
   if(!p)return p;
   if(p.startsWith('/uploads/'))return '/uploads/thumb/'+p.slice('/uploads/'.length);
@@ -84,7 +84,7 @@ function startCountdown(expiresAt) {
 }
 
 function fileType(name){
-  if(/\.(jpe?g|png|gif|webp|bmp|avif|svg|ico)$/i.test(name||'')) return 'image';
+  if(/\.(jpe?g|jfif|png|gif|webp|bmp|avif|svg|ico)$/i.test(name||'')) return 'image';
   if(/\.(mp3|wav|ogg|flac|m4a|aac|opus)$/i.test(name||'')) return 'music';
   if(/\.(pptx?|odp|key)$/i.test(name||'')) return 'presentation';
   if(/\.(pdf|docx?|xlsx?|txt|rtf|odt|ods|csv|md)$/i.test(name||'')) return 'document';
@@ -185,7 +185,7 @@ function showError(msg) {
 }
 
 function renderShare(data, password) {
-  const heading = data.group_name || data.name || 'Записи занятий';
+  const heading = (data.name && String(data.name).trim()) || data.group_name || 'Записи занятий';
   document.title = heading;
   document.getElementById('title').textContent = heading;
   const chips = [];
@@ -239,22 +239,25 @@ function renderShare(data, password) {
   const isAnonymized = !data.show_student_names;
   const showStudentMessage = !!data.show_student_message;
   const showEntryDate = !!data.show_entry_date;
-  grid.innerHTML = data.entries.map(e => `
+  grid.innerHTML = data.entries.map(e => {
+    const body = [
+      !isAnonymized ? `<div class="name">${esc(e.student_name)}</div>` : '',
+      !isAnonymized && e.group_name ? `<div><span class="group">${esc(e.group_name)}</span></div>` : '',
+      showStudentMessage && e.description ? `<div class="desc">${esc(e.description)}</div>` : '',
+      filesHTML(e.files, password, currentToken)
+    ].join('');
+    return `
     <div class="card">
       <div class="photo">
         ${e.photo_path
           ? `<img src="${thumbSrc(e.photo_path)}" data-img="${esc(e.photo_path)}" loading="lazy" decoding="async" alt="">`
           : `<div class="no-photo"><svg viewBox="0 0 240 160" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><circle cx="105" cy="48" r="15"/><path d="M74 140 C74 106 88 92 105 92 C122 92 136 106 136 140 Z"/><circle cx="145" cy="58" r="18"/><path d="M108 144 C108 104 124 88 145 88 C166 88 182 104 182 144 Z"/></svg></div>`}
       </div>
-      <div class="body">
-        ${!isAnonymized ? `<div class="name">${esc(e.student_name)}</div>` : ''}
-        ${!isAnonymized && e.group_name ? `<div><span class="group">${esc(e.group_name)}</span></div>` : ''}
-        ${showStudentMessage && e.description ? `<div class="desc">${esc(e.description)}</div>` : ''}
-        ${filesHTML(e.files, password, currentToken)}
-      </div>
+      ${body ? `<div class="body">${body}</div>` : ''}
       ${showEntryDate ? `<div class="foot">${new Date(e.created_at).toLocaleString('ru',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}</div>` : ''}
     </div>
-  `).join('');
+  `;
+  }).join('');
 }
 
 document.getElementById('lightbox').addEventListener('click', () => document.getElementById('lightbox').classList.remove('open'));
@@ -267,4 +270,23 @@ document.addEventListener('click', e => {
 
 (async()=>{
   await loadShare();
+})();
+
+(async function(){
+  const notice = document.getElementById('cookieNotice');
+  const acceptBtn = document.getElementById('cookieAcceptBtn');
+  const COOKIE_KEY = 'whatido_cookie_consent';
+  if (!notice || !acceptBtn || localStorage.getItem(COOKIE_KEY)) return;
+  try {
+    const res = await fetch('/api/public-settings');
+    const s = await res.json();
+    const text = (s.cookie_notice_text || '').trim();
+    if (!text) return;
+    notice.querySelector('p').textContent = text;
+    notice.classList.remove('hidden');
+  } catch (e) { return; }
+  acceptBtn.addEventListener('click', () => {
+    localStorage.setItem(COOKIE_KEY, '1');
+    notice.classList.add('hidden');
+  });
 })();

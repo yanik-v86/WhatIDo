@@ -75,6 +75,12 @@ body{font-family:'Segoe UI',system-ui,-apple-system,Roboto,sans-serif;background
   .countdown.warn .cd-text strong{color:#E65100}
   .countdown.urgent{background:#FFEBEE}
   .countdown.urgent .cd-text strong{color:#C62828}
+  .cookie-notice{position:fixed;bottom:24px;right:24px;z-index:150;max-width:340px;background:var(--card-bg);border-radius:16px;padding:18px 20px;box-shadow:0 8px 30px rgba(20,30,40,.18);font-size:.9rem;line-height:1.5;color:#3a3f4a}
+  .cookie-notice.hidden{display:none}
+  .cookie-notice p{margin-bottom:14px}
+  .cookie-notice button{width:100%;padding:10px 14px;background:var(--yellow);color:var(--dark);border:none;border-radius:12px;font-size:.9rem;font-weight:700;cursor:pointer}
+  .cookie-notice button:hover{opacity:.9}
+  @media(max-width:480px){.cookie-notice{left:24px;right:24px;max-width:none}}
 </style>
 </head>
 <body>
@@ -93,6 +99,10 @@ body{font-family:'Segoe UI',system-ui,-apple-system,Roboto,sans-serif;background
 </main>
 <div class="lightbox" id="lightbox"><img id="lightboxImg" alt=""></div>
 <div id="countdown" class="countdown"><span class="cd-icon">⏳</span><span class="cd-text"></span></div>
+<div class="cookie-notice hidden" id="cookieNotice">
+  <p>Этот сайт использует cookie-файлы для корректной работы. Продолжая просмотр, вы соглашаетесь с их использованием.</p>
+  <button type="button" id="cookieAcceptBtn">Принять</button>
+</div>
 
 <div class="password-modal" id="passwordModal">
   <div class="password-box">

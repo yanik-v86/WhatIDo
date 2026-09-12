@@ -43,25 +43,25 @@ services:
 
   # Публикация через Tailscale (Serve / Funnel) без проброса портов.
   # Приложение доступно по https://whatido.<tailnet>.ts.net
-  tailscale:
-    image: tailscale/tailscale:latest
-    hostname: whatido
-    restart: unless-stopped
-    network_mode: host
-    cap_add:
-      - NET_ADMIN
-      - SYS_MODULE
-    environment:
-      SSL_CERT_FILE: /etc/tailscale/app-certs/cert.pem
-    volumes:
-      - /var/lib/tailscale:/var/lib/tailscale
-      - /dev/net/tun:/dev/net/tun
-      - /lib/modules:/lib/modules:ro
-      - ./certs:/etc/tailscale/app-certs:ro
-      - ./start-tailscale.sh:/start-tailscale.sh:ro
-    command: ["/bin/sh", "/start-tailscale.sh"]
-    depends_on:
-      - app
+#  tailscale:
+#    image: tailscale/tailscale:latest
+#    hostname: whatido
+#    restart: unless-stopped
+#    network_mode: host
+#    cap_add:
+#      - NET_ADMIN
+#      - SYS_MODULE
+#    environment:
+#      SSL_CERT_FILE: /etc/tailscale/app-certs/cert.pem
+#    volumes:
+#      - /var/lib/tailscale:/var/lib/tailscale
+#      - /dev/net/tun:/dev/net/tun
+#      - /lib/modules:/lib/modules:ro
+#      - ./certs:/etc/tailscale/app-certs:ro
+#      - ./start-tailscale.sh:/start-tailscale.sh:ro
+#    command: ["/bin/sh", "/start-tailscale.sh"]
+#    depends_on:
+#      - app
 
 
   text-corrector:

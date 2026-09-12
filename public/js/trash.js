@@ -4,7 +4,7 @@ let page = 1;
 let totalEntries = 0;
 
 function isImageFile(name) {
-  return /\.(jpe?g|png|gif|webp|bmp|avif|svg|ico)$/i.test(name || '');
+  return /\.(jpe?g|jfif|png|gif|webp|bmp|avif|svg|ico)$/i.test(name || '');
 }
 
 function filesHTML(files) {

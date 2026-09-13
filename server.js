@@ -872,9 +872,10 @@ app.get('/api/settings', requireAdmin, async (_, res) => {
 
 app.get('/api/public-settings', apiLimiter, async (_, res) => {
   const out = await cacheWrap('public-settings', PUBLIC_TTL_MS, async () => {
-    const keys = ['footer_left', 'footer_right', 'share_show_student_message', 'share_show_entry_date', 'share_show_student_names', 'share_show_group_photos', 'cookie_notice_text'];
+    const keys = ['footer_left', 'footer_right', 'share_show_student_message', 'share_show_entry_date', 'share_show_student_names', 'share_show_group_photos', 'cookie_notice_text', 'spam_interval_min'];
+    const defaults = { spam_interval_min: '30' };
     const result = {};
-    for (const k of keys) result[k] = await getSetting(k, '');
+    for (const k of keys) result[k] = await getSetting(k, defaults[k] || '');
     return result;
   });
   res.json(out);

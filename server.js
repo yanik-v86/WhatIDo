@@ -3789,7 +3789,6 @@ async function runPhotoAiJob(job) {
     const out = Buffer.from(await resp.arrayBuffer());
     const newName = crypto.randomBytes(12).toString('hex') + '.jpg';
     fs.writeFileSync(path.join(UPLOADS_DIR, newName), out);
-    await swapEntryPhotoFiles(job.req, job.entryId, photoPath, `/uploads/${newName}`);
     job.photo_path = `/uploads/${newName}`;
     job.status = 'done';
   } catch (e) {
@@ -3832,6 +3831,13 @@ app.get('/api/entries/:id/photo/enhance-ai/:jobId', requireAuth, async (req, res
   if (job.status === 'error') out.error = job.error;
   if (job.status === 'done') out.photo_path = job.photo_path;
   res.json(out);
+});
+
+app.delete('/api/entries/:id/photo/enhance-ai/preview', requireAuth, async (req, res) => {
+  const { path: p } = req.body || {};
+  if (!isSafeUploadPath(p)) return res.status(400).json({ error: 'Некорректный путь' });
+  safeUnlink(p);
+  res.json({ ok: true });
 });
 
 app.post('/api/entries/:id/photo/restore-original', requireAuth, async (req, res) => {

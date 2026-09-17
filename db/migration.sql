@@ -199,3 +199,5 @@ $$ LANGUAGE plpgsql;
 DROP TRIGGER IF EXISTS trg_entries_notify ON entries;
 CREATE TRIGGER trg_entries_notify AFTER INSERT OR UPDATE OF ai_status ON entries
 FOR EACH ROW EXECUTE FUNCTION notify_entries_changed();
+
+ALTER TABLE entries ADD COLUMN IF NOT EXISTS photo_original_path VARCHAR(255);

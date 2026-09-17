@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS entries (
   ai_checked_at TIMESTAMPTZ,
   ai_error TEXT,
   photo_path VARCHAR(255),
+  photo_original_path VARCHAR(255),
   deleted_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT now()
 );

@@ -194,6 +194,15 @@
             </div>
             <span class="hint">Больше значение — лучше качество и крупнее файл</span>
           </div>
+          <div class="settings-field">
+            <label for="photoEngine">Обработка улучшения фото</label>
+            <select id="photoEngine" class="settings-input">
+              <option value="auto">Авто (сервер, иначе клиент)</option>
+              <option value="server">Сервер (sharp)</option>
+              <option value="client">Клиент (браузер)</option>
+            </select>
+            <span class="hint">Серверный режим обрабатывает оригинал без пережатия и быстрее на больших фото</span>
+          </div>
         </div>
       </div>
 

@@ -132,6 +132,53 @@
 
       <div class="settings-card">
         <div class="card-head">
+          <div class="ic"><i data-lucide="boxes"></i></div>
+          <h3>Профили моделей ИИ</h3>
+        </div>
+        <p class="hint">Модель, выбранная по умолчанию, обрабатывает записи учеников. «Нативная» — llama.cpp в Docker. Можно добавить любого провайдера с OpenAI-совместимым API (OpenRouter, OpenAI, Ollama и др.).</p>
+        <div class="ai-queue" id="aiProfileActive"></div>
+        <div class="card-foot" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <label style="display:flex;align-items:center;gap:8px;font-size:.88rem">
+            Модель по умолчанию:
+            <select id="aiActiveProfile" class="settings-input" style="width:auto;min-width:220px">
+              <option value="native">Нативная (llama.cpp)</option>
+            </select>
+          </label>
+          <button class="btn-primary ghost" id="aiProfileAddBtn" type="button"><i data-lucide="plus"></i> Добавить профиль</button>
+        </div>
+        <div id="aiProfilesList" class="ai-profiles-list"></div>
+        <div id="aiProfileForm" style="display:none;margin-top:14px;border:1px solid var(--border);border-radius:var(--radius);padding:16px">
+          <div class="settings-row">
+            <div class="settings-field">
+              <label for="aiProfileName">Название профиля</label>
+              <input type="text" id="aiProfileName" class="settings-input" placeholder="Например: OpenRouter GPT-4o-mini">
+            </div>
+            <div class="settings-field">
+              <label for="aiProfileModel">Модель</label>
+              <input type="text" id="aiProfileModel" class="settings-input" placeholder="openai/gpt-4o-mini">
+            </div>
+          </div>
+          <div class="settings-row">
+            <div class="settings-field" style="flex:1">
+              <label for="aiProfileBaseUrl">Base URL (OpenAI-совместимый API)</label>
+              <input type="text" id="aiProfileBaseUrl" class="settings-input" placeholder="https://openrouter.ai/api/v1">
+            </div>
+            <div class="settings-field">
+              <label for="aiProfileApiKey">API-ключ (если требуется)</label>
+              <input type="password" id="aiProfileApiKey" class="settings-input" placeholder="sk-...">
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
+            <button class="btn-primary" id="aiProfileSaveBtn" type="button">Сохранить профиль</button>
+            <button class="btn-primary ghost" id="aiProfileTestBtn" type="button"><i data-lucide="plug-zap"></i> Проверить</button>
+            <button class="btn-primary ghost" id="aiProfileCancelBtn" type="button">Отмена</button>
+            <span id="aiProfileTestStatus" style="font-size:.85rem;align-self:center"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-card">
+        <div class="card-head">
           <div class="ic"><i data-lucide="database"></i></div>
           <h3>Резервное копирование</h3>
         </div>

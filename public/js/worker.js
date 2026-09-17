@@ -35,6 +35,7 @@ const PHOTO_STATUS_LABELS = {
   processing: 'Обрабатывается',
   done: 'Готово',
   error: 'Ошибка',
+  rejected: 'Отклонено',
 };
 const PHOTO_STATUS_BADGE = {
   done: 'ai-badge-done',

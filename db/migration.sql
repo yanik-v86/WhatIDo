@@ -208,6 +208,7 @@ CREATE TABLE IF NOT EXISTS photo_jobs (
   before_path VARCHAR(255),
   after_path VARCHAR(255),
   status VARCHAR(20) NOT NULL DEFAULT 'pending',
+  applied BOOLEAN NOT NULL DEFAULT false,
   attempts INT NOT NULL DEFAULT 0,
   error TEXT,
   created_at TIMESTAMPTZ DEFAULT now(),
@@ -221,3 +222,4 @@ INSERT INTO settings (key, value) VALUES ('photo_worker_enabled', 'true')
 ON CONFLICT (key) DO NOTHING;
 
 ALTER TABLE entries ADD COLUMN IF NOT EXISTS photo_original_path VARCHAR(255);
+ALTER TABLE photo_jobs ADD COLUMN IF NOT EXISTS applied BOOLEAN NOT NULL DEFAULT false;

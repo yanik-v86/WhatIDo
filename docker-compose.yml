@@ -21,6 +21,8 @@ services:
     build:
       context: .
       network: host
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     expose:
       - "3003"
       - "3443"

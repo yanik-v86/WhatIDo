@@ -147,34 +147,6 @@
           <button class="btn-primary ghost" id="aiProfileAddBtn" type="button"><i data-lucide="plus"></i> Добавить профиль</button>
         </div>
         <div id="aiProfilesList" class="ai-profiles-list"></div>
-        <div id="aiProfileForm" style="display:none;margin-top:14px;border:1px solid var(--border);border-radius:var(--radius);padding:16px">
-          <div class="settings-row">
-            <div class="settings-field">
-              <label for="aiProfileName">Название профиля</label>
-              <input type="text" id="aiProfileName" class="settings-input" placeholder="Например: OpenRouter GPT-4o-mini">
-            </div>
-            <div class="settings-field">
-              <label for="aiProfileModel">Модель</label>
-              <input type="text" id="aiProfileModel" class="settings-input" placeholder="openai/gpt-4o-mini">
-            </div>
-          </div>
-          <div class="settings-row">
-            <div class="settings-field" style="flex:1">
-              <label for="aiProfileBaseUrl">Base URL (OpenAI-совместимый API)</label>
-              <input type="text" id="aiProfileBaseUrl" class="settings-input" placeholder="https://openrouter.ai/api/v1">
-            </div>
-            <div class="settings-field">
-              <label for="aiProfileApiKey">API-ключ (если требуется)</label>
-              <input type="password" id="aiProfileApiKey" class="settings-input" placeholder="sk-...">
-            </div>
-          </div>
-          <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
-            <button class="btn-primary" id="aiProfileSaveBtn" type="button">Сохранить профиль</button>
-            <button class="btn-primary ghost" id="aiProfileTestBtn" type="button"><i data-lucide="plug-zap"></i> Проверить</button>
-            <button class="btn-primary ghost" id="aiProfileCancelBtn" type="button">Отмена</button>
-            <span id="aiProfileTestStatus" style="font-size:.85rem;align-self:center"></span>
-          </div>
-        </div>
       </div>
 
       <div class="settings-card">
@@ -208,6 +180,35 @@
   <span class="hint" id="saveHint" style="display:inline-flex;align-items:center;gap:6px"><i data-lucide="triangle-alert"></i> Есть несохранённые изменения</span>
   <button class="btn-primary" id="saveBtn" type="button">Сохранить изменения</button>
 </div>
+
+<div class="modal-overlay" id="aiProfileModal">
+  <div class="edit-modal" style="max-width:560px">
+    <h3 id="aiProfileModalTitle">Добавить профиль ИИ</h3>
+    <div class="settings-field">
+      <label for="aiProfileName">Название профиля <span style="color:#ef4444">*</span></label>
+      <input type="text" id="aiProfileName" class="settings-input" placeholder="Например: OpenRouter GPT-4o-mini">
+    </div>
+    <div class="settings-field">
+      <label for="aiProfileModel">Модель <span style="color:#ef4444">*</span></label>
+      <input type="text" id="aiProfileModel" class="settings-input" placeholder="openai/gpt-4o-mini">
+    </div>
+    <div class="settings-field">
+      <label for="aiProfileBaseUrl">Base URL (OpenAI-совместимый API) <span style="color:#ef4444">*</span></label>
+      <input type="text" id="aiProfileBaseUrl" class="settings-input" placeholder="https://openrouter.ai/api/v1">
+    </div>
+    <div class="settings-field">
+      <label for="aiProfileApiKey">API-ключ (если требуется)</label>
+      <input type="password" id="aiProfileApiKey" class="settings-input" placeholder="sk-...">
+    </div>
+    <span id="aiProfileTestStatus" style="font-size:.85rem;min-height:1.2em"></span>
+    <div class="actions" style="flex-wrap:wrap">
+      <button class="btn-primary" id="aiProfileSaveBtn" type="button">Сохранить</button>
+      <button class="btn-primary ghost" id="aiProfileTestBtn" type="button"><i data-lucide="plug-zap"></i> Проверить</button>
+      <button class="btn-primary ghost" id="aiProfileCancelBtn" type="button">Отмена</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 <script src="vendor/lucide.min.js"></script>
 <script src="admin.js"></script>

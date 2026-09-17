@@ -128,7 +128,12 @@ function createEntryAutoChecker({ pool, getSetting, logAudit, aiUrl, defaultProm
       });
       if (!res.ok) throw new Error(`AI service error: ${res.status}`);
       const data = await res.json();
-      return (data.choices?.[0]?.message?.content || '').trim();
+      const choice = data.choices && data.choices[0];
+      const content = (choice && choice.message && choice.message.content || '').trim();
+      if (!content) {
+        throw new Error(`Модель вернула пустой ответ (finish_reason=${choice && choice.finish_reason || 'unknown'})`);
+      }
+      return content;
     } finally {
       clearTimeout(timer);
     }

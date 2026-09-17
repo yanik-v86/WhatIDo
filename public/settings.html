@@ -138,9 +138,9 @@
         <p class="hint">Модель, выбранная по умолчанию, обрабатывает записи учеников. «Нативная» — llama.cpp в Docker. Можно добавить любого провайдера с OpenAI-совместимым API (OpenRouter, OpenAI, Ollama и др.).</p>
         <div class="ai-queue" id="aiProfileActive"></div>
         <div class="card-foot" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-          <label style="display:flex;align-items:center;gap:8px;font-size:.88rem">
+          <label style="display:flex;align-items:center;gap:8px;font-size:.88rem;min-width:0;max-width:100%">
             Модель по умолчанию:
-            <select id="aiActiveProfile" class="settings-input" style="width:auto;min-width:180px;max-width:min(420px,100%)">
+            <select id="aiActiveProfile" class="settings-input" style="width:auto;min-width:0;max-width:100%;flex:1 1 200px">
               <option value="native">Нативная (llama.cpp)</option>
             </select>
           </label>

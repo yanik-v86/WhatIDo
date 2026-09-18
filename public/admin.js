@@ -56,6 +56,7 @@ function buildSidebar(active) {
     { page: 'trash', label: 'Корзина', icon: 'trash-2' },
   ];
   const adminNav = [
+    { page: 'modules', label: 'Темы модулей', icon: 'layers' },
     { page: 'branches', label: 'Филиалы', icon: 'building-2' },
     { page: 'users', label: 'Пользователи', icon: 'user-cog' },
     { page: 'worker', label: 'Воркер ИИ', icon: 'bot' },

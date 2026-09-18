@@ -239,6 +239,7 @@ async function fetchModules(q, limit) {
   const p = new URLSearchParams();
   if (q) p.set('search', q);
   p.set('limit', String(limit));
+  p.set('active', '1');
   const res = await fetch(`${API}/api/modules?${p}`, { headers: hdr() });
   if (!res.ok) return [];
   const data = await res.json().catch(() => ({}));

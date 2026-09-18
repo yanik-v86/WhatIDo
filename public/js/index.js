@@ -151,6 +151,7 @@ async function fetchModules(q, limit) {
   const p = new URLSearchParams();
   if (q) p.set('search', q);
   p.set('limit', String(limit));
+  p.set('active', '1');
   try {
     const res = await fetch(`${API}/api/modules?${p}`);
     if (!res.ok) return [];

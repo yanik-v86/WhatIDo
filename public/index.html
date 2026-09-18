@@ -129,9 +129,8 @@ nav a:hover{color:var(--text)}
 
     <div class="field" id="moduleField" style="display:none">
       <label>Тема модуля</label>
-      <select id="moduleInput">
-        <option value="">— выбери тему —</option>
-      </select>
+      <input type="text" id="moduleInput" list="moduleInputList" placeholder="Начни вводить название темы..." autocomplete="off">
+      <datalist id="moduleInputList"></datalist>
     </div>
 
     <div class="field">

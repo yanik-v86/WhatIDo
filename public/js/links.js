@@ -49,6 +49,7 @@ async function loadLinks() {
       </div>
       <div style="display:flex;gap:8px;flex-shrink:0;align-items:center">
         <a class="btn-link" style="text-decoration:none" href="/s/${l.token}" target="_blank" title="Открыть">Открыть</a>
+        <a class="btn-link" style="text-decoration:none" href="/r/${l.token}" target="_blank" title="Отчёт ученика">Отчёт</a>
         <button class="btn-link" data-copy="${esc(linkUrl(l.token))}" title="Копировать ссылку">Копировать</button>
         <button class="btn-link" data-edit-link="${l.id}" title="Редактировать">✎</button>
         <button class="btn-link" style="color:var(--muted)" data-del-link="${l.id}" title="Удалить">&times;</button>

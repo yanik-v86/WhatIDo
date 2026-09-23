@@ -4,7 +4,20 @@ function loadBrand(){
   return fetch('/api/public-settings').then(function(res){
     return res.ok?res.json():null;
   }).then(function(s){
-    if(s&&(s.system_name||'').trim())state.systemName=s.system_name;
+    if(!s)return;
+    if((s.system_name||'').trim())state.systemName=s.system_name;
+    var logo=document.getElementById('brandLogo');
+    if(logo&&s.system_logo){
+      logo.src=s.system_logo;
+      logo.hidden=false;
+      var mark=document.getElementById('brandMark');
+      if(mark)mark.style.display='none';
+    }
+    var name=document.getElementById('brandName');
+    if(name&&(s.system_name||'').trim()){
+      name.textContent=s.system_name;
+      name.hidden=false;
+    }
   }).catch(function(){});
 }
 

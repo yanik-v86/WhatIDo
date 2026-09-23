@@ -21,6 +21,9 @@ services:
     build:
       context: .
       network: host
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-}
+        GIT_COMMIT_DATE: ${GIT_COMMIT_DATE:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     expose:

@@ -150,6 +150,7 @@ curl -H "X-Admin-Token: $ADMIN_PASSWORD" http://localhost:3003/api/groups
 | `public/admin.js` | Shared frontend logic |
 | `scripts/backup.sh` | Host-level backup script |
 | `scripts/restore.sh` | Host-level restore script |
+| `scripts/deploy.sh` | Deploy script (pull master, build image with commit version, restart app) |
 | `start-tailscale.sh` | Tailscale container entrypoint |
 | `.env.example` | Env var template |
 
@@ -171,6 +172,9 @@ curl -H "X-Admin-Token: $ADMIN_PASSWORD" http://localhost:3003/api/groups
 ```bash
 # Full rebuild
 docker compose down && docker compose up -d --build
+
+# Обновление на сервере (pull master + сборка образа с версией коммита + перезапуск app)
+./scripts/deploy.sh
 
 # App logs
 docker compose logs -f app

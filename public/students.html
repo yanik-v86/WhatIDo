@@ -131,78 +131,77 @@
 </div>
 
 <div class="modal-overlay" id="profileDataModal">
-  <div class="edit-modal" style="max-width:640px">
+  <div class="edit-modal" style="max-width:900px;width:96%;max-height:92dvh;overflow-y:auto">
     <h3>Данные профиля: <span id="profileDataTitle" style="color:var(--accent)"></span></h3>
-    <form id="profileDataForm" class="settings-stack" style="gap:12px">
-      <div class="settings-row">
-        <div class="settings-field" style="flex:1">
-          <label>Роль / направление</label>
-          <input type="text" id="pfRole" class="settings-input" placeholder="Например: Ученик направления «Frontend-разработка»">
-        </div>
-        <div class="settings-field" style="flex:1">
-          <label>Статус</label>
-          <input type="text" id="pfStatus" class="settings-input" placeholder="Активно учится">
-        </div>
+    <form id="profileDataForm" style="display:grid;grid-template-columns:1fr 1fr;gap:12px 16px">
+      <div class="settings-field">
+        <label>Роль / направление</label>
+        <input type="text" id="pfRole" class="settings-input" placeholder="Например: Ученик направления «Frontend-разработка»">
       </div>
-      <div class="settings-row">
-        <div class="settings-field" style="flex:1">
-          <label>Примечание к статусу</label>
-          <input type="text" id="pfStatusNote" class="settings-input" placeholder="учится с сентября 2022">
-        </div>
-        <div class="settings-field" style="flex:1">
-          <label>Город</label>
-          <input type="text" id="pfCity" class="settings-input">
-        </div>
+      <div class="settings-field">
+        <label>Статус</label>
+        <input type="text" id="pfStatus" class="settings-input" placeholder="Активно учится">
       </div>
-      <div class="settings-row">
-        <div class="settings-field" style="flex:1">
-          <label>Наставник</label>
-          <input type="text" id="pfMentor" class="settings-input">
-        </div>
-        <div class="settings-field" style="flex:1">
-          <label>В академии с</label>
-          <input type="text" id="pfJoined" class="settings-input" placeholder="В академии с сентября 2022">
-        </div>
+      <div class="settings-field">
+        <label>Примечание к статусу</label>
+        <input type="text" id="pfStatusNote" class="settings-input" placeholder="учится с сентября 2022">
       </div>
-      <div class="settings-field full">
+      <div class="settings-field">
+        <label>Город</label>
+        <input type="text" id="pfCity" class="settings-input">
+      </div>
+      <div class="settings-field">
+        <label>Наставник</label>
+        <input type="text" id="pfMentor" class="settings-input">
+      </div>
+      <div class="settings-field">
+        <label>В академии с</label>
+        <input type="text" id="pfJoined" class="settings-input" placeholder="В академии с сентября 2022">
+      </div>
+      <div class="settings-field" style="grid-column:1/-1">
         <label>О себе</label>
-        <textarea id="pfBio" class="settings-input" style="min-height:90px" placeholder="Короткий рассказ ученика о себе"></textarea>
+        <textarea id="pfBio" class="settings-input" style="min-height:70px" placeholder="Короткий рассказ ученика о себе"></textarea>
       </div>
-      <div class="settings-field full">
+      <div class="settings-field">
         <label>Цитата</label>
         <input type="text" id="pfQuote" class="settings-input" placeholder="«Мой принцип: сначала понять, потом написать»">
       </div>
-      <div class="settings-field full">
+      <div class="settings-field">
         <label>Теги (через запятую)</label>
         <input type="text" id="pfTags" class="settings-input" placeholder="HTML, CSS, JavaScript">
       </div>
-      <div class="settings-field full">
+      <div class="settings-field">
         <label>Контакты — строка: Иконка | Подпись | Ссылка</label>
-        <textarea id="pfContacts" class="settings-input" style="min-height:70px" placeholder="mail | maria@example.com | mailto:maria@example.com&#10;send | @nickname | https://t.me/nickname"></textarea>
+        <textarea id="pfContacts" class="settings-input" style="min-height:64px" placeholder="mail | maria@example.com | mailto:maria@example.com&#10;send | @nickname | https://t.me/nickname"></textarea>
         <span class="hint">Иконки: mail, send, phone, github, globe, link, at-sign</span>
       </div>
-      <div class="settings-field full">
+      <div class="settings-field">
         <label>Достижения — по одному в строке</label>
-        <textarea id="pfAchievements" class="settings-input" style="min-height:70px"></textarea>
+        <textarea id="pfAchievements" class="settings-input" style="min-height:64px"></textarea>
       </div>
-      <div class="settings-field full">
+      <div class="settings-field">
         <label>Навыки — строка: Группа | Навык | Уровень | %</label>
-        <textarea id="pfSkills" class="settings-input" style="min-height:70px" placeholder="Вёрстка | HTML5 · семантика | Изучен | 95"></textarea>
+        <textarea id="pfSkills" class="settings-input" style="min-height:64px" placeholder="Вёрстка | HTML5 · семантика | Изучен | 95"></textarea>
       </div>
-      <div class="settings-field full">
+      <div class="settings-field">
         <label>Опыт работы — строка: Заголовок | Организация | Период | Дата | Бейдж | Описание | Теги (через запятую)</label>
-        <textarea id="pfExperience" class="settings-input" style="min-height:70px" placeholder="Хакатон Digital City | Академия | Март 2024 | 03.2024 | Хакатон | Прототип карты заявок, 2 место | Vue 3, Leaflet"></textarea>
+        <textarea id="pfExperience" class="settings-input" style="min-height:64px" placeholder="Хакатон Digital City | Академия | Март 2024 | 03.2024 | Хакатон | Прототип карты заявок, 2 место | Vue 3, Leaflet"></textarea>
       </div>
-      <div class="settings-field full">
+      <div class="settings-field">
         <label>Прогресс по модулям — строка: Тема модуля | Прогресс % | Оценка | Преподаватель</label>
-        <textarea id="pfEducation" class="settings-input" style="min-height:70px" placeholder="JavaScript: основы языка | 100 | Оценка 4,7 | Игорь Дёмин"></textarea>
+        <textarea id="pfEducation" class="settings-input" style="min-height:64px" placeholder="JavaScript: основы языка | 100 | Оценка 4,7 | Игорь Дёмин"></textarea>
       </div>
-      <div class="settings-field full">
-        <label>Фото ученика — путь вида /uploads/имя_файла (необязательно)</label>
-        <input type="text" id="pfPhoto" class="settings-input" placeholder="/uploads/1726740000000-ab12cd34.jpg">
-        <span class="hint">Если не указано, берётся первое фото из записей ученика</span>
+      <div class="settings-field" style="grid-column:1/-1">
+        <label>Фотографии ученика</label>
+        <input type="hidden" id="pfPhoto">
+        <div class="pf-photos" id="pfPhotos"></div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px">
+          <input type="file" id="pfPhotoFile" accept="image/*" hidden>
+          <button type="button" class="btn-primary ghost" id="pfPhotoUploadBtn">Загрузить фото</button>
+          <span class="hint">Клик по фото — сделать главным. Можно вставить из буфера обмена (Ctrl+V)</span>
+        </div>
       </div>
-      <div class="card-foot" style="justify-content:flex-end;gap:8px">
+      <div style="grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px">
         <button type="button" class="btn-primary ghost" id="profileDataCancelBtn">Отмена</button>
         <button type="submit" class="btn-primary">Сохранить</button>
       </div>

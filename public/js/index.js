@@ -202,6 +202,17 @@ async function resolveModuleId(name) {
   try {
     const fRes = await fetch(`${API}/api/public-settings`);
     const f = await fRes.json();
+    const title = document.getElementById('title');
+    if (title && (f.system_name || '').trim()) {
+      title.textContent = f.system_name;
+      document.title = f.system_name;
+    }
+    const brandLogo = document.getElementById('brandLogo');
+    if (brandLogo && f.system_logo) {
+      brandLogo.src = f.system_logo;
+      brandLogo.hidden = false;
+      brandLogo.alt = f.system_name || '';
+    }
     if (f.footer_left) document.getElementById('footerLeft').textContent = f.footer_left;
     if (f.footer_right) document.getElementById('footerRight').textContent = f.footer_right;
     const c = parseInt(f.spam_interval_min, 10);

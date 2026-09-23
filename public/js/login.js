@@ -29,3 +29,22 @@ async function doLogin() {
 document.getElementById('pwdInput').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
 document.getElementById('userInput').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
 document.querySelector('.login button').addEventListener('click', doLogin);
+
+(async () => {
+  try {
+    const res = await fetch(`${API}/api/public-settings`);
+    if (!res.ok) return;
+    const s = await res.json();
+    const title = document.getElementById('loginTitle');
+    if (title && (s.system_name || '').trim()) title.textContent = s.system_name;
+    const logo = document.getElementById('loginLogo');
+    if (logo && s.system_logo) {
+      const img = document.createElement('img');
+      img.src = s.system_logo;
+      img.alt = '';
+      logo.appendChild(img);
+      logo.style.display = 'flex';
+    }
+    document.title = title ? title.textContent + ' — Вход' : document.title;
+  } catch { /* ignore */ }
+})();

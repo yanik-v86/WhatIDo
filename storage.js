@@ -111,11 +111,6 @@ function createStorage(options = {}) {
     return path.join(cacheDir, ...k.split('/'));
   }
 
-  function publicPath(key) {
-    const k = normalizeKey(key);
-    return k ? `/uploads/${k}` : null;
-  }
-
   function keyFromPath(p) {
     return normalizeKey(p);
   }
@@ -517,13 +512,10 @@ function createStorage(options = {}) {
 
   return {
     bucket,
-    dir,
     cacheDir,
     isRemote,
     keyFromPath,
-    publicPath,
     localFile,
-    localExists,
     unlinkLocalOnly,
     normalizeKey,
     put,

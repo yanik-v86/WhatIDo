@@ -30,7 +30,7 @@ export GIT_COMMIT GIT_COMMIT_DATE
 echo ">> Сборка: $GIT_COMMIT ($GIT_COMMIT_DATE)"
 
 $DC build --build-arg "GIT_COMMIT=$GIT_COMMIT" --build-arg "GIT_COMMIT_DATE=$GIT_COMMIT_DATE" app
-$DC up -d app
+$DC up -d --force-recreate app
 
 echo ">> Проверка"
 $DC exec -T app cat /app/public/version.json

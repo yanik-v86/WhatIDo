@@ -238,6 +238,7 @@ function renderSystemInfo(si) {
   const photos = si.photos || {};
   const files = si.files || {};
   const uploads = si.uploads || {};
+  const storage = si.storage || {};
   const disk = si.disk;
 
   let tablesHtml = '';
@@ -282,6 +283,13 @@ function renderSystemInfo(si) {
       <div class="sys-title">Загрузки</div>
       <div class="sys-item"><span class="sys-label">Файлов</span><span class="sys-value">${uploads.count || 0}</span></div>
       <div class="sys-item"><span class="sys-label">Размер</span><span class="sys-value">${esc(uploads.size || '0 B')}</span></div>
+    </div>
+    <div class="sys-card">
+      <div class="sys-title">Хранилище</div>
+      <div class="sys-item"><span class="sys-label">Драйвер</span><span class="sys-value">${storage.driver === 's3' ? 'S3' : 'Локальное'}</span></div>
+      ${storage.bucket ? `<div class="sys-item"><span class="sys-label">Бакет</span><span class="sys-value">${esc(storage.bucket)}${storage.prefix ? '/' + esc(storage.prefix) : ''}</span></div>` : ''}
+      <div class="sys-item"><span class="sys-label">Объектов</span><span class="sys-value">${storage.count || 0}</span></div>
+      <div class="sys-item"><span class="sys-label">Размер</span><span class="sys-value">${esc(storage.size || '0 B')}</span></div>
     </div>
     ${diskHtml || '<div class="sys-card"><div class="sys-title">Диск</div><div class="sys-meta">Недоступно</div></div>'}
   `;

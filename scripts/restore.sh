@@ -28,8 +28,17 @@ echo ">> Восстановление БД (чистая схема)"
 docker compose exec -T db psql -U app -d whereldo -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;' >/dev/null
 gzip -dc "$TMP/db.sql.gz" | docker compose exec -T db psql -U app -d whereldo
 
-echo ">> Восстановление фотографий"
-docker cp "$TMP/_uploads/." "whatido-app-1:/app/uploads/"
+echo ">> Загрузка файлов в хранилище"
+docker compose start app
+for _ in $(seq 1 30); do
+  docker compose exec -T app true >/dev/null 2>&1 && break
+  sleep 1
+done
+docker compose exec -T app rm -rf /tmp/whatido-import
+docker compose exec -T app mkdir -p /tmp/whatido-import
+docker cp "$TMP/_uploads/." "whatido-app-1:/tmp/whatido-import/"
+docker compose exec -T app node scripts/storage-sync.js import /tmp/whatido-import
+docker compose exec -T app rm -rf /tmp/whatido-import
 
 echo ">> Запуск приложения"
 docker compose start app

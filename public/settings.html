@@ -26,6 +26,7 @@
         <a href="#sec-share" data-nav="sec-share"><i data-lucide="link"></i> Публичные ссылки</a>
         <a href="#sec-form" data-nav="sec-form"><i data-lucide="file-text"></i> Форма ответа</a>
         <a href="#sec-photo" data-nav="sec-photo"><i data-lucide="camera"></i> Фото</a>
+        <a href="#sec-notify" data-nav="sec-notify"><i data-lucide="bell"></i> Уведомления</a>
         <a href="#sec-ai" data-nav="sec-ai"><i data-lucide="bot"></i> ИИ</a>
         <a href="#sec-backup" data-nav="sec-backup"><i data-lucide="database"></i> Бэкапы</a>
         <a href="#sec-trash" data-nav="sec-trash"><i data-lucide="trash-2"></i> Корзина</a>
@@ -272,6 +273,29 @@
           </div>
           <span class="hint">От 1 до 365 дней</span>
         </div>
+      </div>
+
+      <div class="settings-card wide" id="sec-notify">
+        <div class="card-head">
+          <div class="ic"><i data-lucide="bell"></i></div>
+          <h3>Уведомления</h3>
+          <button class="icon-btn" id="notifyTestBtn" type="button" title="Отправить тестовое уведомление" aria-label="Тестовое уведомление"><i data-lucide="send"></i></button>
+        </div>
+        <p class="hint">Уведомления собираются в «колокольчике» админ-панели и на странице «Уведомления». Здесь выбирается, о каких событиях сообщать: новые записи журнала, обработка фото нейросетью, блокировки IP, бэкапы и другое.</p>
+        <label class="toggle">
+          <input type="checkbox" id="notifyEnabled">
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          <span class="toggle-text"><b>Уведомления включены</b><small>Общий выключатель: при снятии галочки не создаётся ни одно уведомление</small></span>
+        </label>
+        <div class="settings-field">
+          <label for="notifyRetentionDays">Хранение уведомлений</label>
+          <div class="unit-row">
+            <input type="number" id="notifyRetentionDays" class="settings-input" min="1" max="365" step="1">
+            <span class="unit">дней</span>
+          </div>
+          <span class="hint">От 1 до 365 дней, старые уведомления удаляются автоматически</span>
+        </div>
+        <div class="notify-types" id="notifyTypes"><span class="hint">Загрузка…</span></div>
       </div>
 
       <div class="settings-card" id="sec-bans">

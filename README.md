@@ -477,7 +477,7 @@ node api.smoketest.js      # сквозная проверка API (нужен �
 ├── docker-compose.yml   # сервисы: app + db + redis + s3 (+ опционально tailscale)
 ├── docker-compose.minio.yml # оверрайд: S3-сервис на MinIO вместо SeaweedFS
 ├── .env.example         # шаблон переменных окружения
-├── Dockerfile           # сборка образа (Node 20, генерация TLS-сертификата)
+├── Dockerfile           # сборка образа (Node 22, генерация TLS-сертификата)
 ├── server.js            # Express-приложение
 ├── storage.js           # абстракция хранилища: драйверы local и s3
 ├── redis.js             # абстракция Redis: кэш, счётчики, rate limit, pub/sub (с in-memory fallback)

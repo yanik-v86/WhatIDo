@@ -77,7 +77,7 @@ This document defines how AI agents should work with the WhatIDo codebase. Follo
 - Share pages (`share.html`, `links.html`) work without auth
 
 ### 6. Docker / Compose
-- **Dockerfile**: Node 20 Alpine, installs deps, generates self-signed TLS cert
+- **Dockerfile**: Node 22 Alpine, installs deps, generates self-signed TLS cert
 - **docker-compose.yml**: сервисы `db`, `app`, `redis`, `s3` (+ опционально `tailscale`, `cloudflared`, `text-corrector`, `photo-ai`)
   - `db`: postgres:16-alpine, healthcheck, init.sql mounted
   - `redis`: redis:7-alpine, `--requirepass`, AOF, `maxmemory` + `allkeys-lru`, healthcheck, том `redis-data`, порт только на `127.0.0.1`

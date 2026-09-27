@@ -20,6 +20,7 @@
     <div class="settings-layout">
       <aside class="settings-nav" id="settingsNav">
         <a href="#sec-system" data-nav="sec-system" class="active"><i data-lucide="bar-chart-3"></i> Система</a>
+        <a href="#sec-stack" data-nav="sec-stack"><i data-lucide="server"></i> Стек</a>
         <a href="#sec-brand" data-nav="sec-brand"><i data-lucide="palette"></i> Брендинг</a>
         <a href="#sec-antispam" data-nav="sec-antispam"><i data-lucide="shield"></i> Антиспам</a>
         <a href="#sec-share" data-nav="sec-share"><i data-lucide="link"></i> Публичные ссылки</a>
@@ -40,6 +41,19 @@
           <span class="head-live" id="systemLive" title="Данные кэшируются на сервере"></span>
         </div>
         <div id="systemInfo" class="sys-grid">
+          <div class="sys-card loading">Загрузка…</div>
+        </div>
+      </div>
+
+      <div class="settings-card wide" id="sec-stack">
+        <div class="card-head">
+          <div class="ic"><i data-lucide="server"></i></div>
+          <h3>Статус стека</h3>
+          <button class="icon-btn" id="stackRefreshBtn" type="button" title="Обновить" aria-label="Обновить стек"><i data-lucide="refresh-cw"></i></button>
+          <span class="head-live" id="stackLive" title="Версии и состояние сервисов"></span>
+        </div>
+        <p class="hint">На чём работает приложение прямо сейчас: версии компонентов, состояние сервисов и нагрузка. Обновление перезагружает данные и этого блока, и системной информации выше.</p>
+        <div id="stackInfo" class="sys-grid">
           <div class="sys-card loading">Загрузка…</div>
         </div>
       </div>

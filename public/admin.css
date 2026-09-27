@@ -394,6 +394,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 .sys-bar-wrap{height:6px;background:var(--border);border-radius:3px;overflow:hidden;margin-top:4px}
 .sys-bar{height:100%;transition:width .3s,background .3s}
 .sys-meta{font-size:.7rem;color:var(--muted);margin-top:4px}
+.sys-inline{display:inline-flex;align-items:center;gap:7px;justify-content:flex-end}
 
 .actions-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .audit-table{width:100%;border-collapse:collapse;font-size:.85rem}

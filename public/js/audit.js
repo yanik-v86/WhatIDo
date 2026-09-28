@@ -42,6 +42,7 @@ const ACTION_LABELS = {
   'entry.photo.restore_original': 'Возвращён оригинал фото',
   'photo.job.preview': 'Создан предпросмотр обработки фото',
   'photo.job.retry': 'Повтор обработки фото',
+  'photo.job.soft_retry': 'ИИ-сервис недоступен, ожидание',
   'photo.job.error': 'Ошибка обработки фото',
   'photo-jobs.wake': 'Фото-воркер разбужен',
   'photo-jobs.enabled': 'Переключена обработка фото',

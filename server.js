@@ -1674,9 +1674,9 @@ app.get('/api/public-settings', apiLimiter, async (_, res) => {
     }
     const q = parseFloat(result.photo_capture_quality);
     result.photo_capture_quality = Number.isFinite(q) && q >= 0.5 && q <= 1 ? String(q) : '0.92';
-    result.photo_ai_enabled = PHOTO_AI_URL ? 'true' : 'false';
     return result;
   });
+  out.photo_ai_enabled = PHOTO_AI_URL ? 'true' : 'false';
   res.json(out);
 });
 
@@ -6049,7 +6049,6 @@ if (fs.existsSync(certPath) && fs.existsSync(keyPath)) {
     invalidateEntries,
     sharp,
     photoAiUrl: PHOTO_AI_URL,
-    uploadsDir: UPLOADS_DIR,
     storage,
     notifyEvent: notifyEntry,
     bus: createWorkerBus(PHOTO_WAKE_CHANNEL),

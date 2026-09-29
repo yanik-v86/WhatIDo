@@ -38,6 +38,7 @@ FACE_MODES = ('off', 'face', 'all')
 DEFAULT_MODEL = 'x2plus'
 DEFAULT_STRENGTH = 0.7
 MIN_TILE = 64
+MIN_FACE_SIDE = 320
 POOL_LIMIT = 2
 WARMUP_SIZE = 64
 RETRY_AFTER_SEC = 5
@@ -233,17 +234,39 @@ class ModelNotReady(EnhanceError):
         self.label = label
 
 
+class TileOOM(Exception):
+    pass
+
+
 def error_response(status_code, message, headers=None):
     return JSONResponse(status_code=status_code, content={'ok': False, 'error': message},
                         headers=headers)
 
 
 def is_oom(err):
-    if isinstance(err, torch.cuda.OutOfMemoryError):
+    if isinstance(err, (torch.cuda.OutOfMemoryError, TileOOM)):
         return True
     text = str(err).lower()
     return any(mark in text for mark in ('out of memory', 'not enough memory',
                                         'alloc_cpu', "can't allocate memory"))
+
+
+def guard_forward(model):
+    if getattr(model, '_photo_ai_guarded', False):
+        return model
+    forward = model.forward
+
+    def guarded(*args, **kwargs):
+        try:
+            return forward(*args, **kwargs)
+        except RuntimeError as err:
+            if not is_oom(err):
+                raise
+            raise TileOOM(str(err)) from err
+
+    model.forward = guarded
+    model._photo_ai_guarded = True
+    return model
 
 
 def tile_ladder(base):
@@ -459,7 +482,7 @@ def build_esrgan(name, denoise):
         scale=spec['scale'],
         model_path=model_path,
         dni_weight=dni_weight,
-        model=spec['arch'](),
+        model=guard_forward(spec['arch']()),
         tile=state['tile'],
         tile_pad=TILE_PAD,
         pre_pad=PRE_PAD,
@@ -511,6 +534,7 @@ def build_face_gfpgan(spec, outscale, bg):
         bg_upsampler=bg.upsampler,
         device=torch.device(state['device']),
     )
+    guard_forward(restorer.gfpgan)
 
     def restore(img, strength):
         cropped, _restored, output = restorer.enhance(img, has_aligned=False, only_center_face=False,
@@ -532,6 +556,7 @@ def build_face_codeformer(spec, outscale, bg):
                      connect_list=['32', '64', '128', '256'], device=state['device'], fp16=False)
     net.load_state_dict(torch.load(path, map_location=lambda storage, loc: storage))
     net.eval()
+    guard_forward(net)
     helper = face_helper(outscale)
 
     def restore(img, strength):
@@ -612,7 +637,7 @@ def run_guarded(img, outscale, model_name, face, face_name, strength, warnings):
                 pool.set_tile(tile)
                 try:
                     return process_image(img, outscale, model_name, face, face_name, strength)
-                except RuntimeError as err:
+                except (RuntimeError, TileOOM) as err:
                     if not is_oom(err):
                         raise EnhanceError('ошибка модели: %s' % err, 500) from err
                     log.warning('нехватка памяти при tile=%s: %s', tile, err)
@@ -621,7 +646,7 @@ def run_guarded(img, outscale, model_name, face, face_name, strength, warnings):
                 degrade_to_cpu(warnings)
                 try:
                     return process_image(img, outscale, model_name, face, face_name, strength)
-                except RuntimeError as err:
+                except (RuntimeError, TileOOM) as err:
                     if is_oom(err):
                         raise EnhanceError('не хватило памяти даже на CPU: %s' % err, 500) from err
                     raise EnhanceError('ошибка модели на CPU: %s' % err, 500) from err
@@ -819,6 +844,12 @@ async def enhance(request: Request,
         outscale = min(max(int(scale), 2), 4)
         fmt = output_format(image.filename)
         warnings = []
+        if face_mode != 'off':
+            if min(img.shape[0], img.shape[1]) < MIN_FACE_SIDE:
+                warnings.append('вход меньше %d×%d — лица могут не найтись'
+                                % (MIN_FACE_SIDE, MIN_FACE_SIDE))
+            if face_name == 'codeformer' and not state['device'].startswith('cuda'):
+                warnings.append('CodeFormer на %s медленнее GFPGAN' % state['device'])
         output, faces_found = await asyncio.to_thread(run_guarded, img, outscale, model_name,
                                                       face_mode, face_name, float(strength), warnings)
         payload, media_type = encode_image(output, fmt, int(quality))

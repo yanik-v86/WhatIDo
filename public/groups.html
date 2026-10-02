@@ -111,17 +111,21 @@
       </div>
       <div class="settings-field full">
         <label>Какие фото выгружать</label>
-        <div style="display:flex;gap:16px;flex-wrap:wrap">
+        <div style="display:flex;flex-direction:column;gap:8px">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:400">
-            <input type="radio" name="groupFilesMode" value="latest" checked>
-            Последние
+            <input type="checkbox" id="groupFilesMainPhoto" checked>
+            Главное фото каждой записи
           </label>
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:400">
-            <input type="radio" name="groupFilesMode" value="all">
-            Все
+            <input type="checkbox" id="groupFilesGallery">
+            Вся галерея записи
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:400">
+            <input type="checkbox" id="groupFilesOriginals">
+            Оригиналы фото (до обработки)
           </label>
         </div>
-        <span class="hint" style="font-size:.78rem">Последние — только главное обработанное фото каждой записи. Все — главное фото плюс вся галерея записи.</span>
+        <span class="hint" style="font-size:.78rem">Главное фото — текущая версия снимка записи. Галерея — все фото записи. Оригиналы — версии до обработки, они попадают в подпапку «Оригиналы», если обработка уже применялась.</span>
       </div>
       <div class="card-foot" style="justify-content:flex-end;gap:8px">
         <button type="button" class="btn-primary ghost" id="closeGroupFilesBtn">Отмена</button>

@@ -11,6 +11,27 @@ const { createZipWriter, renderStudentReport } = require('./student-report');
 const { createStorage, mimeFor } = require('./storage');
 const { createRedis } = require('./redis');
 const { buildEntryDiff, textDiff, normalizeEditSource, stripDiffs } = require('./diff');
+const {
+  PHOTO_JOB_ACTIONS,
+  LESSON_REPORT_TEXT_MAX,
+  SAFE_NAME,
+  isSafeUploadPath,
+  photoRefKey,
+  sanitizeStudentProfile,
+  reqInt,
+  optInt,
+  reqStr,
+  optStr,
+  optTs,
+  reqTs,
+  optDate,
+  optUploadPath,
+  normalizeRestoreData,
+  BACKUP_FORMAT_VERSION,
+  BACKUP_SEQUENCE_TABLES,
+  restoredCounts,
+  isSupportedBackupVersion,
+} = require('./backup-restore');
 
 const https = require('https');
 const path = require('path');
@@ -1142,7 +1163,7 @@ async function removeEntryFiles(entryId) {
 async function sweepOrphanedUploads() {
   const dir = UPLOADS_DIR;
   try { fs.mkdirSync(dir, { recursive: true }); } catch {}
-  const [{ rows: photos }, { rows: files }, { rows: gphotos }, { rows: ephotos }, { rows: pendingJobs }, { rows: mphotos }, { rows: sphotos }, { rows: logos }] = await Promise.all([
+  const [{ rows: photos }, { rows: files }, { rows: gphotos }, { rows: ephotos }, { rows: pendingJobs }, { rows: mphotos }, { rows: sphotos }, { rows: logos }, { rows: studentAvatars }, { rows: groupCovers }, { rows: originals }, { rows: jobBefore }] = await Promise.all([
     pool.query('SELECT photo_path AS p FROM entries WHERE photo_path IS NOT NULL'),
     pool.query('SELECT path AS p FROM project_files'),
     pool.query('SELECT photo_path AS p FROM group_photos'),
@@ -1151,9 +1172,13 @@ async function sweepOrphanedUploads() {
     pool.query('SELECT photo_path AS p FROM modules WHERE photo_path IS NOT NULL'),
     pool.query('SELECT photo_path AS p FROM student_photos'),
     pool.query(`SELECT value AS p FROM settings WHERE key = 'system_logo' AND value IS NOT NULL AND value <> ''`),
+    pool.query('SELECT photo_path AS p FROM students WHERE photo_path IS NOT NULL'),
+    pool.query('SELECT cover_path AS p FROM groups WHERE cover_path IS NOT NULL'),
+    pool.query('SELECT photo_original_path AS p FROM entries WHERE photo_original_path IS NOT NULL'),
+    pool.query('SELECT before_path AS p FROM photo_jobs WHERE before_path IS NOT NULL'),
   ]);
   const refs = new Set();
-  [...photos, ...files, ...gphotos, ...ephotos, ...pendingJobs, ...mphotos, ...sphotos, ...logos].forEach(r => {
+  [...photos, ...files, ...gphotos, ...ephotos, ...pendingJobs, ...mphotos, ...sphotos, ...logos, ...studentAvatars, ...groupCovers, ...originals, ...jobBefore].forEach(r => {
     const key = storage.keyFromPath(r.p);
     if (key) refs.add(key);
   });
@@ -1960,7 +1985,6 @@ const PHOTO_AI_FACE_MODELS = ['gfpgan', 'codeformer'];
 const PHOTO_AI_FACE_MODES = ['off', 'face', 'all'];
 const PHOTO_AI_DEVICE_PREFS = ['auto', 'cuda', 'cpu'];
 const PHOTO_AI_DEFAULT_STRENGTH = 0.7;
-const PHOTO_JOB_ACTIONS = new Set(['ai', 'ai_face', 'ai_upscale', 'enhance', 'restore', 'rollback']);
 const AI_MODEL = process.env.AI_MODEL || 'qwen2.5-1.5b-instruct-q4_k_m.gguf';
 const AI_CALL_TIMEOUT_MS = Math.max(5000, parseInt(process.env.AI_REQUEST_TIMEOUT_MS || '120000', 10) || 120000);
 const AI_DEFAULT_PROMPT = process.env.AI_PROMPT || 'Ты — редактор текстов. Исправь ТОЛЬКО грамматические, орфографические и пунктуационные ошибки в тексте. Приведи к правильному регистру буквы. НЕ меняй слова, структуру предложений, стиль или смысл текста. Верни ТОЛЬКО исправленный текст без пояснений.';
@@ -2089,6 +2113,7 @@ async function aiCorrectText(text) {
 }
 
 const BACKUP_UPLOAD_LIMIT_MB = parseInt(process.env.BACKUP_UPLOAD_LIMIT_MB || '500', 10);
+const BACKUP_ARCHIVE_EXT = /\.(?:tar\.gz|tgz|gz)$/i;
 
 const uploadBackup = multer({
   storage: multer.diskStorage({
@@ -2102,385 +2127,12 @@ const uploadBackup = multer({
     },
   }),
   limits: { fileSize: BACKUP_UPLOAD_LIMIT_MB * 1024 * 1024 },
+  fileFilter: (_, file, cb) => {
+    if (!BACKUP_ARCHIVE_EXT.test(file.originalname || '')) return cb(new Error('Not allowed extension'));
+    cb(null, true);
+  },
 });
 
-const SAFE_NAME = /^[\w,.()-]+$/;
-
-function isSafeUploadPath(p) {
-  if (typeof p !== 'string' || !p.startsWith('/uploads/')) return false;
-  const name = p.slice('/uploads/'.length);
-  return name !== '' && !name.includes('/') && !name.includes('..') && SAFE_NAME.test(name);
-}
-
-function reqInt(v) {
-  const n = Number(v);
-  if (!Number.isInteger(n)) throw new Error('Invalid integer');
-  return n;
-}
-
-function optInt(v, lo = -Infinity, hi = Infinity) {
-  if (v === null || v === undefined || v === '') return null;
-  const n = Number(v);
-  if (!Number.isInteger(n) || n < lo || n > hi) throw new Error('Invalid integer');
-  return n;
-}
-
-function reqStr(v, max) {
-  if (typeof v !== 'string') throw new Error('Invalid string');
-  const s = v.trim();
-  if (!s || s.length > max) throw new Error('Invalid string length');
-  return s;
-}
-
-function optStr(v, max) {
-  if (v === null || v === undefined) return null;
-  return reqStr(v, max);
-}
-
-function optTs(v) {
-  if (v === null || v === undefined) return null;
-  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(v)) throw new Error('Invalid timestamp');
-  return v;
-}
-
-function optTime(v) {
-  if (v === null || v === undefined) return null;
-  if (typeof v !== 'string' || !/^\d{2}:\d{2}(:\d{2})?$/.test(v)) throw new Error('Invalid time');
-  return v;
-}
-
-function optDate(v) {
-  if (v === null || v === undefined) return null;
-  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error('Invalid date');
-  return v;
-}
-
-function reqDate(v) {
-  const s = optDate(v);
-  if (!s) throw new Error('Invalid date');
-  return s;
-}
-
-function optBool(v) {
-  if (v === null || v === undefined) return null;
-  return !!v;
-}
-
-function reqToken(v) {
-  if (typeof v !== 'string' || !/^[0-9a-f]{16,64}$/.test(v)) throw new Error('Invalid token');
-  return v;
-}
-
-function reqUploadPath(v, max) {
-  if (typeof v !== 'string' || v.length > max) throw new Error('Invalid path');
-  if (!isSafeUploadPath(v)) throw new Error('Invalid upload path');
-  return v;
-}
-
-function optUploadPath(v, max) {
-  if (v === null || v === undefined) return null;
-  return reqUploadPath(v, max);
-}
-
-const ORIGINALS_PATH_RE = /^\/uploads\/\.originals\/[\w.,()-]+$/;
-
-function optOriginalsPath(v, max) {
-  if (v === null || v === undefined) return null;
-  if (typeof v !== 'string' || v.length > max || !ORIGINALS_PATH_RE.test(v)) throw new Error('Invalid originals path');
-  return v;
-}
-
-function reqPhotoRefPath(v, max) {
-  if (typeof v !== 'string' || v.length > max) throw new Error('Invalid photo path');
-  if (isSafeUploadPath(v) || ORIGINALS_PATH_RE.test(v)) return v;
-  throw new Error('Invalid photo path');
-}
-
-function optPhotoRefPath(v, max) {
-  if (v === null || v === undefined) return null;
-  return reqPhotoRefPath(v, max);
-}
-
-function photoRefKey(p) {
-  if (typeof p !== 'string') return null;
-  if (isSafeUploadPath(p) || ORIGINALS_PATH_RE.test(p)) return p.slice('/uploads/'.length);
-  return null;
-}
-
-const AI_STATUSES = new Set(['pending', 'processing', 'done', 'skipped', 'error', 'reverted']);
-
-function optAiText(v, max) {
-  if (v === null || v === undefined) return null;
-  return reqStr(v, max);
-}
-
-function reqAiStatus(v, fallback) {
-  if (v === null || v === undefined) return fallback;
-  const s = String(v);
-  if (s === 'processing') return 'pending';
-  return AI_STATUSES.has(s) ? s : fallback;
-}
-
-const PROFILE_HREF_RE = /^(https?:\/\/|mailto:|tel:|\/|#)/i;
-const PROFILE_EMAIL_RE = /^[\w.+-]+@[\w-]+\.[\w.-]{2,}$/;
-
-function profText(v, max) {
-  if (v === null || v === undefined) return null;
-  if (typeof v !== 'string') throw new Error('Ожидалась строка');
-  const s = v.trim();
-  if (!s) return null;
-  if (s.length > max) throw new Error('Слишком длинное значение');
-  return s;
-}
-
-function profIcon(v) {
-  const s = String(v || '').trim().toLowerCase();
-  return /^[a-z0-9-]{1,32}$/.test(s) ? s : 'link';
-}
-
-function profHref(v) {
-  const s = String(v || '').trim();
-  if (!s || s.length > 500) return null;
-  return (PROFILE_HREF_RE.test(s) || PROFILE_EMAIL_RE.test(s)) ? s : null;
-}
-
-function profList(v, max, fn) {
-  if (v === null || v === undefined) return [];
-  if (!Array.isArray(v)) throw new Error('Ожидался список');
-  const out = [];
-  for (const item of v.slice(0, max)) {
-    const row = fn(item);
-    if (row) out.push(row);
-  }
-  return out;
-}
-
-function sanitizeStudentProfile(raw) {
-  if (raw === null || raw === undefined) return null;
-  if (typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Ожидался объект профиля');
-  const out = {
-    role: profText(raw.role, 200),
-    status: profText(raw.status, 60),
-    status_note: profText(raw.status_note, 120),
-    city: profText(raw.city, 120),
-    mentor: profText(raw.mentor, 150),
-    joined: profText(raw.joined, 120),
-    bio: profText(raw.bio, 2000),
-    quote: profText(raw.quote, 300),
-    tags: profList(raw.tags, 20, t => profText(t, 40)),
-    achievements: profList(raw.achievements, 40, a => profText(a, 200)),
-    contacts: profList(raw.contacts, 20, c => {
-      if (!c || typeof c !== 'object') return null;
-      const label = profText(c.label, 120);
-      if (!label) return null;
-      return { icon: profIcon(c.icon), label, href: profHref(c.href) };
-    }),
-    skills: profList(raw.skills, 80, s => {
-      if (!s || typeof s !== 'object') return null;
-      const name = profText(s.name, 120);
-      if (!name) return null;
-      const value = (s.value === null || s.value === undefined || s.value === '') ? null : optInt(s.value, 0, 100);
-      return { group: profText(s.group, 80) || 'Навыки', name, level: profText(s.level, 40), value };
-    }),
-    experience: profList(raw.experience, 30, e => {
-      if (!e || typeof e !== 'object') return null;
-      const title = profText(e.title, 160);
-      if (!title) return null;
-      return {
-        title,
-        company: profText(e.company, 160),
-        period: profText(e.period, 80),
-        date: profText(e.date, 40),
-        badge: profText(e.badge, 40),
-        description: profText(e.description, 800),
-        tags: profList(e.tags, 10, t => profText(t, 40)),
-      };
-    }),
-    education: profList(raw.education, 60, m => {
-      if (!m || typeof m !== 'object') return null;
-      const module = profText(m.module, 200);
-      if (!module) return null;
-      const progress = (m.progress === null || m.progress === undefined || m.progress === '') ? null : optInt(m.progress, 0, 100);
-      return { module, progress, grade: profText(m.grade, 80), teacher: profText(m.teacher, 150) };
-    }),
-    stats: profList(raw.stats, 12, s => {
-      if (!s || typeof s !== 'object') return null;
-      const label = profText(s.label, 80);
-      const value = (s.value === null || s.value === undefined) ? null : String(s.value).trim().slice(0, 20);
-      if (!label || !value) return null;
-      return {
-        icon: profIcon(s.icon || 'star'),
-        value,
-        suffix: profText(s.suffix, 20),
-        label,
-        hint: profText(s.hint, 120),
-        delta: profText(s.delta, 60),
-      };
-    }),
-  };
-  const hasData = Object.values(out).some(v => (Array.isArray(v) ? v.length > 0 : v !== null));
-  return hasData ? out : null;
-}
-
-function normalizeRestoreData(data) {
-  const groups = (data.groups || []).map(x => ({
-    id: reqInt(x.id),
-    name: reqStr(x.name, 100),
-    created_at: optTs(x.created_at),
-    day_of_week: optInt(x.day_of_week, 0, 6),
-    time_start: optTime(x.time_start),
-    time_end: optTime(x.time_end),
-    branch_id: optInt(x.branch_id, 0, 2147483647),
-    tutor_id: optInt(x.tutor_id, 0, 2147483647),
-    cover_path: optUploadPath(x.cover_path, 255),
-  }));
-  const students = (data.students || []).map(x => ({
-    id: reqInt(x.id),
-    name: reqStr(x.name, 150),
-    created_at: optTs(x.created_at),
-    group_id: optInt(x.group_id, 0, 2147483647),
-    photo_path: optUploadPath(x.photo_path, 255),
-    profile: sanitizeStudentProfile(x.profile),
-  }));
-  const entries = (data.entries || []).map(x => ({
-    id: reqInt(x.id),
-    student_name: reqStr(x.student_name, 150),
-    group_id: reqInt(x.group_id),
-    module_id: optInt(x.module_id, 0, 2147483647),
-    description: reqStr(x.description, 100000),
-    description_original: optAiText(x.description_original, 100000) ?? reqStr(x.description, 100000),
-    description_ai: optAiText(x.description_ai, 100000),
-    ai_status: reqAiStatus(x.ai_status, 'skipped'),
-    ai_checked_at: optTs(x.ai_checked_at),
-    ai_error: optAiText(x.ai_error, 500),
-    photo_path: optUploadPath(x.photo_path, 255),
-    photo_original_path: optOriginalsPath(x.photo_original_path, 255),
-    deleted_at: optTs(x.deleted_at),
-    created_at: optTs(x.created_at),
-  }));
-  const project_files = (data.project_files || []).map(x => ({
-    id: reqInt(x.id),
-    entry_id: optInt(x.entry_id, 0, 2147483647),
-    token: reqToken(x.token),
-    path: reqUploadPath(x.path, 255),
-    name: reqStr(x.name, 255),
-    detached_at: optTs(x.detached_at),
-    created_at: optTs(x.created_at),
-  }));
-  const branches = (data.branches || []).map(x => ({
-    id: reqInt(x.id),
-    name: reqStr(x.name, 200),
-    address: optStr(x.address, 1000),
-    phone: optStr(x.phone, 50),
-    created_at: optTs(x.created_at),
-  }));
-  const users = (data.users || []).map(x => ({
-    id: reqInt(x.id),
-    username: reqStr(x.username, 100),
-    password_hash: reqStr(x.password_hash, 255),
-    name: optStr(x.name, 150),
-    role: (x.role === 'admin' || x.role === 'tutor') ? x.role : 'tutor',
-    is_active: !!x.is_active,
-    created_at: optTs(x.created_at),
-  }));
-  const user_branches = (data.user_branches || []).map(x => ({
-    user_id: reqInt(x.user_id),
-    branch_id: reqInt(x.branch_id),
-  }));
-  const modules = (data.modules || []).map(x => ({
-    id: reqInt(x.id),
-    name: reqStr(x.name, 200),
-    lessons_count: optInt(x.lessons_count, 0, 10000) ?? 0,
-    is_active: x.is_active !== false,
-    photo_path: optUploadPath(x.photo_path, 255),
-    created_at: optTs(x.created_at),
-  }));
-  const entry_photos = (data.entry_photos || []).map(x => ({
-    id: reqInt(x.id),
-    entry_id: reqInt(x.entry_id),
-    photo_path: reqUploadPath(x.photo_path, 255),
-    caption: optStr(x.caption, 10000),
-    sort_order: optInt(x.sort_order, -2147483648, 2147483647),
-    created_at: optTs(x.created_at),
-  }));
-  const student_photos = (data.student_photos || []).map(x => ({
-    id: reqInt(x.id),
-    student_id: reqInt(x.student_id),
-    photo_path: reqUploadPath(x.photo_path, 255),
-    created_at: optTs(x.created_at),
-  }));
-  const group_photos = (data.group_photos || []).map(x => ({
-    id: reqInt(x.id),
-    group_id: reqInt(x.group_id),
-    photo_path: reqUploadPath(x.photo_path, 255),
-    caption: optStr(x.caption, 10000),
-    taken_at: optDate(x.taken_at),
-    sort_order: optInt(x.sort_order, -2147483648, 2147483647),
-    created_at: optTs(x.created_at),
-  }));
-  const share_links = (data.share_links || []).map(x => ({
-    id: reqInt(x.id),
-    token: optStr(x.token, 40),
-    name: reqStr(x.name, 200),
-    group_id: optInt(x.group_id, 0, 2147483647),
-    student_name: optStr(x.student_name, 150),
-    date_from: optDate(x.date_from),
-    date_to: optDate(x.date_to),
-    show_student_names: optBool(x.show_student_names),
-    expires_at: optTs(x.expires_at),
-    access_password_hash: optStr(x.access_password_hash, 255),
-    message: optStr(x.message, 2000),
-    link_url: optStr(x.link_url, 500),
-    show_student_message: optBool(x.show_student_message),
-    show_entry_date: optBool(x.show_entry_date),
-    show_group_photos: optBool(x.show_group_photos),
-    created_at: optTs(x.created_at),
-  }));
-  const lesson_reports = (data.lesson_reports || []).map(x => ({
-    id: reqInt(x.id),
-    group_id: reqInt(x.group_id),
-    lesson_date: reqDate(x.lesson_date),
-    lesson_time: optTime(x.lesson_time),
-    text: reqStr(x.text, LESSON_REPORT_TEXT_MAX),
-    text_original: optStr(x.text_original, LESSON_REPORT_TEXT_MAX),
-    text_ai: optStr(x.text_ai, LESSON_REPORT_TEXT_MAX),
-    ai_status: optStr(x.ai_status, 20),
-    ai_checked_at: optTs(x.ai_checked_at),
-    ai_error: optStr(x.ai_error, 500),
-    author_id: optInt(x.author_id, 0, 2147483647),
-    branch_id: optInt(x.branch_id, 0, 2147483647),
-    created_at: optTs(x.created_at),
-    updated_at: optTs(x.updated_at),
-  }));
-  const lesson_report_versions = (data.lesson_report_versions || []).map(x => ({
-    id: reqInt(x.id),
-    lesson_report_id: reqInt(x.lesson_report_id),
-    text: reqStr(x.text, LESSON_REPORT_TEXT_MAX),
-    source: optStr(x.source, 20),
-    author_id: optInt(x.author_id, 0, 2147483647),
-    created_at: optTs(x.created_at),
-  }));
-  const settings = {};
-  for (const [k, v] of Object.entries(data.settings || {})) {
-    settings[reqStr(k, 100)] = reqStr(String(v), 10000);
-  }
-  const PHOTO_JOB_STATUSES = new Set(['pending', 'processing', 'done', 'error', 'rejected']);
-  const photo_jobs = (data.photo_jobs || []).map(x => ({
-    id: reqInt(x.id),
-    entry_id: reqInt(x.entry_id),
-    action: (x.action && PHOTO_JOB_ACTIONS.has(x.action)) ? x.action : 'ai',
-    params: (x.params === null || x.params === undefined) ? null : (typeof x.params === 'object' ? JSON.stringify(x.params) : String(x.params)),
-    before_path: optPhotoRefPath(x.before_path, 255),
-    after_path: optPhotoRefPath(x.after_path, 255),
-    status: (x.status && PHOTO_JOB_STATUSES.has(x.status)) ? x.status : 'pending',
-    applied: !!x.applied,
-    attempts: optInt(x.attempts, 0, 2147483647) ?? 0,
-    error: optStr(x.error, 4000),
-    created_at: optTs(x.created_at),
-    finished_at: optTs(x.finished_at),
-  }));
-  return { groups, students, entries, project_files, settings, branches, users, user_branches, entry_photos, student_photos, group_photos, share_links, modules, photo_jobs, lesson_reports, lesson_report_versions };
-}
 
 const BACKUP_TTL_MS = 30 * 60 * 1000;
 const BACKUP_DIR = path.join(os.tmpdir(), 'wido-backups');
@@ -2513,7 +2165,7 @@ function sweepBackupStorage() {
 async function buildBackupArchive() {
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'wido-bk-'));
   try {
-    const [g, s, e, st, pf, br, us, ub, gp, ep, md, sp, sl, pj, lr, lrv] = await Promise.all([
+    const [g, s, e, st, pf, br, us, ub, gp, ep, md, sp, sl, pj, lr, lrv, al, nt, nr, bi] = await Promise.all([
       pool.query('SELECT * FROM groups ORDER BY id'),
       pool.query('SELECT * FROM students ORDER BY id'),
       pool.query('SELECT * FROM entries ORDER BY id'),
@@ -2530,26 +2182,46 @@ async function buildBackupArchive() {
       pool.query('SELECT * FROM photo_jobs ORDER BY id'),
       pool.query('SELECT * FROM lesson_reports ORDER BY id'),
       pool.query('SELECT * FROM lesson_report_versions ORDER BY id'),
+      pool.query('SELECT * FROM audit_log ORDER BY id'),
+      pool.query('SELECT * FROM notifications ORDER BY id'),
+      pool.query('SELECT * FROM notification_reads ORDER BY user_id, notification_id'),
+      pool.query('SELECT * FROM banned_ips ORDER BY ip'),
     ]);
     const settings = {};
     st.rows.forEach(r => { settings[r.key] = r.value; });
-    const payload = { version: 1, created_at: new Date().toISOString(), groups: g.rows, students: s.rows, entries: e.rows, settings, project_files: pf.rows, branches: br.rows, users: us.rows, user_branches: ub.rows, group_photos: gp.rows, entry_photos: ep.rows, modules: md.rows, student_photos: sp.rows, share_links: sl.rows, photo_jobs: pj.rows, lesson_reports: lr.rows, lesson_report_versions: lrv.rows };
+    const payload = {
+      version: BACKUP_FORMAT_VERSION,
+      created_at: new Date().toISOString(),
+      app: { version: getAppMeta().version, commit: getAppMeta().commit },
+      counts: {
+        groups: g.rowCount, students: s.rowCount, entries: e.rowCount, settings: st.rowCount,
+        project_files: pf.rowCount, branches: br.rowCount, users: us.rowCount, user_branches: ub.rowCount,
+        group_photos: gp.rowCount, entry_photos: ep.rowCount, modules: md.rowCount, student_photos: sp.rowCount,
+        share_links: sl.rowCount, photo_jobs: pj.rowCount, lesson_reports: lr.rowCount,
+        lesson_report_versions: lrv.rowCount, audit_log: al.rowCount, notifications: nt.rowCount,
+        notification_reads: nr.rowCount, banned_ips: bi.rowCount,
+      },
+      groups: g.rows, students: s.rows, entries: e.rows, settings, project_files: pf.rows, branches: br.rows, users: us.rows, user_branches: ub.rows, group_photos: gp.rows, entry_photos: ep.rows, modules: md.rows, student_photos: sp.rows, share_links: sl.rows, photo_jobs: pj.rows, lesson_reports: lr.rows, lesson_report_versions: lrv.rows, audit_log: al.rows, notifications: nt.rows, notification_reads: nr.rows, banned_ips: bi.rows,
+    };
     fs.writeFileSync(path.join(staging, 'data.json'), JSON.stringify(payload));
-    await storage.downloadAll(path.join(staging, 'uploads'));
+    const files = await storage.downloadAll(path.join(staging, 'uploads'));
+    payload.counts.files = files;
+    fs.writeFileSync(path.join(staging, 'data.json'), JSON.stringify(payload));
     const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
     fs.mkdirSync(BACKUP_DIR, { recursive: true });
     const outPath = path.join(BACKUP_DIR, `whatido-backup-${stamp}-${crypto.randomBytes(4).toString('hex')}.tar.gz`);
     await tar.c({ gzip: { level: 1 }, file: outPath, cwd: staging }, ['data.json', 'uploads']);
     const { size } = fs.statSync(outPath);
-    return { file: outPath, name: `whatido-backup-${stamp}.tar.gz`, size };
+    return { file: outPath, name: `whatido-backup-${stamp}.tar.gz`, size, counts: payload.counts };
   } finally {
     fs.rmSync(staging, { recursive: true, force: true });
   }
 }
 
-function sendBackupArchive(res, archive) {
+function sendBackupArchive(res, archive, onDone) {
   res.setHeader('Cache-Control', 'no-store');
   res.download(archive.file, archive.name, (err) => {
+    if (typeof onDone === 'function') onDone();
     if (err && !res.headersSent) res.status(500).json({ error: 'Не удалось отправить бэкап' });
   });
 }
@@ -2561,7 +2233,7 @@ app.post('/api/backup', requireAdmin, async (req, res) => {
     const token = crypto.randomBytes(24).toString('hex');
     const expiresAt = Date.now() + BACKUP_TTL_MS;
     backupTickets.set(token, { file: archive.file, name: archive.name, size: archive.size, expiresAt });
-    await logAudit(req, 'backup.download', { size: archive.size });
+    await logAudit(req, 'backup.download', { size: archive.size, counts: archive.counts });
     await pushNotification({
       type: 'backup.create',
       title: 'Создан архив бэкапа',
@@ -2574,6 +2246,8 @@ app.post('/api/backup', requireAdmin, async (req, res) => {
       filename: archive.name,
       size: archive.size,
       expires_at: new Date(expiresAt).toISOString(),
+      counts: archive.counts,
+      format_version: BACKUP_FORMAT_VERSION,
     });
   } catch (err) {
     console.error(err);
@@ -2595,13 +2269,18 @@ app.get('/api/backup/:token', apiLimiter, (req, res) => {
     backupTickets.delete(token);
     return res.status(410).json({ error: 'Файл бэкапа больше недоступен. Сформируйте архив заново.' });
   }
-  sendBackupArchive(res, ticket);
+  backupTickets.delete(token);
+  sendBackupArchive(res, ticket, () => {
+    try { fs.rmSync(ticket.file, { force: true }); } catch (e) {
+      console.error('backup cleanup failed:', e.message);
+    }
+  });
 });
 
 app.get('/api/backup', requireAdmin, async (req, res) => {
   try {
     const archive = await buildBackupArchive();
-    await logAudit(req, 'backup.download', { size: archive.size });
+    await logAudit(req, 'backup.download', { size: archive.size, counts: archive.counts });
     await pushNotification({
       type: 'backup.create',
       title: 'Создан архив бэкапа',
@@ -2673,7 +2352,8 @@ app.post('/api/restore', requireAdmin, uploadBackup.single('backup'), async (req
     cleanupUpload(req);
     return res.status(400).json({ error: 'Неверный файл бэкапа' });
   }
-  if (!data || data.version !== 1 || !Array.isArray(data.groups)) {
+  const formatVersion = Number(data && data.version);
+  if (!isSupportedBackupVersion(data)) {
     fs.rmSync(staging, { recursive: true, force: true });
     cleanupUpload(req);
     return res.status(400).json({ error: 'Неверный формат бэкапа' });
@@ -2689,6 +2369,9 @@ app.post('/api/restore', requireAdmin, uploadBackup.single('backup'), async (req
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    await client.query('DELETE FROM notification_reads');
+    await client.query('DELETE FROM notifications');
+    await client.query('DELETE FROM banned_ips');
     await client.query('DELETE FROM project_files');
     await client.query('DELETE FROM lesson_report_versions');
     await client.query('DELETE FROM lesson_reports');
@@ -2699,6 +2382,7 @@ app.post('/api/restore', requireAdmin, uploadBackup.single('backup'), async (req
     await client.query('DELETE FROM groups');
     await client.query('DELETE FROM user_branches');
     await client.query('DELETE FROM sessions');
+    await client.query('DELETE FROM audit_log');
     await client.query('DELETE FROM users');
     await client.query('DELETE FROM branches');
     for (const x of ndata.branches) {
@@ -2799,13 +2483,41 @@ app.post('/api/restore', requireAdmin, uploadBackup.single('backup'), async (req
         [x.id, x.student_id, x.photo_path, x.created_at]
       );
     }
+    for (const x of ndata.notifications) {
+      const okBranch = x.branch_id == null || (await client.query('SELECT 1 FROM branches WHERE id = $1', [x.branch_id])).rowCount;
+      await client.query(
+        'INSERT INTO notifications (id, type, level, title, body, link, target, admin_only, branch_id, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+        [x.id, x.type, x.level, x.title, x.body, x.link, x.target, x.admin_only, okBranch ? x.branch_id : null, x.created_at]
+      );
+    }
+    for (const x of ndata.notification_reads) {
+      const ex = await client.query('SELECT 1 FROM notifications WHERE id = $1', [x.notification_id]);
+      if (!ex.rowCount) continue;
+      await client.query(
+        'INSERT INTO notification_reads (user_id, notification_id, read_at) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING',
+        [x.user_id, x.notification_id, x.read_at]
+      );
+    }
+    for (const x of ndata.audit_log) {
+      const okUser = x.user_id == null || (await client.query('SELECT 1 FROM users WHERE id = $1', [x.user_id])).rowCount;
+      await client.query(
+        'INSERT INTO audit_log (id, user_id, action, target, ip, created_at) VALUES ($1,$2,$3,$4,$5,$6)',
+        [x.id, okUser ? x.user_id : null, x.action, x.target, x.ip, x.created_at]
+      );
+    }
+    for (const x of ndata.banned_ips) {
+      await client.query(
+        'INSERT INTO banned_ips (ip, reason, banned_until, created_at) VALUES ($1,$2,$3,$4) ON CONFLICT (ip) DO UPDATE SET reason = EXCLUDED.reason, banned_until = EXCLUDED.banned_until',
+        [x.ip, x.reason, x.banned_until, x.created_at]
+      );
+    }
     for (const [k, v] of Object.entries(ndata.settings)) {
       await client.query(
         'INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value',
         [k, String(v ?? '')]
       );
     }
-    for (const tbl of ['groups', 'students', 'entries', 'project_files', 'branches', 'users', 'group_photos', 'entry_photos', 'modules', 'student_photos', 'share_links', 'photo_jobs', 'lesson_reports', 'lesson_report_versions']) {
+    for (const tbl of BACKUP_SEQUENCE_TABLES) {
       const r = await client.query('SELECT COALESCE(MAX(id), 1) AS m FROM ' + tbl);
       await client.query('SELECT setval(pg_get_serial_sequence($1, $2), $3)', [tbl, 'id', r.rows[0].m]);
     }
@@ -2831,8 +2543,9 @@ app.post('/api/restore', requireAdmin, uploadBackup.single('backup'), async (req
   fs.rmSync(staging, { recursive: true, force: true });
   cleanupUpload(req);
   await sweepOrphanedUploads().catch(err => console.error('Upload sweep:', err));
+  await loadBans().catch(err => console.error('Bans reload:', err));
   await ensureFirstAdmin().catch(err => console.error('First admin:', err));
-  await logAudit(req, 'backup.restore', {});
+  await logAudit(req, 'backup.restore', { format_version: formatVersion });
   await pushNotification({
     type: 'backup.restore',
     title: 'Восстановление из бэкапа завершено',
@@ -2841,7 +2554,7 @@ app.post('/api/restore', requireAdmin, uploadBackup.single('backup'), async (req
     adminOnly: true,
   });
   invalidateAll();
-  res.json({ ok: true });
+  res.json({ ok: true, format_version: formatVersion, restored: restoredCounts(ndata) });
 });
 
 // --- Share links ---
@@ -3752,7 +3465,6 @@ app.delete('/api/modules/:id/photo', requireAdmin, async (req, res) => {
 });
 
 // --- Lesson reports (отчёт о занятии) ---
-const LESSON_REPORT_TEXT_MAX = 5000;
 const LESSON_REPORT_LIST_TTL_MS = 30 * 1000;
 const LESSON_AI_VERSION_LIMIT = 50;
 const LESSON_AI_DEFAULT_PROMPT = [

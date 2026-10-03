@@ -250,6 +250,10 @@ function createStorage(options = {}) {
       if (!fp || !fs.existsSync(fp)) return null;
       return { stream: fs.createReadStream(fp), contentLength: fs.statSync(fp).size, contentType: mimeFor(key) };
     }
+    if (localFallback && localExists(key)) {
+      const fp = localFile(key);
+      return { stream: fs.createReadStream(fp), contentLength: fs.statSync(fp).size, contentType: mimeFor(key) };
+    }
     try {
       const out = await client.send(new GetObjectCommand({ Bucket: bucket, Key: objKey }));
       return { stream: out.Body, contentLength: out.ContentLength || 0, contentType: out.ContentType || mimeFor(key) };

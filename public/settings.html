@@ -29,6 +29,7 @@
         <a href="#sec-photo-ai" data-nav="sec-photo-ai"><i data-lucide="sparkles"></i> Фото-ИИ</a>
         <a href="#sec-notify" data-nav="sec-notify"><i data-lucide="bell"></i> Уведомления</a>
         <a href="#sec-ai" data-nav="sec-ai"><i data-lucide="bot"></i> ИИ</a>
+        <a href="#sec-lesson-ai" data-nav="sec-lesson-ai"><i data-lucide="notebook-pen"></i> Шаблон отчёта</a>
         <a href="#sec-backup" data-nav="sec-backup"><i data-lucide="database"></i> Бэкапы</a>
         <a href="#sec-trash" data-nav="sec-trash"><i data-lucide="trash-2"></i> Корзина</a>
         <a href="#sec-bans" data-nav="sec-bans"><i data-lucide="shield-off"></i> Блокировки</a>
@@ -163,6 +164,24 @@
           <textarea id="aiPrompt" class="settings-input mono" rows="5" spellcheck="false"></textarea>
         </div>
         <div class="ai-queue" id="aiQueueInfo"></div>
+      </div>
+
+      <div class="settings-card" id="sec-lesson-ai">
+        <div class="card-head">
+          <div class="ic"><i data-lucide="notebook-pen"></i></div>
+          <h3>Шаблон отчёта о занятии</h3>
+        </div>
+        <p class="hint">Инструкция для нейросети: она сверяет текст отчёта тьютора с шаблоном делового сообщения. Если текст уже соответствует шаблону — остаётся без изменений, иначе приводится к деловому виду. Оригинал тьютора всегда сохраняется, результат можно посмотреть в истории версий.</p>
+        <label class="toggle">
+          <input type="checkbox" id="lessonAiEnabled">
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          <span class="toggle-text"><b>Проверять отчёты по шаблону</b><small>Применяется, когда тьютор включил галочку в окне отчёта о занятии</small></span>
+        </label>
+        <div class="settings-field">
+          <label for="lessonAiPrompt">Шаблон и правила</label>
+          <textarea id="lessonAiPrompt" class="settings-input mono" rows="12" spellcheck="false"></textarea>
+          <span class="hint">Пусто — будет подставлен шаблон по умолчанию</span>
+        </div>
       </div>
 
       <div class="settings-card">

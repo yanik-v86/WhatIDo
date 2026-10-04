@@ -41,8 +41,8 @@ function renderPage() {
     <tr>
       <td><b>${esc(b.ip)}</b></td>
       <td><span class="reason-badge ${rcls}">${esc(reason)}</span></td>
-      <td>${new Date(b.created_at).toLocaleString('ru')}</td>
-      <td>${new Date(b.banned_until).toLocaleString('ru')}</td>
+      <td>${fmtFull(b.created_at)}</td>
+      <td>${fmtFull(b.banned_until)}</td>
       <td><button class="row-btn" data-unban="${esc(b.ip)}" title="Разблокировать">✕</button></td>
     </tr>`;
   }).join('');

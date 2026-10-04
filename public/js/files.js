@@ -51,7 +51,7 @@ function fileCardHTML(f) {
       <div class="info">
         <div class="file-name"><a ${target}>${esc(f.name)}</a></div>
         ${meta}
-        <div class="time">${new Date(f.created_at).toLocaleString('ru')}${f.size ? ' · ' + humanSize(f.size) : ''}</div>
+        <div class="time">${fmtFull(f.created_at)}${f.size ? ' · ' + humanSize(f.size) : ''}</div>
       </div>
       <div class="f-actions">${action}</div>
     </div>

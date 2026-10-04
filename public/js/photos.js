@@ -36,7 +36,7 @@ function photoCardHTML(p) {
         <span class="ph-badge">${esc(p.source_label)}</span>
         <div class="ph-title">${esc(p.title || 'Без описания')}</div>
         ${meta.length ? `<div class="ph-meta">${meta.join(' · ')}</div>` : ''}
-        <div class="ph-time">${new Date(p.created_at).toLocaleString('ru')}</div>
+        <div class="ph-time">${fmtFull(p.created_at)}</div>
         ${link ? `<a class="ph-link" href="${link}">Открыть источник →</a>` : ''}
       </div>
     </div>

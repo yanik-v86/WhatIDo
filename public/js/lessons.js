@@ -7,14 +7,12 @@ let groupsLoaded = false;
 function lessonDateText(iso) {
   const s = String(iso || '').slice(0, 10);
   if (!s) return '';
-  const d = new Date(s + 'T00:00:00');
-  if (Number.isNaN(d.getTime())) return s;
-  return d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: '2-digit' });
+  return fmtShortIso(s) || s;
 }
 
 function lessonWhenText(r) {
   const date = lessonDateText(r.lesson_date);
-  const time = r.lesson_time ? String(r.lesson_time).slice(0, 5) : '';
+  const time = r.lesson_time ? fmtHmStr(r.lesson_time) : '';
   return time ? `${date}, ${time}` : date;
 }
 

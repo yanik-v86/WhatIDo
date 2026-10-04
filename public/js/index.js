@@ -166,7 +166,7 @@ function pasteFileName(file) {
   if (base && !/^(image|photo|picture|blob|file|screenshot|снимок|скриншот|изображение|файл)$/i.test(stem)) return base;
   const d = new Date();
   const pad = n => String(n).padStart(2, '0');
-  const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
+  const stamp = `${todayIso()} ${nowHm().replace(':', '-')}-${pad(d.getSeconds())}`;
   return `Вставка ${stamp}${extFromFile(file)}`;
 }
 
@@ -281,6 +281,7 @@ async function resolveModuleId(name) {
 }
 
 (async () => {
+  await initDateTime();
   try {
     const list = await fetchModules('', 50);
     if (list.length) {

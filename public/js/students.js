@@ -226,7 +226,7 @@ async function exportStudentProfile(id) {
       return;
     }
     const blob = await res.blob();
-    downloadBlob(blob, `profile_${safeWindowsName(s.name)}_${new Date().toISOString().slice(0, 10)}.zip`);
+    downloadBlob(blob, `profile_${safeWindowsName(s.name)}_${todayIso()}.zip`);
     showToast(`Готово: ${s.name}`);
   } catch (err) {
     showToast('Ошибка при формировании профиля');

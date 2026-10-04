@@ -18,6 +18,7 @@ async function checkAuth() {
     const res = await fetch(`${API}/api/auth/me`, { headers: hdr() });
     if (!res.ok) { cleanupSession(); return false; }
     currentUser = await res.json();
+    await initDateTime();
     return true;
   } catch { cleanupSession(); return false; }
 }
@@ -199,7 +200,7 @@ function notifyTime(ts) {
   if (diff < 60000) return 'только что';
   if (diff < 3600000) return `${Math.floor(diff / 60000)} мин назад`;
   if (diff < 86400000) return `${Math.floor(diff / 3600000)} ч назад`;
-  return d.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  return fmtDateTime(d);
 }
 
 function setNotifyUnread(n) {
@@ -490,13 +491,11 @@ let lessonModalGroups = null;
 let lessonModalGroupsPromise = null;
 
 function lessonTodayIso() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return todayIso();
 }
 
 function lessonNowTime() {
-  const d = new Date();
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return nowHm();
 }
 
 async function loadLessonGroups() {

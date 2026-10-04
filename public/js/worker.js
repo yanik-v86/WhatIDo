@@ -70,7 +70,7 @@ function fmtDur(ms) {
 
 function fmtTime(t) {
   if (!t) return '—';
-  try { return new Date(t).toLocaleString('ru'); } catch { return String(t); }
+  return fmtFull(t) || String(t);
 }
 
 function ago(t) {

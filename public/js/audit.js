@@ -111,7 +111,8 @@ const FIELD_LABELS = {
 };
 
 function fmtTime(t) {
-  try { return new Date(t).toLocaleString('ru'); } catch { return t || ''; }
+  const f = fmtFull(t);
+  return f || t || '';
 }
 
 function parseTarget(t) {

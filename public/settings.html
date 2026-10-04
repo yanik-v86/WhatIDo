@@ -22,6 +22,7 @@
         <a href="#sec-system" data-nav="sec-system" class="active"><i data-lucide="bar-chart-3"></i> Система</a>
         <a href="#sec-stack" data-nav="sec-stack"><i data-lucide="server"></i> Стек</a>
         <a href="#sec-brand" data-nav="sec-brand"><i data-lucide="palette"></i> Брендинг</a>
+        <a href="#sec-datetime" data-nav="sec-datetime"><i data-lucide="clock"></i> Дата и время</a>
         <a href="#sec-antispam" data-nav="sec-antispam"><i data-lucide="shield"></i> Антиспам</a>
         <a href="#sec-share" data-nav="sec-share"><i data-lucide="link"></i> Публичные ссылки</a>
         <a href="#sec-form" data-nav="sec-form"><i data-lucide="file-text"></i> Форма ответа</a>
@@ -89,6 +90,30 @@
             </div>
           </div>
         </div>
+      </div>
+
+      <div class="settings-card" id="sec-datetime">
+        <div class="card-head">
+          <div class="ic"><i data-lucide="clock"></i></div>
+          <h3>Дата и время</h3>
+        </div>
+        <p class="hint">Часовой пояс, в котором показываются даты и время во всех разделах, и формат времени. На сервере дата в базе остаётся той же — меняется только отображение.</p>
+        <div class="settings-row">
+          <div class="settings-field">
+            <label for="timezone">Часовой пояс</label>
+            <select id="timezone" class="settings-input"></select>
+            <span class="hint">Определяет, какое время «сейчас» в расписании групп и границы дней в фильтрах</span>
+          </div>
+          <div class="settings-field">
+            <label for="timeFormat">Формат времени</label>
+            <select id="timeFormat" class="settings-input">
+              <option value="24h">24 часа (00:30)</option>
+              <option value="12h">12 часов AM/PM (12:30 PM)</option>
+            </select>
+            <span class="hint">Поля ввода времени остаются в формате 24 часов</span>
+          </div>
+        </div>
+        <div class="data-stats" id="timePreview"></div>
       </div>
 
       <div class="settings-card" id="sec-antispam">
@@ -412,6 +437,7 @@
 
 <div class="toast" id="toast"></div>
 <script src="vendor/lucide.min.js"></script>
+<script src="js/datetime.js"></script>
 <script src="admin.js"></script>
 <script src="js/settings.js"></script>
 </body>

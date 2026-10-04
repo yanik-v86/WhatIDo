@@ -766,6 +766,22 @@ function createEntryAutoChecker({ pool, getSetting, logAudit, aiUrl, defaultProm
   return { start, notify, getStats, getInfo };
 }
 
+const LESSON_TOPIC_POSITION_LABELS = {
+  first: 'первое занятие модуля',
+  middle: 'промежуточное занятие модуля',
+  last: 'последнее занятие модуля',
+};
+
+function lessonTopicPosition(topic) {
+  const m = /(\d+)\s*\/\s*(\d+)\s*$/.exec(String(topic || '').trim());
+  if (!m) return null;
+  const n = parseInt(m[1], 10);
+  const total = parseInt(m[2], 10);
+  if (!Number.isInteger(n) || !Number.isInteger(total) || total < 1 || n < 1 || n > total) return null;
+  const kind = n === total ? 'last' : n === 1 ? 'first' : 'middle';
+  return { kind, n, total, label: `${LESSON_TOPIC_POSITION_LABELS[kind]} (${n} из ${total})` };
+}
+
 function createLessonReportChecker({ pool, getSetting, logAudit, aiUrl, model, defaultPrompt, bus, onDone }) {
   const AI_URL = aiUrl || process.env.AI_URL || 'http://text-corrector:8080';
   const MODEL = model || process.env.AI_MODEL || 'qwen2.5-1.5b-instruct-q4_k_m.gguf';
@@ -929,11 +945,13 @@ async function finish(row, status, text, error, aiText) {
     const time = row.lesson_time ? String(row.lesson_time).slice(0, 5) : '';
     const input = original.length > MAX_INPUT_CHARS ? original.slice(0, MAX_INPUT_CHARS) : original;
     const topic = String(row.topic || '').trim();
+    const position = lessonTopicPosition(topic);
     const context = [
       `Группа: ${row.group_name || '—'}`,
       `Дата занятия: ${date}`,
       time ? `Время занятия: ${time}` : '',
       topic ? `Тема занятия: ${topic}` : '',
+      position ? `Позиция темы: ${position.label}` : '',
       '',
       'Текст отчёта:',
       input,
@@ -1033,4 +1051,4 @@ async function loop() {
   return { start, stop, notify, getInfo };
 }
 
-module.exports = { createEntryAutoChecker, createPhotoEnhanceWorker, createLessonReportChecker };
+module.exports = { createEntryAutoChecker, createPhotoEnhanceWorker, createLessonReportChecker, lessonTopicPosition };

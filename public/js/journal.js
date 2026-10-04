@@ -188,9 +188,9 @@ function cardEntryHTML(e) {
         <span>${fmtFull(e.created_at)}</span>
         <span>
           <button class="edit" data-report="${e.id}" title="Карточка отчёта"><i data-lucide="contact"></i></button>
-          <button class="edit" data-edit="${e.id}" title="Редактировать">✎</button>
-          ${mp ? `<button class="edit" data-enhance="${e.id}" title="Улучшить фото">✦</button>` : ''}
-          <button class="del" data-del="${e.id}" title="Удалить">&times;</button>
+          <button class="edit" data-edit="${e.id}" title="Редактировать"><i data-lucide="pencil"></i></button>
+          ${mp ? `<button class="edit" data-enhance="${e.id}" title="Улучшить фото"><i data-lucide="sparkles"></i></button>` : ''}
+          <button class="del" data-del="${e.id}" title="Удалить"><i data-lucide="trash-2"></i></button>
         </span>
       </div>
     </div>

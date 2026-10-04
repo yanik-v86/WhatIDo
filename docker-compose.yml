@@ -201,7 +201,10 @@ services:
   # Порт 8081 пробрасывается только на loopback хоста — наружу ничего не публикуется,
   # хостовый 8080 уже занят text-corrector. Ручные проверки: curl http://127.0.0.1:8081/health
   photo-ai:
-    build: ./photo-ai
+    build:
+      context: ./photo-ai
+      args:
+        PHOTO_AI_PREFETCH: ${PHOTO_AI_PREFETCH:-codeformer}
     container_name: photo-ai
     restart: unless-stopped
     environment:

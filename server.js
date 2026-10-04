@@ -5042,7 +5042,7 @@ app.get('/api/photos', requireAuth, async (req, res) => {
         FROM entry_photos ep
         JOIN entries e ON e.id = ep.entry_id
         JOIN groups g ON g.id = e.group_id
-       WHERE e.deleted_at IS NULL
+       WHERE e.deleted_at IS NULL AND ep.photo_path IS DISTINCT FROM e.photo_path
       UNION ALL
       SELECT 'group_photo', 'Фотохроника группы', gp.photo_path, gp.group_id, NULL::varchar, gp.group_id,
              g.branch_id, g.name, gp.created_at,

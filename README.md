@@ -634,8 +634,19 @@ curl -H "Authorization: Bearer wsk_ВАШ_КЛЮЧ" https://ВАШ_ДОМЕН/ap
 | `GET` | `/api/v1/lesson-reports`, `/lesson-reports/:id` | чтение |
 | `POST`, `PUT`, `DELETE` | `/api/v1/lesson-reports[/:id]` | запись |
 | `GET` | `/api/v1/stats` | чтение |
+| `POST` | `/api/v1/ai/wake`, `/photo-jobs/wake` | запись |
+| `POST` | `/api/v1/ai/requeue-failed`, `/photo-jobs/requeue-failed` | запись |
+| `POST` | `/api/v1/entries/:id/ai/recheck` | запись |
 
 Списки возвращают единый формат `{ items, total, limit, offset }`; поддерживаются `limit`/`offset` (до 500) и фильтры (`group_id`, `module_id`, `student_name`, `search`, `date_from`, `date_to`).
+
+Управление ИИ-воркерами:
+
+- `POST /ai/wake` и `POST /photo-jobs/wake` — разбудить воркер проверки текста записей и фото-воркер. Это только пинок: задачи всё равно подхватятся по своему циклу опроса, задержка возможна при недоступном Redis.
+- `POST /ai/requeue-failed` и `POST /photo-jobs/requeue-failed` — вернуть в очередь задания со статусом `error`; в ответе `{ ok, count }`.
+- `POST /entries/:id/ai/recheck` — отправить конкретную запись на повторную ИИ-проверку.
+
+Все четыре требуют скоуп `write`. Массовые операции уважают филиалы ключа: `requeue-failed` переочередит только записи и фото-задания в доступных филиалах, а не во всей системе. Воркер отчётов о занятии отдельного `wake`-эндпоинта не имеет — он будится сам при `POST`/`PUT /lesson-reports` с `ai_check: true` (значение должно быть именно boolean `true`).
 
 Меры безопасности:
 

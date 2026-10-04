@@ -803,7 +803,7 @@ body[data-page=settings] .page-head{align-items:flex-end}
 .student-card__icon--badge{width:17px;height:17px}
 .student-card__icon--ps{width:19px;height:19px}
 .student-card :focus-visible{outline:2px solid var(--sc-primary);outline-offset:2px;border-radius:6px}
-.journal-card .foot .edit svg,.journal-card .foot .del svg,.card .edit svg{width:16px;height:16px;display:block}
+.journal-card .foot .edit svg,.journal-card .foot .del svg,.card .edit svg,.card .del svg{width:16px;height:16px;display:block}
 @media(max-width:420px){
   .report-overlay{padding:16px 12px}
   .student-card{

@@ -230,6 +230,7 @@ CREATE TABLE IF NOT EXISTS lesson_reports (
   group_id INT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
   lesson_date DATE NOT NULL,
   lesson_time TIME,
+  topic TEXT,
   text TEXT NOT NULL,
   text_original TEXT,
   text_ai TEXT,

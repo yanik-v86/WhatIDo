@@ -535,6 +535,11 @@ function ensureLessonModal() {
           </div>
         </div>
         <div class="settings-field">
+          <label>Тема занятия</label>
+          <input type="text" id="lessonTopic" class="settings-input" maxlength="300"
+            placeholder="Например: циклы for и while, задачи на списки">
+        </div>
+        <div class="settings-field">
           <label>Что прошли на занятии <span style="color:#ef4444">*</span></label>
           <textarea id="lessonText" class="settings-input" rows="6" maxlength="5000" required
             placeholder="Например: разобрали циклы for и while, решали задачи на списки, домашнее задание — функции"></textarea>
@@ -591,6 +596,7 @@ async function submitLessonModal(e) {
   const dateEl = modal.querySelector('#lessonDate');
   const timeEl = modal.querySelector('#lessonTime');
   const textEl = modal.querySelector('#lessonText');
+  const topicEl = modal.querySelector('#lessonTopic');
   const submitBtn = modal.querySelector('#lessonSubmit');
   const aiCheckEl = modal.querySelector('#lessonAiCheck');
   const groupId = groupSel.value;
@@ -606,7 +612,7 @@ async function submitLessonModal(e) {
     const res = await fetch(`${API}/api/lesson-reports${id ? '/' + id : ''}`, {
       method: id ? 'PUT' : 'POST',
       headers: hdrJson(),
-      body: JSON.stringify({ group_id: Number(groupId), lesson_date: date, lesson_time: timeEl.value || null, text, ai_check: aiCheck }),
+      body: JSON.stringify({ group_id: Number(groupId), lesson_date: date, lesson_time: timeEl.value || null, topic: topicEl.value.trim(), text, ai_check: aiCheck }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -675,6 +681,9 @@ function fillLessonModalFromReport(modal, r) {
     textEl.value = r.text || '';
     textEl.dispatchEvent(new Event('input'));
   }
+  if (!modal.querySelector('#lessonTopic').value) {
+    modal.querySelector('#lessonTopic').value = r.topic || '';
+  }
   const aiCheck = modal.querySelector('#lessonAiCheck');
   if (aiCheck) aiCheck.checked = false;
   updateLessonAiRow(modal, r);
@@ -713,6 +722,7 @@ function resetLessonModalFields(modal) {
   showLessonDuplicate(modal, null);
   modal.querySelector('#lessonDate').value = lessonTodayIso();
   modal.querySelector('#lessonTime').value = lessonNowTime();
+  modal.querySelector('#lessonTopic').value = '';
   const textEl = modal.querySelector('#lessonText');
   textEl.value = '';
   textEl.dispatchEvent(new Event('input'));

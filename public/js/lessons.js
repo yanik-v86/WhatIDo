@@ -52,6 +52,7 @@ function lessonItemHtml(r) {
           ${isAdmin() ? `<button type="button" class="btn-link danger" data-del="${r.id}">Удалить</button>` : ''}
         </div>
       </div>
+      ${r.topic ? `<div class="lesson-topic">${esc(r.topic)}</div>` : ''}
       <div class="lesson-text">${esc(r.text || '')}</div>
       ${author ? `<div class="lesson-author">${esc(author)}</div>` : ''}
     </div>`;

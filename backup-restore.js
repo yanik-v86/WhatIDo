@@ -1,5 +1,6 @@
 const PHOTO_JOB_ACTIONS = new Set(['ai', 'ai_face', 'ai_upscale', 'enhance', 'restore', 'rollback']);
 const LESSON_REPORT_TEXT_MAX = 5000;
+const LESSON_REPORT_TOPIC_MAX = 300;
 const BACKUP_FORMAT_VERSION = 2;
 const BACKUP_MIN_FORMAT_VERSION = 1;
 const BACKUP_TABLES = [
@@ -390,6 +391,7 @@ function normalizeRestoreData(data) {
     group_id: reqInt(x.group_id),
     lesson_date: reqDate(x.lesson_date),
     lesson_time: optTime(x.lesson_time),
+    topic: optStr(x.topic, LESSON_REPORT_TOPIC_MAX),
     text: reqStr(x.text, LESSON_REPORT_TEXT_MAX),
     text_original: optStr(x.text_original, LESSON_REPORT_TEXT_MAX),
     text_ai: optStr(x.text_ai, LESSON_REPORT_TEXT_MAX),
@@ -466,6 +468,7 @@ function normalizeRestoreData(data) {
 module.exports = {
   PHOTO_JOB_ACTIONS,
   LESSON_REPORT_TEXT_MAX,
+  LESSON_REPORT_TOPIC_MAX,
   SAFE_NAME,
   isSafeUploadPath,
   photoRefKey,

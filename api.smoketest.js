@@ -250,6 +250,37 @@ async function main() {
       plain.status === 201 && plain.data.ai_status === 'none' && plain.data.text_original === null,
       { status: plain.status, ai_status: plain.data.ai_status });
 
+    const topicName = 'Циклы for и while';
+    const withTopic = await api('/api/lesson-reports', {
+      token, method: 'POST',
+      body: { group_id: gid, lesson_date: '2019-05-18', lesson_time: '10:00', topic: topicName, text: 'Тема занятия для смоук-теста.', ai_check: false },
+    });
+    ok('lesson-report: тема занятия сохраняется при создании',
+      withTopic.status === 201 && withTopic.data.topic === topicName, { status: withTopic.status, topic: withTopic.data.topic });
+
+    const listed = await api(`/api/lesson-reports?group_id=${gid}&date_from=2019-05-18&date_to=2019-05-18`, { token });
+    ok('lesson-report: тема занятия в списке',
+      listed.status === 200 && (listed.data.items || []).some(i => i.topic === topicName),
+      { status: listed.status, item: (listed.data.items || [])[0] && (listed.data.items || [])[0].topic });
+
+    const edited = await api(`/api/lesson-reports/${withTopic.data.id}`, {
+      token, method: 'PUT', body: { topic: 'Обновлённая тема' },
+    });
+    ok('lesson-report: тема занятия обновляется при редактировании',
+      edited.status === 200 && edited.data.topic === 'Обновлённая тема', { status: edited.status, topic: edited.data.topic });
+
+    const cleared = await api(`/api/lesson-reports/${withTopic.data.id}`, {
+      token, method: 'PUT', body: { topic: '' },
+    });
+    ok('lesson-report: тему занятия можно очистить',
+      cleared.status === 200 && !cleared.data.topic, { status: cleared.status, topic: cleared.data.topic });
+
+    const tooLong = await api(`/api/lesson-reports/${withTopic.data.id}`, {
+      token, method: 'PUT', body: { topic: 'я'.repeat(301) },
+    });
+    ok('lesson-report: слишком длинная тема -> 400', tooLong.status === 400, { status: tooLong.status, error: tooLong.data && tooLong.data.error });
+    await api(`/api/lesson-reports/${withTopic.data.id}`, { token, method: 'DELETE' });
+
     const versions = await api(`/api/lesson-reports/${plain.data.id}/versions`, { token });
     ok('lesson-report: история версий содержит исходный текст',
       versions.status === 200 && Array.isArray(versions.data.items) && versions.data.items.length >= 1

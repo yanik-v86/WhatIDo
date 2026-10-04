@@ -809,7 +809,7 @@ function createLessonReportChecker({ pool, getSetting, logAudit, aiUrl, model, d
     try {
       await client.query('BEGIN');
       const { rows } = await client.query(
-        `SELECT lr.id, lr.text, lr.text_original, lr.lesson_date, lr.lesson_time, lr.author_id,
+        `SELECT lr.id, lr.text, lr.text_original, lr.lesson_date, lr.lesson_time, lr.topic, lr.author_id,
                 g.name AS group_name, g.branch_id
          FROM lesson_reports lr
          JOIN groups g ON g.id = lr.group_id
@@ -928,10 +928,12 @@ async function finish(row, status, text, error, aiText) {
     const date = String(row.lesson_date).slice(0, 10);
     const time = row.lesson_time ? String(row.lesson_time).slice(0, 5) : '';
     const input = original.length > MAX_INPUT_CHARS ? original.slice(0, MAX_INPUT_CHARS) : original;
+    const topic = String(row.topic || '').trim();
     const context = [
       `Группа: ${row.group_name || '—'}`,
       `Дата занятия: ${date}`,
       time ? `Время занятия: ${time}` : '',
+      topic ? `Тема занятия: ${topic}` : '',
       '',
       'Текст отчёта:',
       input,

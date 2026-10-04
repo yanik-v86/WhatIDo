@@ -63,6 +63,7 @@ function buildSidebar(active) {
     { page: 'modules', label: 'Темы модулей', icon: 'layers' },
     { page: 'branches', label: 'Филиалы', icon: 'building-2' },
     { page: 'users', label: 'Пользователи', icon: 'user-cog' },
+    { page: 'apikeys', label: 'API-ключи', icon: 'key-round' },
     { page: 'worker', label: 'Воркер ИИ', icon: 'bot' },
     { page: 'audit', label: 'Аудит', icon: 'scroll-text' },
     { page: 'bans', label: 'Блокировки', icon: 'shield-off' },
@@ -399,10 +400,11 @@ function renderIcons() {
   }
 }
 
-function showToast(msg) {
+function showToast(msg, isError) {
   const t = document.getElementById('toast');
   if (!t) return;
   t.textContent = msg;
+  t.classList.toggle('error', !!isError);
   t.classList.add('show');
   setTimeout(() => t.classList.remove('show'), 3000);
 }

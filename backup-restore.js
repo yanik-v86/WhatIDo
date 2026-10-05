@@ -490,6 +490,7 @@ function normalizeRestoreData(data) {
     body: optText(x.body, 5000),
     edited_at: optTs(x.edited_at),
     deleted_at: optTs(x.deleted_at),
+    reply_to_id: optInt(x.reply_to_id, 1, 2147483647),
     created_at: optTs(x.created_at),
   }));
   const chat_attachments = (data.chat_attachments || []).map(x => ({

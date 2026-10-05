@@ -49,6 +49,15 @@
           <div class="chat-messages" id="chatMessages"></div>
 
           <div class="chat-composer">
+            <div class="chat-reply-bar" id="chatReplyBar" hidden>
+              <i data-lucide="corner-up-left"></i>
+              <span class="chat-reply-meta">
+                <span class="chat-reply-who" id="chatReplyWho"></span>
+                <span class="chat-reply-text" id="chatReplyText"></span>
+                <span class="chat-reply-file" id="chatReplyFile" hidden></span>
+              </span>
+              <button type="button" class="chat-attach-del" id="chatReplyCancel" title="Отменить ответ">✕</button>
+            </div>
             <div class="chat-attach-list" id="chatAttachList" hidden></div>
             <div class="chat-compose-row">
               <button class="chat-attach-btn" id="chatAttachBtn" type="button" title="Прикрепить файл или фото"><i data-lucide="paperclip"></i></button>

@@ -364,10 +364,12 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   body TEXT NOT NULL DEFAULT '',
   edited_at TIMESTAMPTZ,
   deleted_at TIMESTAMPTZ,
+  reply_to_id INT REFERENCES chat_messages(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ DEFAULT now()
 );
 
 CREATE INDEX IF NOT EXISTS idx_chat_messages_thread ON chat_messages(thread_id, id);
+CREATE INDEX IF NOT EXISTS idx_chat_messages_reply ON chat_messages(reply_to_id);
 
 CREATE TABLE IF NOT EXISTS chat_attachments (
   id SERIAL PRIMARY KEY,

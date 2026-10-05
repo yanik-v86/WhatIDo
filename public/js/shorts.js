@@ -157,6 +157,7 @@ function openShortsModal(row) {
   document.getElementById('shortsDate').value = row ? row.lesson_date : todayIso();
   document.getElementById('shortsTopic').value = row ? (row.topic || '') : '';
   document.getElementById('shortsResident').value = row ? (row.resident || '') : '';
+  document.getElementById('shortsResidentField').style.display = row ? '' : 'none';
   document.getElementById('shortsUsed').checked = row ? !!row.used : false;
   document.getElementById('shortsUsedAt').value = row && row.used_at ? String(row.used_at).slice(0, 10) : '';
   const usedDisplay = row ? '' : 'none';

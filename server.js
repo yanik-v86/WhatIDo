@@ -118,7 +118,10 @@ function invalidateSettings() { cacheDrop('setting:'); cacheDrop('share:payload:
 function invalidateStudents() { cacheDrop('students:'); }
 function invalidateGroups() { cacheDrop('groups:'); cacheDrop('students:'); cacheDrop('share:payload:'); }
 function invalidateEntries() { cacheDrop('entries:'); cacheDrop('students:'); cacheDrop('share:payload:'); }
-function invalidateLessonReports() { cacheDrop('lessons:'); cacheDrop('stats:'); cacheDrop('dashboard:'); }
+function invalidateLessonReports() {
+  cacheDrop('lessons:'); cacheDrop('stats:'); cacheDrop('dashboard:');
+  broadcastLessonChanged();
+}
 function invalidateSessions() { cacheDrop('session:'); }
 function invalidateApiKeys() { cacheDrop('apikey:'); cacheDrop('rl:apikey'); }
 

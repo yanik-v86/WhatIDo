@@ -159,6 +159,7 @@ document.getElementById('searchInput').addEventListener('input', () => {
 });
 
 let lessonLiveSource = null;
+let lessonRefreshTimer = null;
 
 function connectLessonLive() {
   if (lessonLiveSource) { lessonLiveSource.close(); lessonLiveSource = null; }
@@ -166,6 +167,13 @@ function connectLessonLive() {
     const t = sessionStorage.getItem('authToken');
     if (!t) return;
     lessonLiveSource = new EventSource(`${API}/api/events?token=${encodeURIComponent(t)}`);
+    lessonLiveSource.addEventListener('lessons_changed', () => {
+      if (lessonRefreshTimer) return;
+      lessonRefreshTimer = setTimeout(() => {
+        lessonRefreshTimer = null;
+        loadLessons();
+      }, 300);
+    });
     lessonLiveSource.addEventListener('lesson_report_status', () => loadLessons());
     lessonLiveSource.onerror = () => {
       if (lessonLiveSource) { lessonLiveSource.close(); lessonLiveSource = null; }

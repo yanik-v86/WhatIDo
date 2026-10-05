@@ -25,7 +25,33 @@ async function init() {
   document.getElementById('shortsSearch').addEventListener('keydown', e => {
     if (e.key === 'Enter') { shortsPage = 1; loadShorts(); }
   });
+  connectShortsLive();
   await loadShorts();
+}
+
+let shortsLiveSource = null;
+let shortsRefreshTimer = null;
+
+function connectShortsLive() {
+  if (shortsLiveSource) { shortsLiveSource.close(); shortsLiveSource = null; }
+  const connect = () => {
+    const t = sessionStorage.getItem('authToken');
+    if (!t) return;
+    shortsLiveSource = new EventSource(`${API}/api/events?token=${encodeURIComponent(t)}`);
+    shortsLiveSource.addEventListener('shorts_changed', () => {
+      if (shortsRefreshTimer) return;
+      shortsRefreshTimer = setTimeout(() => {
+        shortsRefreshTimer = null;
+        loadShorts();
+      }, 300);
+    });
+    shortsLiveSource.onerror = () => {
+      if (shortsLiveSource) { shortsLiveSource.close(); shortsLiveSource = null; }
+      setTimeout(connect, 5000);
+    };
+  };
+  connect();
+  window.addEventListener('beforeunload', () => { if (shortsLiveSource) shortsLiveSource.close(); });
 }
 
 let shortsPage = 1;

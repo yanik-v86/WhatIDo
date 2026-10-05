@@ -478,6 +478,8 @@ function normalizeRestoreData(data) {
     last_message_text: optStr(x.last_message_text, 300),
     tutor_unread: optInt(x.tutor_unread, 0, 2147483647) ?? 0,
     admin_unread: optInt(x.admin_unread, 0, 2147483647) ?? 0,
+    deleted_at: optTs(x.deleted_at),
+    purge_at: optTs(x.purge_at),
     created_at: optTs(x.created_at),
   }));
   const chat_messages = (data.chat_messages || []).map(x => ({

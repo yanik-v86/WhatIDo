@@ -274,6 +274,11 @@ function connectChatStream() {
       try { p = JSON.parse(ev.data); } catch { return; }
       if (p && typeof onChatMessageDelete === 'function') onChatMessageDelete(p);
     });
+    chatStream.addEventListener('thread_update', ev => {
+      let p = null;
+      try { p = JSON.parse(ev.data); } catch { return; }
+      if (p && typeof onChatThreadUpdate === 'function') onChatThreadUpdate(p);
+    });
     chatStream.onerror = () => {
       if (chatStream) { chatStream.close(); chatStream = null; }
       clearTimeout(chatReconnectTimer);

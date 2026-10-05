@@ -320,8 +320,13 @@ CREATE TABLE IF NOT EXISTS chat_threads (
   last_message_text VARCHAR(300),
   tutor_unread INT NOT NULL DEFAULT 0,
   admin_unread INT NOT NULL DEFAULT 0,
+  deleted_at TIMESTAMPTZ,
+  purge_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT now()
 );
+
+ALTER TABLE chat_threads ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+ALTER TABLE chat_threads ADD COLUMN IF NOT EXISTS purge_at TIMESTAMPTZ;
 
 CREATE INDEX IF NOT EXISTS idx_chat_threads_last_message ON chat_threads(last_message_at DESC);
 

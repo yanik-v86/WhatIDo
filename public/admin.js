@@ -264,6 +264,16 @@ function connectChatStream() {
       }
       if (typeof onChatMessage === 'function') onChatMessage(p);
     });
+    chatStream.addEventListener('message_update', ev => {
+      let p = null;
+      try { p = JSON.parse(ev.data); } catch { return; }
+      if (p && typeof onChatMessageUpdate === 'function') onChatMessageUpdate(p);
+    });
+    chatStream.addEventListener('message_delete', ev => {
+      let p = null;
+      try { p = JSON.parse(ev.data); } catch { return; }
+      if (p && typeof onChatMessageDelete === 'function') onChatMessageDelete(p);
+    });
     chatStream.onerror = () => {
       if (chatStream) { chatStream.close(); chatStream = null; }
       clearTimeout(chatReconnectTimer);

@@ -956,6 +956,17 @@ body.report-card-open .report-fields{display:flex}
 .msg-who{font-weight:600;color:var(--text);font-size:.78rem}
 .msg-role{border:1px solid var(--border);border-radius:5px;padding:0 5px;font-size:.65rem}
 .msg-time{white-space:nowrap}
+.msg-edited{font-style:italic}
+.msg-actions{display:inline-flex;align-items:center;gap:2px;opacity:0;transition:opacity .15s}
+.msg:hover .msg-actions,.msg-actions:focus-within{opacity:1}
+.msg-act{background:none;border:none;padding:2px;border-radius:6px;color:var(--muted);cursor:pointer;display:inline-flex}
+.msg-act:hover{color:var(--accent);background:var(--bg)}
+.msg-act-del:hover{color:#ef4444}
+.msg-act svg{width:13px;height:13px}
+.msg-deleted-body{font-style:italic;color:var(--muted)}
+.chat-edit-modal{max-width:560px}
+.chat-edit-modal textarea{min-height:110px;max-height:40dvh}
+.chat-edit-modal textarea:focus{border-color:var(--accent)}
 .msg-body{font-size:.88rem;line-height:1.45;white-space:pre-wrap;word-break:break-word}
 .msg-files{display:flex;flex-wrap:wrap;gap:8px}
 .msg-file{display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--border);border-radius:9px;padding:7px 10px;font-size:.78rem;color:var(--text);text-decoration:none;max-width:230px;min-width:0;transition:border-color .15s}
@@ -986,6 +997,10 @@ body.report-card-open .report-fields{display:flex}
 .chat-composer .btn-primary svg{width:15px;height:15px}
 .chat-hint{font-size:.75rem;margin:0}
 .chat-new-modal{max-width:420px}
+
+@media(hover:none){
+  .msg-actions{opacity:1}
+}
 
 @media(max-width:900px){
   .chat-layout{grid-template-columns:1fr}

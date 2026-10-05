@@ -76,6 +76,18 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="chatEditModal">
+  <div class="edit-modal chat-edit-modal">
+    <h3>Редактировать сообщение</h3>
+    <textarea id="chatEditText" class="settings-input" maxlength="5000"></textarea>
+    <div class="hint">Ctrl+Enter — сохранить. Вложения сообщения останутся как есть.</div>
+    <div class="card-foot" style="justify-content:flex-end;gap:8px">
+      <button type="button" class="btn-primary ghost" id="chatEditCancel">Отмена</button>
+      <button type="submit" class="btn-primary" id="chatEditSave">Сохранить</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="imgModal">
   <img id="imgModalSrc">
 </div>

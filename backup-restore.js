@@ -62,6 +62,14 @@ function optStr(v, max) {
   return reqStr(v, max);
 }
 
+function optText(v, max) {
+  if (v === null || v === undefined) return '';
+  if (typeof v !== 'string') throw new Error('Invalid string');
+  const s = v.trim();
+  if (s.length > max) throw new Error('Invalid string length');
+  return s;
+}
+
 function optTs(v) {
   if (v === null || v === undefined) return null;
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(v)) throw new Error('Invalid timestamp');
@@ -476,7 +484,9 @@ function normalizeRestoreData(data) {
     id: reqInt(x.id),
     thread_id: reqInt(x.thread_id),
     sender_id: reqInt(x.sender_id),
-    body: optStr(x.body, 5000) ?? '',
+    body: optText(x.body, 5000),
+    edited_at: optTs(x.edited_at),
+    deleted_at: optTs(x.deleted_at),
     created_at: optTs(x.created_at),
   }));
   const chat_attachments = (data.chat_attachments || []).map(x => ({

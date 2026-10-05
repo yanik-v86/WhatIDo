@@ -16,6 +16,7 @@ let chatMessages = [];
 let chatPendingFiles = [];
 let chatLoading = false;
 let chatSending = false;
+let chatEditId = 0;
 
 function chatHumanSize(b) {
   const n = Number(b) || 0;
@@ -110,12 +111,29 @@ function chatMessageHtml(m) {
   const mine = Number(m.sender_id) === Number(currentUser?.id);
   const who = mine ? 'Вы' : (m.sender_name || 'Тьютор');
   const role = mine ? '' : (m.sender_role === 'admin' ? 'администратор' : 'тьютор');
+  if (m.deleted_at) {
+    return `<div class="msg msg-deleted ${mine ? 'msg-mine' : ''}" data-msg="${m.id}">
+      <div class="msg-head">
+        <span class="msg-who">${esc(who)}</span>
+        ${role ? `<span class="msg-role">${esc(role)}</span>` : ''}
+        <span class="grow"></span>
+        <span class="msg-time">${esc(chatMessageTime(m.created_at))}</span>
+      </div>
+      <div class="msg-body msg-deleted-body">Сообщение удалено</div>
+    </div>`;
+  }
+  const canDelete = mine || isAdmin();
   return `<div class="msg ${mine ? 'msg-mine' : ''}" data-msg="${m.id}">
     <div class="msg-head">
       <span class="msg-who">${esc(who)}</span>
       ${role ? `<span class="msg-role">${esc(role)}</span>` : ''}
+      ${m.edited_at ? `<span class="msg-edited" title="Изменено ${esc(chatMessageTime(m.edited_at))}">изменено</span>` : ''}
       <span class="grow"></span>
       <span class="msg-time">${esc(chatMessageTime(m.created_at))}</span>
+      ${canDelete ? `<span class="msg-actions">
+        ${mine ? `<button type="button" class="msg-act" data-msg-edit="${m.id}" title="Редактировать"><i data-lucide="pencil"></i></button>` : ''}
+        <button type="button" class="msg-act msg-act-del" data-msg-del="${m.id}" title="Удалить"><i data-lucide="trash-2"></i></button>
+      </span>` : ''}
     </div>
     ${m.body ? `<div class="msg-body">${esc(m.body)}</div>` : ''}
     ${chatFilesHtml(m.files)}
@@ -292,8 +310,8 @@ function removeChatFile(i) {
   renderChatAttach();
 }
 
-function autoGrowChatInput() {
-  const input = document.getElementById('chatInput');
+function autoGrowChatInput(el) {
+  const input = el || document.getElementById('chatInput');
   if (!input) return;
   input.style.height = 'auto';
   input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
@@ -323,6 +341,109 @@ function onChatMessage(p) {
   renderChatMessages();
   if (stick) scrollChatDown();
   markChatRead();
+}
+
+function applyChatThreadPreview(p) {
+  if (!p || !p.preview) return;
+  const idx = chatThreads.findIndex(t => t.id === Number(p.thread_id));
+  if (idx < 0) return;
+  chatThreads[idx].last_message_text = p.preview.last_message_text || '';
+  chatThreads[idx].last_message_at = p.preview.last_message_at || chatThreads[idx].last_message_at;
+  renderChatThreads();
+}
+
+function onChatMessageUpdate(p) {
+  if (!p || !p.message) return;
+  applyChatThreadPreview(p);
+  if (Number(p.thread_id) !== chatActiveId) return;
+  const m = p.message;
+  const idx = chatMessages.findIndex(x => Number(x.id) === Number(m.id));
+  if (idx < 0) {
+    addChatMessage(m);
+  } else {
+    chatMessages[idx] = { ...chatMessages[idx], ...m };
+  }
+  renderChatMessages();
+}
+
+function onChatMessageDelete(p) {
+  if (!p || !p.message) return;
+  applyChatThreadPreview(p);
+  if (Number(p.thread_id) !== chatActiveId) return;
+  const m = p.message;
+  const idx = chatMessages.findIndex(x => Number(x.id) === Number(m.id));
+  if (idx >= 0) chatMessages[idx] = { ...chatMessages[idx], ...m, body: '', files: [], edited_at: null };
+  renderChatMessages();
+  if (Number(m.sender_id) !== Number(currentUser?.id)) markChatRead();
+}
+
+function openChatEditModal(messageId) {
+  const modal = document.getElementById('chatEditModal');
+  const input = document.getElementById('chatEditText');
+  if (!modal || !input) return;
+  const msg = chatMessages.find(m => Number(m.id) === Number(messageId));
+  if (!msg || msg.deleted_at) return;
+  chatEditId = Number(messageId);
+  input.value = String(msg.body || '');
+  modal.classList.add('open');
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+  autoGrowChatInput(input);
+}
+
+function closeChatEditModal() {
+  const modal = document.getElementById('chatEditModal');
+  if (modal) modal.classList.remove('open');
+  chatEditId = 0;
+}
+
+async function submitChatEdit() {
+  const input = document.getElementById('chatEditText');
+  const saveBtn = document.getElementById('chatEditSave');
+  if (!input || !chatEditId) return;
+  const body = String(input.value || '').trim();
+  if (!body) {
+    showToast('Сообщение не может быть пустым', true);
+    return;
+  }
+  if (saveBtn) saveBtn.disabled = true;
+  try {
+    const data = await chatApi(`/api/chat/threads/${chatActiveId}/messages/${chatEditId}`, {
+      method: 'PUT',
+      headers: hdrJson(),
+      body: JSON.stringify({ body }),
+    });
+    if (data.message) {
+      const idx = chatMessages.findIndex(m => Number(m.id) === Number(data.message.id));
+      if (idx >= 0) chatMessages[idx] = { ...chatMessages[idx], ...data.message };
+      renderChatMessages();
+    }
+    closeChatEditModal();
+  } catch (e) {
+    showToast(e.message || 'Не удалось изменить сообщение', true);
+  } finally {
+    if (saveBtn) saveBtn.disabled = false;
+  }
+}
+
+async function deleteChatMessage(messageId) {
+  const msg = chatMessages.find(m => Number(m.id) === Number(messageId));
+  if (!msg) return;
+  const mine = Number(msg.sender_id) === Number(currentUser?.id);
+  if (!confirm(mine
+    ? 'Удалить сообщение? Вложения будут удалены безвозвратно.'
+    : 'Удалить сообщение собеседника? Вложения будут удалены безвозвратно.')) return;
+  try {
+    await chatApi(`/api/chat/threads/${chatActiveId}/messages/${messageId}`, { method: 'DELETE', headers: hdr() });
+    const idx = chatMessages.findIndex(m => Number(m.id) === Number(messageId));
+    if (idx >= 0) {
+      chatMessages[idx] = { ...chatMessages[idx], body: '', files: [], edited_at: null, deleted_at: new Date().toISOString() };
+    }
+    renderChatMessages();
+    loadChatThreads();
+  } catch (e) {
+    showToast(e.message || 'Не удалось удалить сообщение', true);
+  }
 }
 
 async function openChatNewModal() {
@@ -429,6 +550,37 @@ function initChatPage() {
   const newOk = document.getElementById('chatNewOk');
   const attachBox = document.getElementById('chatAttachList');
   const imgModal = document.getElementById('imgModal');
+  const box = document.getElementById('chatMessages');
+  const editModal = document.getElementById('chatEditModal');
+  const editInput = document.getElementById('chatEditText');
+  const editCancel = document.getElementById('chatEditCancel');
+  const editSave = document.getElementById('chatEditSave');
+
+  if (box) {
+    box.addEventListener('click', e => {
+      const editBtn = e.target.closest('[data-msg-edit]');
+      if (editBtn) {
+        openChatEditModal(Number(editBtn.dataset.msgEdit));
+        return;
+      }
+      const delBtn = e.target.closest('[data-msg-del]');
+      if (delBtn) deleteChatMessage(Number(delBtn.dataset.msgDel));
+    });
+  }
+  if (editCancel) editCancel.addEventListener('click', closeChatEditModal);
+  if (editSave) editSave.addEventListener('click', submitChatEdit);
+  if (editModal) {
+    editModal.addEventListener('click', e => { if (e.target === editModal) closeChatEditModal(); });
+  }
+  if (editInput) {
+    editInput.addEventListener('input', () => autoGrowChatInput(editInput));
+    editInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        submitChatEdit();
+      }
+    });
+  }
 
   if (list) {
     list.addEventListener('click', e => {
@@ -493,6 +645,7 @@ function initChatPage() {
 
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
+    if (editModal && editModal.classList.contains('open')) { closeChatEditModal(); return; }
     if (imgModal && imgModal.classList.contains('open')) { imgModal.classList.remove('open'); return; }
     if (newModal && newModal.classList.contains('open')) newModal.classList.remove('open');
   });

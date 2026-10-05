@@ -936,7 +936,7 @@ body.report-card-open .report-fields{display:flex}
 .chat-empty-title{font-size:.95rem;font-weight:600;color:var(--text)}
 .chat-empty-sub{font-size:.82rem}
 .chat-main{display:flex;flex-direction:column;min-height:520px}
-.chat-empty[hidden],.chat-main[hidden],.chat-attach-list[hidden],.chat-new-btn[hidden]{display:none}
+.chat-side[hidden],.chat-empty[hidden],.chat-main[hidden],.chat-attach-list[hidden],.chat-new-btn[hidden]{display:none}
 .chat-head{display:flex;align-items:center;gap:11px;padding:12px 16px;border-bottom:1px solid var(--border)}
 .chat-head .grow{flex:1}
 .chat-avatar{width:36px;height:36px;border-radius:10px;background:rgba(37,99,235,.1);color:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:700;flex-shrink:0}

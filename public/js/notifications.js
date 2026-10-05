@@ -88,7 +88,7 @@ document.getElementById('nfMoreBtn').addEventListener('click', () => loadNotifyP
 document.getElementById('nfReloadBtn').addEventListener('click', () => loadNotifyPage(true));
 
 (async () => {
-  if (!(await requireAdminPage())) return;
+  if (!(await checkAuth())) return;
   buildSidebar(document.body.dataset.page);
   const clearBtn = document.getElementById('nfClearBtn');
   if (clearBtn) clearBtn.hidden = !isAdmin();

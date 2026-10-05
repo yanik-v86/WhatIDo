@@ -93,7 +93,7 @@ function chatFilesHtml(files) {
   if (!files || !files.length) return '';
   return `<div class="msg-files">${files.map(f => {
     if (CHAT_IMAGE_EXT.test(f.name || '')) {
-      return `<a class="msg-file msg-file-img" href="${chatFileUrl(f)}" target="_blank" rel="noopener">
+      return `<a class="msg-file msg-file-img" href="${chatFileUrl(f)}" data-img="${esc(chatFileUrl(f))}" title="Открыть">
         <img src="${chatFileThumbUrl(f)}" alt="${esc(f.name)}" loading="lazy">
         <span class="msg-file-name">${esc(f.name)}</span>
       </a>`;
@@ -428,6 +428,7 @@ function initChatPage() {
   const newCancel = document.getElementById('chatNewCancel');
   const newOk = document.getElementById('chatNewOk');
   const attachBox = document.getElementById('chatAttachList');
+  const imgModal = document.getElementById('imgModal');
 
   if (list) {
     list.addEventListener('click', e => {
@@ -491,8 +492,14 @@ function initChatPage() {
   });
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && newModal && newModal.classList.contains('open')) newModal.classList.remove('open');
+    if (e.key !== 'Escape') return;
+    if (imgModal && imgModal.classList.contains('open')) { imgModal.classList.remove('open'); return; }
+    if (newModal && newModal.classList.contains('open')) newModal.classList.remove('open');
   });
+
+  if (imgModal) {
+    imgModal.addEventListener('click', e => e.currentTarget.classList.remove('open'));
+  }
 
   if (newBtn) newBtn.hidden = !isAdmin();
   const side = document.getElementById('chatSide');

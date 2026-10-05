@@ -72,11 +72,11 @@
         <label>Резидент (для добавления без разбора строк)</label>
         <input type="text" id="shortsResident" class="settings-input" placeholder="Иванов И.И.">
       </div>
-      <div class="settings-field" style="flex-direction:row;align-items:center;gap:8px">
+      <div class="settings-field" id="shortsUsedField" style="flex-direction:row;align-items:center;gap:8px;display:none">
         <input type="checkbox" id="shortsUsed">
         <label style="margin:0">Использовано</label>
       </div>
-      <div class="settings-field">
+      <div class="settings-field" id="shortsUsedAtField" style="display:none">
         <label>Дата использования</label>
         <input type="date" id="shortsUsedAt" class="settings-input">
       </div>

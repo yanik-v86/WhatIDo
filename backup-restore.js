@@ -8,12 +8,13 @@ const BACKUP_TABLES = [
   'group_photos', 'entry_photos', 'modules', 'student_photos', 'share_links', 'photo_jobs',
   'lesson_reports', 'lesson_report_versions', 'audit_log', 'notifications',
   'notification_reads', 'banned_ips', 'chat_threads', 'chat_messages', 'chat_attachments',
+  'short_messages',
 ];
 const BACKUP_SEQUENCE_TABLES = [
   'groups', 'students', 'entries', 'project_files', 'branches', 'users', 'group_photos',
   'entry_photos', 'modules', 'student_photos', 'share_links', 'photo_jobs', 'lesson_reports',
   'lesson_report_versions', 'audit_log', 'notifications', 'chat_threads', 'chat_messages',
-  'chat_attachments',
+  'chat_attachments', 'short_messages',
 ];
 
 function isSupportedBackupVersion(data) {
@@ -500,7 +501,21 @@ function normalizeRestoreData(data) {
     size: optInt(x.size, 0, 2147483647) ?? 0,
     created_at: optTs(x.created_at),
   }));
-  return { groups, students, entries, project_files, settings, branches, users, user_branches, entry_photos, student_photos, group_photos, share_links, modules, photo_jobs, lesson_reports, lesson_report_versions, audit_log, notifications, notification_reads, banned_ips, chat_threads, chat_messages, chat_attachments };
+  const short_messages = (data.short_messages || []).map(x => ({
+    id: reqInt(x.id),
+    resident: reqStr(x.resident, 200),
+    lesson_date: reqDate(x.lesson_date),
+    topic: optStr(x.topic, 500),
+    message: reqStr(x.message, 10000),
+    used: !!x.used,
+    used_at: optDate(x.used_at),
+    author_id: optInt(x.author_id, 0, 2147483647),
+    deleted_at: optTs(x.deleted_at),
+    purge_at: optTs(x.purge_at),
+    created_at: optTs(x.created_at),
+    updated_at: optTs(x.updated_at),
+  }));
+  return { groups, students, entries, project_files, settings, branches, users, user_branches, entry_photos, student_photos, group_photos, share_links, modules, photo_jobs, lesson_reports, lesson_report_versions, audit_log, notifications, notification_reads, banned_ips, chat_threads, chat_messages, chat_attachments, short_messages };
 }
 
 module.exports = {

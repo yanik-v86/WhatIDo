@@ -476,3 +476,5 @@ CREATE TABLE IF NOT EXISTS short_messages (
 
 CREATE INDEX IF NOT EXISTS idx_short_messages_date ON short_messages(lesson_date DESC);
 CREATE INDEX IF NOT EXISTS idx_short_messages_deleted ON short_messages(deleted_at);
+
+INSERT INTO settings (key, value) VALUES ('short_messages_retention_days', '365') ON CONFLICT (key) DO NOTHING;

@@ -29,7 +29,7 @@
     const day = fmtDay(f.feedback_date);
     return `<div class="lesson-item feedback-item" data-id="${f.id}"${del}>
       <div class="lesson-item-head">
-        <span class="lesson-group">${escapeHtml(f.group_name||'')}</span>
+        <span class="lesson-author">${escapeHtml(f.group_name||'')}</span>
         <span class="lesson-when">${fmtDate(f.feedback_date)}${day ? ` · ${day}` : ''}</span>
         ${f.deleted_at ? '<span class="lesson-badge">Удалён</span>' : ''}
         ${aiBadge(f.ai_status)}
@@ -42,7 +42,7 @@
           ${f.deleted_at ? `<button type="button" class="btn-link" data-restore="${f.id}">Восстановить</button>` : ''}
         </div>
       </div>
-      ${f.resident ? `<div class="lesson-author">${escapeHtml(f.resident)}</div>` : ''}
+      ${f.resident ? `<div class="lesson-group">${escapeHtml(f.resident)}</div>` : ''}
       ${f.topic ? `<div class="lesson-topic">${escapeHtml(f.topic)}</div>` : ''}
       ${text ? `<div class="lesson-text">${escapeHtml(text)}</div>` : ''}
     </div>`;

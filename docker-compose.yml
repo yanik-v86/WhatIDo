@@ -216,9 +216,14 @@ services:
       PHOTO_AI_FACE_MODEL: ${PHOTO_AI_FACE_MODEL:-gfpgan}
       PHOTO_AI_LOAD_ALL: ${PHOTO_AI_LOAD_ALL:-0}
       PHOTO_AI_JPEG_QUALITY: ${PHOTO_AI_JPEG_QUALITY:-92}
+      HF_HOME: /root/.cache/huggingface
+      TORCH_HOME: /root/.cache/torch
+      TRANSFORMERS_CACHE: /root/.cache/huggingface
+      XDG_CACHE_HOME: /root/.cache
       TZ: Europe/Moscow
     volumes:
       - photo-ai-models:/models
+      - photo-ai-cache:/root/.cache
     ports:
       - "127.0.0.1:8081:8080"
     healthcheck:
@@ -232,5 +237,6 @@ services:
 volumes:
   pgdata:
   photo-ai-models:
+  photo-ai-cache:
   redis-data:
   s3-data:

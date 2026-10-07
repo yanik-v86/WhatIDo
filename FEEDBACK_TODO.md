@@ -6,7 +6,7 @@
 
 - [ ] **Имя сущности**: `feedbacks` (API `/api/feedbacks`, страница `public/feedback.html`, JS `public/js/feedback.js`)
 - [ ] **«Прошлый отзыв» / короткие сообщения**: брать `GET /api/shorts?search=<ФИО резидента>` (все отмечены по умолчанию). Отдельное поле `past_review` в модалке (чекбокс «Добавить в промпт прошлый отзыв» → textarea)
-- [ ] **Помечать `short_messages.used`**: **да**, при создании отзыва (`POST /api/feedbacks`) для выбранных `short_message_ids` проставить `used=true, used_at = CURRENT_DATE`. Вызывать `invalidateShorts()` после этого
+- [ ] **Помечать `short_messages.used`**: **да**, но только когда отзыв помечен отправленным (`PUT /api/feedbacks/:id/sent` с `sent:true`) — для `short_message_ids` проставить `used=true, used_at = CURRENT_DATE`. При создании отзыва (`POST /api/feedbacks`) **не** помечать: черновик не расходует короткие сообщения. Снятие (`used=false`, `used_at=NULL`) — при `sent:false`, при удалении отзыва; при редактировании уже отправленного отзыва синхронизируются добавленные/удалённые `short_message_ids`. Вызывать `invalidateShorts()` при фактическом изменении `used`
 - [ ] **`ai_profile`**: **per-row** хранить в `feedbacks.ai_profile`. Воркер берёт его с фоллбеком на `ai_active_profile`
 - [ ] **История версий**: **не добавлять** в MVP (без `feedback_versions`)
 - [ ] **apiV1**: **не добавлять** сейчас
@@ -108,7 +108,7 @@
 
 - [ ] `GET /api/feedbacks` — пагинация `limit/offset`, фильтры `date_from/date_to/group_id/resident/search/status/deleted`, `branchScope` (`f`), кэш `feedbacks:list:*` с `FEEDBACK_LIST_TTL_MS`, ответ `{ items, total }`
 - [ ] `GET /api/feedbacks/:id` — с JOIN `groups`, проверка филиала
-- [ ] `POST /api/feedbacks` — валидация полей (дата `YYYY-MM-DD`, `resident` max 200, `topic` max 500, `text` max 5000, `group_id` int, `past_review` max 2000, `short_message_ids` массив int уникальные, `ai_check` boolean, `ai_profile` opt). Проверка доступа к группе. INSERT. Если `ai_check && feedback_ai_enabled!=='false'` → `ai_status='pending'`, `text=text||''`. **Пометить выбранные short_messages** `used=true, used_at=CURRENT_DATE` (только `deleted_at IS NULL`, можно `AND used=false`). `logAudit('feedback.create', {..., short_count})`. `invalidateFeedbacks()` + `invalidateShorts()`. Если `pending` → `wakeFeedbackWorker()`. 201
+- [ ] `POST /api/feedbacks` — валидация полей (дата `YYYY-MM-DD`, `resident` max 200, `topic` max 500, `text` max 5000, `group_id` int, `past_review` max 2000, `short_message_ids` массив int уникальные, `ai_check` boolean, `ai_profile` opt). Проверка доступа к группе. INSERT. Если `ai_check && feedback_ai_enabled!=='false'` → `ai_status='pending'`, `text=text||''`. **Не** помечать выбранные short_messages (`used` ставится только при пометке отзыва отправленным). `logAudit('feedback.create', {..., short_count})`. `invalidateFeedbacks()`. Если `pending` → `wakeFeedbackWorker()`. 201
 - [ ] `PUT /api/feedbacks/:id` — редактирование по образцу, без смены `ai_status` по умолчанию. `logAudit`, `invalidateFeedbacks()`
 - [ ] `DELETE /api/feedbacks/:id` — мягкое удаление (`deleted_at`, `purge_at = now()+trash_purge_days`) по образцу `short_messages:2794–2810`, `feedbackById` (филиал), 404 если уже удалён, `logAudit('feedback.delete')`
 - [ ] `PUT /api/feedbacks/:id/restore` (requireAuth + `feedbackById`) — снять `deleted_at`, `purge_at`, 404 если не удалён, `logAudit('feedback.restore')`
@@ -195,7 +195,7 @@
 - [ ] Настройки: `SELECT key,value FROM settings WHERE key LIKE 'feedback_%';` — 3 записи есть
 - [ ] `node api.smoketest.js` — регрессий нет
 - [ ] Ручной UI: `/admin/feedback.html` → список грузится, «Добавить отзыв» → модалка, ввод ФИО ≥2 → список short_messages **все чекнуты**, выбор модели из профилей, «Отправить в очередь» → `ai_status=pending`, воркер забирает, статус меняется на `done` (если модель доступна)
-- [ ] После создания отзыва проверить `short_messages.used` у выбранных
+- [ ] После создания отзыва проверить, что `short_messages.used` у выбранных осталась `false`, а после кнопки «Отправлено» — `true`
 
 ---
 
@@ -206,6 +206,6 @@
 - [ ] **`short_message_ids` — INT[]**: в `normalizeRestoreData` приводить к массиву, в INSERT передавать `::int[]`
 - [ ] **Филиалы**: `feedbackById` и `GET /api/feedbacks` используют `branchScope`/проверку филиала
 - [ ] **SSE**: ветка `feedback_status` добавлена в `dispatchEvent` **до** возврата
-- [ ] **`invalidateShorts()`** после POST feedback (изменение `used`)
+- [ ] **`invalidateShorts()`** при изменении `used` (`PUT /:id/sent`, редактирование/удаление отправленного отзыва), не при POST feedback
 - [ ] **wakeFeedbackWorker()** вызывается только при `ai_status==='pending'`
 - [ ] **FK-безопасный порядок DELETE при restore**: `DELETE FROM feedbacks;` до `groups`

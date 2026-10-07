@@ -585,6 +585,7 @@ BEGIN
   END IF;
 END$$;
 
+ALTER TABLE short_messages ADD COLUMN IF NOT EXISTS used BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE short_messages ADD COLUMN IF NOT EXISTS used_at DATE;
 ALTER TABLE short_messages ADD COLUMN IF NOT EXISTS author_id INT REFERENCES users(id) ON DELETE SET NULL;
 
@@ -646,6 +647,13 @@ ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT no
 CREATE INDEX IF NOT EXISTS idx_feedbacks_date ON feedbacks(feedback_date DESC);
 CREATE INDEX IF NOT EXISTS idx_feedbacks_deleted ON feedbacks(deleted_at);
 CREATE INDEX IF NOT EXISTS idx_feedbacks_pending ON feedbacks(ai_status, id);
+
+UPDATE short_messages sm
+SET used = false, used_at = NULL
+WHERE sm.used = TRUE
+  AND sm.deleted_at IS NULL
+  AND EXISTS (SELECT 1 FROM feedbacks f WHERE f.deleted_at IS NULL AND f.sent_at IS NULL AND sm.id = ANY(f.short_message_ids))
+  AND NOT EXISTS (SELECT 1 FROM feedbacks f WHERE f.deleted_at IS NULL AND f.sent_at IS NOT NULL AND sm.id = ANY(f.short_message_ids));
 
 INSERT INTO settings (key, value) VALUES ('feedback_ai_enabled','true') ON CONFLICT (key) DO NOTHING;
 INSERT INTO settings (key, value) VALUES ('feedback_ai_prompt','Ты — помощник по написанию коротких деловых отзывов тьютора детской IT-школы.

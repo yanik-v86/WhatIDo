@@ -94,6 +94,9 @@ const ACTION_LABELS = {
   'lesson_report.ai.error': 'Ошибка проверки отчёта по шаблону',
   'lesson_report.ai.revert': 'Возвращён оригинал отчёта',
   'lesson_report.version.restore': 'Восстановлена версия отчёта',
+  'feedback.update': 'Изменён отзыв',
+  'feedback.ai.run': 'ИИ сформировал отзыв',
+  'feedback.ai.error': 'Ошибка ИИ при формировании отзыва',
 };
 
 const AUDIT_PAGE_SIZE = 50;

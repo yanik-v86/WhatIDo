@@ -292,7 +292,7 @@ async function openShortsAi() {
   document.getElementById('aiCorrectModal').classList.add('open');
   const sel = document.getElementById('aiModelSelect');
   try {
-    const res = await fetch(`${API}/api/ai/profiles`, { headers: hdr() });
+    const res = await fetch(`${API}/api/ai/profiles/options`, { headers: hdr() });
     if (!res.ok) throw new Error('Профили недоступны');
     const data = await res.json();
     const profiles = data.profiles || [];

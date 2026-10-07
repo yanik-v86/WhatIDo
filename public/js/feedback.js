@@ -415,6 +415,17 @@
     } catch (e) {}
   }
 
+  function setPastReviewLabel(row) {
+    const el = document.getElementById('fbPastReviewLabel');
+    if (!el) return;
+    if (!row) { el.textContent = 'Прошлый отзыв'; return; }
+    const meta = [`Дата: ${row.feedback_date || '—'}`, `Тема: ${row.topic || '—'}`].join(' | ');
+    el.innerHTML = '';
+    el.append(`Прошлый отзыв по резиденту: ${row.resident || ''}`);
+    el.append(document.createElement('br'));
+    el.append(meta);
+  }
+
   async function loadLastPastReview() {
     const resident = document.getElementById('fbResident').value.trim();
     if (!resident) return;
@@ -423,6 +434,7 @@
       if (r.ok) {
         const row = await r.json();
         if (row && row.text) document.getElementById('fbPastReview').value = row.text;
+        setPastReviewLabel(row && row.text ? row : null);
       }
     } catch (e) {}
   }
@@ -449,6 +461,7 @@
     document.getElementById('fbPastCheck').checked = false;
     document.getElementById('fbPastReviewWrap').style.display = 'none';
     document.getElementById('fbPastReview').value = '';
+    setPastReviewLabel(null);
     document.getElementById('fbShortsWrap').style.display = 'none';
     document.getElementById('fbShortsList').innerHTML = '';
     document.getElementById('fbText').value = '';

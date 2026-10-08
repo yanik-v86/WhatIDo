@@ -433,8 +433,9 @@
       const r = await fetch(`${API}/api/feedbacks/last?resident=${encodeURIComponent(resident)}`, { headers: hdr() });
       if (r.ok) {
         const row = await r.json();
-        if (row && row.text) document.getElementById('fbPastReview').value = row.text;
-        setPastReviewLabel(row && row.text ? row : null);
+        const found = row && row.text ? row : null;
+        document.getElementById('fbPastReview').value = found ? found.text : '';
+        setPastReviewLabel(found);
       }
     } catch (e) {}
   }

@@ -118,7 +118,7 @@
   function updatePromptCount() {
     const el = document.getElementById('fbPromptCount');
     const ta = document.getElementById('fbPromptText');
-    if (el && ta) el.textContent = `${ta.value.length} / 8000`;
+    if (el && ta) el.textContent = `${ta.value.length} / 15000`;
   }
 
   async function loadUserSettings() {

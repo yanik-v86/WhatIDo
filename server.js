@@ -3850,8 +3850,8 @@ app.put('/api/settings', requireAdmin, async (req, res) => {
     if (key === 'lesson_ai_prompt' && String(value).length > 8000) {
       return res.status(400).json({ error: 'lesson_ai_prompt длиннее 8000 символов' });
     }
-    if (key === 'feedback_ai_prompt' && String(value).length > 8000) {
-      return res.status(400).json({ error: 'feedback_ai_prompt длиннее 8000 символов' });
+    if (key === 'feedback_ai_prompt' && String(value).length > 15000) {
+      return res.status(400).json({ error: 'feedback_ai_prompt длиннее 15000 символов' });
     }
     if (key === 'timezone' && !validTimezone(String(value).trim())) {
       return res.status(400).json({ error: 'timezone должен быть корректным часовым поясом IANA, например Europe/Moscow' });
@@ -3890,7 +3890,7 @@ app.put('/api/settings', requireAdmin, async (req, res) => {
 
 // --- User settings (персональные настройки пользователя) ---
 const USER_SETTINGS_KEYS = new Set(['feedback_prompt', 'feedback_profile', 'feedback_models']);
-const USER_SETTINGS_LIMITS = { feedback_prompt: 8000, feedback_profile: 100, feedback_models: 16000 };
+const USER_SETTINGS_LIMITS = { feedback_prompt: 15000, feedback_profile: 100, feedback_models: 16000 };
 
 function normalizeFeedbackModels(value) {
   let arr;

@@ -97,6 +97,11 @@ const ACTION_LABELS = {
   'feedback.update': 'Изменён отзыв',
   'feedback.ai.run': 'ИИ сформировал отзыв',
   'feedback.ai.error': 'Ошибка ИИ при формировании отзыва',
+  'note.reorder': 'Изменён порядок заметок',
+  'note.delete': 'Удалена заметка',
+  'note.ai.title': 'ИИ придумал заголовок заметки',
+  'note.ai.error': 'Ошибка ИИ при генерации заголовка заметки',
+  'note.ai.retry': 'ИИ повторил генерацию заголовка заметки',
 };
 
 const AUDIT_PAGE_SIZE = 50;

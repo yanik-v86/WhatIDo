@@ -179,6 +179,14 @@ function reqAiStatus(v, fallback) {
   return AI_STATUSES.has(s) ? s : fallback;
 }
 
+function normalizeAiStatus(v) {
+  if (v === null || v === undefined) return 'none';
+  const s = String(v);
+  if (s === 'none' || s === 'pending') return s;
+  if (s === 'processing') return 'pending';
+  return ['done', 'skipped', 'error'].includes(s) ? s : 'none';
+}
+
 const PROFILE_HREF_RE = /^(https?:\/\/|mailto:|tel:|\/|#)/i;
 const PROFILE_EMAIL_RE = /^[\w.+-]+@[\w-]+\.[\w.-]{2,}$/;
 
@@ -557,6 +565,7 @@ function normalizeRestoreData(data) {
     tags: optText(x.tags, 50000) || '',
     color: optText(x.color, 7) || '#2563eb',
     sort_order: optInt(x.sort_order, -10000000, 10000000) ?? 0,
+    ai_status: normalizeAiStatus(x.ai_status),
     created_at: optTs(x.created_at),
     updated_at: optTs(x.updated_at),
   }));
@@ -575,6 +584,7 @@ module.exports = {
   optInt,
   reqStr,
   optStr,
+  optText,
   optTs,
   reqTs,
   optDate,

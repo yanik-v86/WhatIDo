@@ -31,6 +31,7 @@
         <a href="#sec-notify" data-nav="sec-notify"><i data-lucide="bell"></i> Уведомления</a>
         <a href="#sec-ai" data-nav="sec-ai"><i data-lucide="bot"></i> ИИ</a>
         <a href="#sec-lesson-ai" data-nav="sec-lesson-ai"><i data-lucide="notebook-pen"></i> Шаблон отчёта</a>
+        <a href="#sec-notes-ai" data-nav="sec-notes-ai"><i data-lucide="sticky-note"></i> Заголовки заметок</a>
         <a href="#sec-backup" data-nav="sec-backup"><i data-lucide="database"></i> Бэкапы</a>
         <a href="#sec-trash" data-nav="sec-trash"><i data-lucide="trash-2"></i> Корзина</a>
         <a href="#sec-bans" data-nav="sec-bans"><i data-lucide="shield-off"></i> Блокировки</a>
@@ -207,6 +208,19 @@
           <textarea id="lessonAiPrompt" class="settings-input mono" rows="12" spellcheck="false"></textarea>
           <span class="hint">Пусто — будет подставлен шаблон по умолчанию</span>
         </div>
+      </div>
+
+      <div class="settings-card" id="sec-notes-ai">
+        <div class="card-head">
+          <div class="ic"><i data-lucide="sticky-note"></i></div>
+          <h3>Заголовки заметок</h3>
+        </div>
+        <p class="hint">Если заголовок не заполнен при создании заметки, модель сама придумает его по тексту. Заголовок можно вручную заменить в любой момент.</p>
+        <label class="toggle">
+          <input type="checkbox" id="notesAiEnabled">
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          <span class="toggle-text"><b>Генерировать заголовок автоматически</b><small>Работает в фоне — карточка обновится сама</small></span>
+        </label>
       </div>
 
       <div class="settings-card">

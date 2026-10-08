@@ -232,9 +232,11 @@ CREATE TABLE IF NOT EXISTS user_notes (
   tags TEXT NOT NULL DEFAULT '',
   color VARCHAR(7) NOT NULL DEFAULT '#2563eb',
   sort_order INT NOT NULL DEFAULT 0,
+  ai_status VARCHAR(20) NOT NULL DEFAULT 'none',
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now()
 );
+CREATE INDEX IF NOT EXISTS idx_user_notes_pending ON user_notes(ai_status, id) WHERE ai_status = 'pending';
 
 CREATE TABLE IF NOT EXISTS sessions (
   id SERIAL PRIMARY KEY,
@@ -431,6 +433,8 @@ INSERT INTO settings (key, value) VALUES ('notify_system_test', 'true')
 ON CONFLICT (key) DO NOTHING;
 
 INSERT INTO settings (key, value) VALUES ('lesson_ai_enabled', 'true')
+ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('notes_ai_enabled', 'true')
 ON CONFLICT (key) DO NOTHING;
 INSERT INTO settings (key, value) VALUES ('lesson_ai_prompt', 'Ты — редактор сообщений тьютора детской IT-школы.
 

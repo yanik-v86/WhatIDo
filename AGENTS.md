@@ -201,6 +201,15 @@ This document defines how AI agents should work with the WhatIDo codebase. Follo
 - **Аудит запуска**: воркер пишет `feedback.ai.run` (id, status, attempt, model, profile, duration_ms, prompt ≤12000, input ≤6000, output ≤6000, changed, len_before/len_after) или `feedback.ai.error` (id, attempt, error ≤500, prompt, input) — `feedback.ai.generate` из `onFeedbackDone` удалён как дублирующий. `PUT /api/feedbacks/:id` пишет `feedback.update` (id, ai_check, ai_profile); `feedback.create` включает `ai_profile`
 - **Бэкап**: `user_settings` входит в `BACKUP_TABLES`, дамп в `buildBackupArchive`, нормализацию в `normalizeRestoreData`, `DELETE` перед `DELETE FROM users` и `INSERT` после `users` в restore (с проверкой существования пользователя)
 
+### 3i. Заметки (`server.js`, `public/notes.html`, `public/js/notes.js`)
+- **Таблица `user_notes`** (`id`, `user_id`, `title`, `note`, `tags`, `color`, `sort_order`, `created_at`, `updated_at`) — личные заметки. Схема в трёх местах: `db/init.sql`, `db/migration.sql` и `ensureUserNotesTable()` в `server.js` (включая `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` для существующих БД)
+- **Порядок карточек хранится в `user_notes.sort_order`** (`INT NOT NULL DEFAULT 0`). GET сортирует `ORDER BY sort_order ASC, updated_at DESC` (старые строки с нулём деградируют в сортировку по `updated_at`, поведение не меняется). Новая заметка получает `MIN(sort_order) - 1` своего пользователя, чтобы встать первой
+- **Reorder**: `PUT /api/notes/reorder` `{ ids: [...] }` под `requireAuth` — **регистрируется до `PUT /api/notes/:id`**, иначе `parseInt('reorder')` даст 400 вместо маршрута. Транзакция: позиция `i+1` пишется по каждому id; для не-admin — только `WHERE ... AND user_id = $3`, чужой id → откат + 404. Аудит `note.reorder`. `updated_at` reorder **не трогает**
+- **Доступ**: `GET /api/notes` отдаёт админу все заметки, не-admin — только свои (`user_id = $1`); админский список может содержать записи разных пользователей, reorder это допускает (общая нумерация не ломает чужие относительные порядки)
+- **UI**: `public/notes.html` — сетка `.notes-list` (4 колонки, брейкпоинты 1200/900/640 — как у `.journal-cards`). Ручка перетаскивания — `.note-drag` (`⠿`, `draggable="true"`) в шапке карточки: карточка целиком намеренно **не** draggable, иначе нельзя выделять текст заметки мышью. Обработчики `dragstart`/`dragover`/`dragend`/`drop` висят на контейнере `#notesList` (`bindDrag()` в `public/js/notes.js`) и переживают перерисовку `innerHTML`
+- **Сохранение порядка**: `persistNoteOrder()` сравнивает порядок id в DOM с `notes[]` (пустая серия — без запроса), шлёт `PUT /api/notes/reorder` и на успехе перестраивает `notes[]` по DOM, на ошибке — `renderNotes()` для отката визуала
+- **Бэкап**: `user_notes` входит в `BACKUP_TABLES` и `BACKUP_SEQUENCE_TABLES`, `normalizeRestoreData` (пустые `title`/`tags`/`note` валидируются через `optText`, не `optStr` — тот бросает исключение на пустой строке), `DELETE` перед `DELETE FROM users` и `INSERT` с проверкой пользователя в restore
+
 ---
 
 ### 4. API Patterns
@@ -241,10 +250,10 @@ This document defines how AI agents should work with the WhatIDo codebase. Follo
 - **Scripts**: `scripts/backup.sh`, `scripts/restore.sh` (host-level)
 - Формат архива: `tar.gz` с `data.json` + `uploads/`. Версия формата — `BACKUP_FORMAT_VERSION` в `backup-restore.js` (сейчас `2`), принимаются версии `1..2`; версия пишется в `data.json.version` и возвращается в ответе `POST /api/backup` и `POST /api/restore`
 - `data.json` содержит `version`, `created_at`, `app` (версия/коммит), `counts` (строки по таблицам + `files`) и сами данные. Таблицы перечислены в `BACKUP_TABLES` — **при добавлении таблицы править её и в `buildBackupArchive`, и здесь**
-- `sessions` в бэкап **не входит** намеренно: после restore все токены должны умереть. `audit_log`, `notifications`, `notification_reads`, `banned_ips`, `user_settings` — входят
+- `sessions` в бэкап **не входит** намеренно: после restore все токены должны умереть. `audit_log`, `notifications`, `notification_reads`, `banned_ips`, `user_settings`, `user_notes` — входят
 - Файлы: `storage.downloadAll` кладёт в архив всё, кроме регенерируемых `.thumbs/` и `.cache/`; `.originals/` (оригиналы фото до ИИ-обработки) **входят** и восстанавливаются через `uploadTree`
 - Restore: валидация всего через `normalizeRestoreData` (`backup-restore.js`), транзакция с `DELETE` в FK-безопасном порядке → `INSERT` → `setval` по `BACKUP_SEQUENCE_TABLES` → файлы → `sweepOrphanedUploads()` → `loadBans()` → `invalidateAll()`
-- **Колонки, которые normalizeRestoreData обязана сохранять**: `groups.deleted_at`/`purge_at`, `entries.purge_at`. Потеря `deleted_at` воскрешает мягко удалённые группы как активные — это не «мелочь», а порча данных
+- **Колонки, которые normalizeRestoreData обязана сохранять**: `groups.deleted_at`/`purge_at`, `entries.purge_at`. Потеря `deleted_at` воскрешает мягко удалённые группы как активные — это не «мелочь», а порча данных. `user_notes.sort_order` терять нельзя тоже: без неё порядок карточек схлопнется в сортировку по `updated_at`
 - `sweepOrphanedUploads()` считает ссылками фото из `entries.photo_path`/`photo_original_path`, `project_files.path`, `group_photos`, `entry_photos`, `student_photos`, `modules.photo_path`, `students.photo_path`, `groups.cover_path`, `photo_jobs.before_path`/`after_path`, `settings.system_logo`. Новая колонка с путём к файлу → добавить сюда, иначе sweep снесёт файл сразу после restore
 
 ---
@@ -410,6 +419,8 @@ guards against.
 | `public/chat.html` | Чат тьютор↔админ: список диалогов, лента сообщений, вложения (Ctrl+V) |
 | `public/js/chat.js` | Логика чата: загрузка треда/сообщений, отправка, вставка файлов из буфера |
 | `public/feedback.html` | Страница обратной связи (отзывы тьютора) |
+| `public/notes.html` | Заметки: сетка карточек 4 в ряд, инлайн-стили `.note-*`, модалка редактирования |
+| `public/js/notes.js` | Заметки: рендер карточек, CRUD, drag-and-drop порядок (`bindDrag`/`persistNoteOrder`) |
 | `public/js/feedback.js` | Логика обратной связи: список, модалка, выбор short_messages, ИИ-очередь |
 | `scripts/backup.sh` | Host-level backup script (DB dump + storage export) |
 | `scripts/restore.sh` | Host-level restore script (DB dump + storage import) |

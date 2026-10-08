@@ -1398,14 +1398,26 @@ async function purgeScheduledDeletions() {
   const scount = sres.rowCount;
   const fbres = await pool.query('DELETE FROM feedbacks WHERE purge_at IS NOT NULL AND purge_at <= now()');
   const fbcount = fbres.rowCount;
-  if (erefs.rowCount || gcount || ccount || scount || fbcount) {
+  const strefs = await pool.query('SELECT id FROM students WHERE purge_at IS NOT NULL AND purge_at <= now()');
+  let stcount = 0;
+  for (const s of strefs.rows) {
+    const { rows: spRows } = await pool.query('SELECT photo_path AS p FROM student_photos WHERE student_id = $1', [s.id]);
+    spRows.forEach(r => safeUnlink(r.p));
+    await pool.query('DELETE FROM student_photos WHERE student_id = $1', [s.id]);
+    const { rows: sRows } = await pool.query('SELECT photo_path AS p FROM students WHERE id = $1 AND photo_path IS NOT NULL', [s.id]);
+    sRows.forEach(r => safeUnlink(r.p));
+    await pool.query('DELETE FROM students WHERE id = $1', [s.id]);
+    stcount++;
+  }
+  if (erefs.rowCount || gcount || ccount || scount || fbcount || stcount) {
     invalidateEntries();
     invalidateGroups();
     invalidateStats();
   }
   if (scount) invalidateShorts();
   if (fbcount) invalidateFeedbacks();
-  return { entries: erefs.rowCount, groups: gcount, chat_threads: ccount, short_messages: scount, feedbacks: fbcount };
+  if (stcount) invalidateStudents();
+  return { entries: erefs.rowCount, groups: gcount, chat_threads: ccount, short_messages: scount, feedbacks: fbcount, students: stcount };
 }
 
 function safeUnlink(relPath) {
@@ -4615,8 +4627,8 @@ app.post('/api/restore', requireAdmin, uploadBackup.single('backup'), async (req
     }
     for (const x of ndata.students) {
       await client.query(
-        'INSERT INTO students (id, name, created_at, group_id, photo_path, profile) VALUES ($1,$2,$3,$4,$5,$6)',
-        [x.id, x.name, x.created_at, x.group_id, x.photo_path, x.profile ? JSON.stringify(x.profile) : null]
+        'INSERT INTO students (id, name, created_at, group_id, photo_path, profile, deleted_at, purge_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+        [x.id, x.name, x.created_at, x.group_id, x.photo_path, x.profile ? JSON.stringify(x.profile) : null, x.deleted_at, x.purge_at]
       );
     }
     for (const x of ndata.modules) {
@@ -6132,7 +6144,7 @@ app.get('/api/students', apiLimiter, optionalAuth, async (req, res) => {
     const { rows } = await pool.query(
       `SELECT s.*, g.name AS group_name FROM students s
        LEFT JOIN groups g ON g.id = s.group_id
-       WHERE 1=1${bw.where} ORDER BY s.name`,
+       WHERE s.deleted_at IS NULL${bw.where} ORDER BY s.name`,
       bw.params
     );
     return rows;
@@ -6182,7 +6194,19 @@ app.post('/api/students', requireAuth, async (req, res) => {
     invalidateStats();
     res.status(201).json(rows[0]);
   } catch (e) {
-    if (e.code === '23505') return res.status(409).json({ error: 'Duplicate' });
+    if (e.code === '23505') {
+      const { rows: revived } = await pool.query(
+        'UPDATE students SET deleted_at = NULL, purge_at = NULL, group_id = $2 WHERE name = $1 AND deleted_at IS NOT NULL RETURNING *',
+        [name.trim(), gid]
+      );
+      if (revived.length) {
+        await logAudit(req, 'student.create', { id: revived[0].id, name: name.trim(), restored: true });
+        invalidateStudents();
+        invalidateStats();
+        return res.status(201).json(revived[0]);
+      }
+      return res.status(409).json({ error: 'Duplicate' });
+    }
     throw e;
   }
 });
@@ -6193,7 +6217,7 @@ app.put('/api/students/:id', requireAuth, async (req, res) => {
   const newGid = group_id === undefined || group_id === null || group_id === '' ? null : Number(group_id);
   if (req.user.role !== 'admin') {
     const { rows: cur } = await pool.query(
-      `SELECT s.group_id FROM students s LEFT JOIN groups g ON g.id = s.group_id WHERE s.id = $1`,
+      `SELECT s.group_id FROM students s LEFT JOIN groups g ON g.id = s.group_id WHERE s.id = $1 AND s.deleted_at IS NULL`,
       [req.params.id]
     );
     if (!cur.length) return res.status(404).json({ error: 'Not found' });
@@ -6210,7 +6234,7 @@ app.put('/api/students/:id', requireAuth, async (req, res) => {
       `UPDATE students SET
         name = $1,
         group_id = $2
-       WHERE id = $3 RETURNING *`,
+       WHERE id = $3 AND deleted_at IS NULL RETURNING *`,
       [name.trim(), newGid, req.params.id]
     );
     if (!rows.length) return res.status(404).json({ error: 'Not found' });
@@ -6236,7 +6260,7 @@ app.post('/api/students/batch-group', requireAuth, async (req, res) => {
   const params = [group_id, ...ids];
   const placeholders = ids.map((_, i) => `$${i + 2}`).join(',');
   const { rows } = await pool.query(
-    `UPDATE students SET group_id = $1 WHERE id IN (${placeholders}) RETURNING id`,
+    `UPDATE students SET group_id = $1 WHERE id IN (${placeholders}) AND deleted_at IS NULL RETURNING id`,
     params
   );
   await logAudit(req, 'student.batch-group', { group_id, count: rows.length });
@@ -6247,7 +6271,7 @@ app.post('/api/students/batch-group', requireAuth, async (req, res) => {
 app.delete('/api/students/:id', requireAuth, async (req, res) => {
   if (req.user.role !== 'admin') {
     const { rows: cur } = await pool.query(
-      'SELECT s.group_id FROM students s WHERE s.id = $1', [req.params.id]
+      'SELECT s.group_id FROM students s WHERE s.id = $1 AND s.deleted_at IS NULL', [req.params.id]
     );
     if (!cur.length) return res.status(404).json({ error: 'Not found' });
     const gid = cur[0].group_id;
@@ -6255,10 +6279,84 @@ app.delete('/api/students/:id', requireAuth, async (req, res) => {
       return res.status(403).json({ error: 'Нет доступа к этому ученику' });
     }
   }
-  await pool.query('DELETE FROM students WHERE id = $1', [req.params.id]);
-  const { rows: spRows } = await pool.query('SELECT photo_path AS p FROM student_photos WHERE student_id = $1', [req.params.id]);
-  spRows.forEach(r => safeUnlink(r.p));
-  await logAudit(req, 'student.delete', { id: req.params.id });
+  const result = await pool.query(
+    'UPDATE students SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL', [req.params.id]
+  );
+  if (result.rowCount === 0) {
+    return res.status(404).json({ error: 'Ученик не найден или уже в корзине' });
+  }
+  await logAudit(req, 'student.soft-delete', { id: req.params.id });
+  invalidateStudents();
+  invalidateStats();
+  res.json({ ok: true });
+});
+
+app.put('/api/students/:id/restore', requireAuth, async (req, res) => {
+  if (req.user.role !== 'admin') {
+    const { rows: cur } = await pool.query(
+      'SELECT s.group_id FROM students s WHERE s.id = $1 AND s.deleted_at IS NOT NULL', [req.params.id]
+    );
+    if (!cur.length) return res.status(404).json({ error: 'Not found' });
+    const gid = cur[0].group_id;
+    if (gid && !(await groupBelongsToBranches(req.user, gid))) {
+      return res.status(403).json({ error: 'Нет доступа к этому ученику' });
+    }
+  }
+  const result = await pool.query(
+    'UPDATE students SET deleted_at = NULL, purge_at = NULL WHERE id = $1 AND deleted_at IS NOT NULL', [req.params.id]
+  );
+  if (result.rowCount === 0) {
+    return res.status(404).json({ error: 'Ученик не найден или не в корзине' });
+  }
+  await logAudit(req, 'student.restore', { id: req.params.id });
+  invalidateStudents();
+  invalidateStats();
+  res.json({ ok: true });
+});
+
+app.delete('/api/students/:id/permanent', requireAuth, async (req, res) => {
+  if (req.user.role !== 'admin') {
+    const { rows: cur } = await pool.query(
+      'SELECT s.group_id FROM students s WHERE s.id = $1 AND s.deleted_at IS NOT NULL', [req.params.id]
+    );
+    if (!cur.length) return res.status(404).json({ error: 'Not found' });
+    const gid = cur[0].group_id;
+    if (gid && !(await groupBelongsToBranches(req.user, gid))) {
+      return res.status(403).json({ error: 'Нет доступа к этому ученику' });
+    }
+  }
+  const days = await trashPurgeDays();
+  const result = await pool.query(
+    `UPDATE students SET purge_at = now() + ($2 || ' days')::interval WHERE id = $1 AND deleted_at IS NOT NULL AND purge_at IS NULL`,
+    [req.params.id, days]
+  );
+  if (result.rowCount === 0) {
+    return res.status(404).json({ error: 'Ученик не найден, не в корзине или уже помечен на удаление' });
+  }
+  await logAudit(req, 'student.schedule-delete', { id: req.params.id, days });
+  invalidateStudents();
+  invalidateStats();
+  res.json({ ok: true });
+});
+
+app.put('/api/students/:id/unschedule', requireAuth, async (req, res) => {
+  if (req.user.role !== 'admin') {
+    const { rows: cur } = await pool.query(
+      'SELECT s.group_id FROM students s WHERE s.id = $1 AND s.purge_at IS NOT NULL', [req.params.id]
+    );
+    if (!cur.length) return res.status(404).json({ error: 'Not found' });
+    const gid = cur[0].group_id;
+    if (gid && !(await groupBelongsToBranches(req.user, gid))) {
+      return res.status(403).json({ error: 'Нет доступа к этому ученику' });
+    }
+  }
+  const result = await pool.query(
+    'UPDATE students SET purge_at = NULL WHERE id = $1 AND purge_at IS NOT NULL', [req.params.id]
+  );
+  if (result.rowCount === 0) {
+    return res.status(404).json({ error: 'Ученик не найден или не помечен на удаление' });
+  }
+  await logAudit(req, 'student.unschedule', { id: req.params.id });
   invalidateStudents();
   invalidateStats();
   res.json({ ok: true });
@@ -6266,7 +6364,7 @@ app.delete('/api/students/:id', requireAuth, async (req, res) => {
 
 async function studentProfileAccess(user, id) {
   const { rows } = await pool.query(
-    'SELECT id, name, group_id, photo_path, profile FROM students WHERE id = $1',
+    'SELECT id, name, group_id, photo_path, profile FROM students WHERE id = $1 AND deleted_at IS NULL',
     [id]
   );
   if (!rows.length) return { found: false };
@@ -6516,7 +6614,7 @@ app.get('/api/export/student', requireAuth, async (req, res) => {
          FROM students s
          LEFT JOIN groups g ON g.id = s.group_id
          LEFT JOIN branches b ON b.id = g.branch_id
-         WHERE s.name = $1`,
+         WHERE s.deleted_at IS NULL AND s.name = $1`,
         [name]
       ),
       pool.query(`SELECT e.id, e.description, e.created_at, e.module_id, e.ai_status, e.group_id, g.name AS group_name, m.name AS module_name
@@ -6550,7 +6648,7 @@ app.get('/api/export/student', requireAuth, async (req, res) => {
       pool.query(`SELECT gp.photo_path, gp.caption, gp.taken_at, gp.created_at, g.name AS group_name
                   FROM group_photos gp
                   JOIN groups g ON g.id = gp.group_id
-                  WHERE gp.group_id = (SELECT group_id FROM students WHERE name = $1)
+                  WHERE gp.group_id = (SELECT group_id FROM students WHERE name = $1 AND deleted_at IS NULL)
                   ORDER BY gp.sort_order ASC, gp.created_at DESC`, [name]),
     ]);
     const entryRows = entriesRes.rows;
@@ -6836,7 +6934,7 @@ app.get('/api/groups/:id/export/files', requireAuth, async (req, res) => {
     }
     const condStr = bindTz(conds.join(' AND '), params, await appTimezone()).sql;
     const [studentsRes, filesRes, photosRes, entryPhotosRes, originalsRes] = await Promise.all([
-      pool.query('SELECT id, name FROM students WHERE group_id = $1 ORDER BY name', [gid]),
+      pool.query('SELECT id, name FROM students WHERE group_id = $1 AND deleted_at IS NULL ORDER BY name', [gid]),
       includeFiles
         ? pool.query(
           `SELECT pf.name, pf.path, e.student_name, e.created_at
@@ -7407,7 +7505,7 @@ app.get('/api/photos', requireAuth, async (req, res) => {
              g.branch_id, g.name, sp.created_at,
              s.name
         FROM student_photos sp
-        JOIN students s ON s.id = sp.student_id
+        JOIN students s ON s.id = sp.student_id AND s.deleted_at IS NULL
         LEFT JOIN groups g ON g.id = s.group_id
       UNION ALL
       SELECT 'module_photo', 'Тема модуля', m.photo_path, m.id, NULL::varchar, NULL::int,
@@ -8984,7 +9082,19 @@ async function trashData(req, mode, limit, offset) {
      ${gWhere}${gsco} ORDER BY ${gOrder} DESC`,
     gparams
   );
-  return { entries: rows, total: crows.rows[0].n, groups: ggroups, total_groups: gcount[0].n };
+  
+  const stWhere = isPending
+    ? ' WHERE s.purge_at IS NOT NULL'
+    : ' WHERE s.deleted_at IS NOT NULL AND s.purge_at IS NULL';
+  const stparams = [];
+  const stscoped = req.user.role !== 'admin';
+  const gsco2 = stscoped
+    ? (bw.ids.length ? ` AND s.group_id IN (${bw.ids.map(id => `$${stparams.push(id)})`).join(',')}` : ' AND 1 = 0')
+    : '';
+  const stOrder = isPending ? 's.purge_at' : 's.deleted_at';
+  const { rows: stcount } = await pool.query(`SELECT count(*)::int AS n FROM students s${stWhere}${gsco2}`, stparams);
+  const { rows: strows } = await pool.query(`SELECT s.*, g.name AS group_name FROM students s LEFT JOIN groups g ON g.id = s.group_id${stWhere}${gsco2} ORDER BY ${stOrder} DESC`, stparams.slice());
+  return { entries: rows, total: crows.rows[0].n, groups: ggroups, total_groups: gcount[0].n, students: { rows: strows, total: stcount[0].n } };
 }
 
 app.get('/api/trash', requireAuth, async (req, res) => {
@@ -9009,11 +9119,16 @@ app.delete('/api/trash', requireAuth, requireAdmin, async (req, res) => {
     `UPDATE groups SET purge_at = now() + ($1 || ' days')::interval WHERE deleted_at IS NOT NULL AND purge_at IS NULL`,
     [days]
   );
+  const s = await pool.query(
+    `UPDATE students SET purge_at = now() + ($1 || ' days')::interval WHERE deleted_at IS NOT NULL AND purge_at IS NULL`,
+    [days]
+  );
   invalidateEntries();
   invalidateGroups();
+  invalidateStudents();
   invalidateStats();
-  await logAudit(req, 'trash.clear', { entries: e.rowCount, groups: g.rowCount, days });
-  res.json({ ok: true, entries: e.rowCount, groups: g.rowCount, days });
+  await logAudit(req, 'trash.clear', { entries: e.rowCount, groups: g.rowCount, students: s.rowCount });
+  res.json({ ok: true, entries: e.rowCount, groups: g.rowCount, students: s.rowCount, days });
 });
 
 // --- External API v1 ---
@@ -9108,14 +9223,14 @@ apiV1.get('/students', async (req, res) => {
   const { rows: crows } = await pool.query(
     `SELECT count(*)::int AS n FROM students s
      LEFT JOIN groups g ON g.id = s.group_id
-     WHERE 1=1${extra}${bw.where}`,
+     WHERE s.deleted_at IS NULL${extra}${bw.where}`,
     params
   );
   const total = crows[0].n;
   const q = `SELECT s.id, s.name, s.group_id, g.name AS group_name, s.photo_path, s.created_at
              FROM students s
              LEFT JOIN groups g ON g.id = s.group_id
-             WHERE 1=1${extra}${bw.where}
+             WHERE s.deleted_at IS NULL${extra}${bw.where}
              ORDER BY s.name
              LIMIT $${params.push(limit)} OFFSET $${params.push(offset)}`;
   const { rows } = await pool.query(q, params);
@@ -9127,7 +9242,7 @@ apiV1.get('/students/:id', async (req, res) => {
     `SELECT s.id, s.name, s.group_id, g.name AS group_name, s.photo_path, s.profile, s.created_at
      FROM students s
      LEFT JOIN groups g ON g.id = s.group_id
-     WHERE s.id = $1`,
+     WHERE s.deleted_at IS NULL AND s.id = $1`,
     [req.params.id]
   );
   if (!rows.length) return res.status(404).json({ error: 'Not found' });
@@ -9499,7 +9614,7 @@ apiV1.post('/students', apiWrite('write'), async (req, res) => {
 
 apiV1.put('/students/:id', apiWrite('write'), async (req, res) => {
   const name = reqStr(req.body?.name, 150);
-  const cur = await pool.query('SELECT id, group_id FROM students WHERE id = $1', [req.params.id]);
+  const cur = await pool.query('SELECT id, group_id FROM students WHERE id = $1 AND deleted_at IS NULL', [req.params.id]);
   if (!cur.rows.length) return res.status(404).json({ error: 'Not found' });
   if (req.user.role !== 'admin' && cur.rows[0].group_id && !(await groupBelongsToBranches(req.user, cur.rows[0].group_id))) {
     return res.status(403).json({ error: 'Нет доступа к этому ученику' });
@@ -9510,7 +9625,7 @@ apiV1.put('/students/:id', apiWrite('write'), async (req, res) => {
     if (grp.error) return res.status(grp.code || 400).json({ error: grp.error });
     gid = grp.group.id;
   }
-  const { rows } = await pool.query('UPDATE students SET name = $1, group_id = $2 WHERE id = $3 RETURNING *', [name, gid, req.params.id]);
+  const { rows } = await pool.query('UPDATE students SET name = $1, group_id = $2 WHERE id = $3 AND deleted_at IS NULL RETURNING *', [name, gid, req.params.id]);
   if (!rows.length) return res.status(404).json({ error: 'Not found' });
   await apiAudit(req, 'api.student.update', { id: rows[0].id, name });
   invalidateStudents();

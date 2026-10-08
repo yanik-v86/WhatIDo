@@ -15,7 +15,8 @@
     .fb-modal-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
     .fb-modal-head h3 { margin:0; }
     .fb-keys { display:flex; flex-direction:column; gap:6px; }
-    .fb-keys .fb-key { display:flex; gap:10px; align-items:baseline; font-size:13px; line-height:1.35; }
+    .fb-keys .fb-key { display:flex; gap:10px; align-items:baseline; font-size:13px; line-height:1.35; cursor:pointer; }
+    .fb-keys .fb-key:hover code { border-color:var(--accent); color:var(--accent); }
     .fb-keys code { background:rgba(127,127,127,.12); border:1px solid var(--border); border-radius:6px; padding:1px 6px; font-size:12px; white-space:nowrap; }
     .fb-keys-details { border:1px solid var(--border); border-radius:10px; background:rgba(127,127,127,.05); }
     .fb-keys-details summary { cursor:pointer; list-style:none; display:flex; align-items:center; gap:8px; padding:10px 14px; font-size:.86rem; font-weight:600; color:var(--text); user-select:none; }
@@ -221,8 +222,9 @@
                 <div class="fb-key"><code>{past_review}</code><span>прошлый отзыв, или «нет», если его нет</span></div>
                 <div class="fb-key"><code>{shorts}</code><span>выбранные короткие сообщения: «- дата – тема – текст»</span></div>
                 <div class="fb-key"><code>{context}</code><span>стандартный блок контекста занятия целиком: группа, дата, резидент, тема, прошлый отзыв, короткие сообщения</span></div>
-                <div class="fb-key"><code>{text}</code><span>черновик текста отзыва из формы</span></div>
+                <div class="fb-key"><code>{text}</code><span>текст из поля «Текст отзыва» формы</span></div>
               </div>
+              <div class="hint">Клик по ключу вставляет его в шаблон по позиции курсора.</div>
               <div class="hint">Если шаблон содержит хотя бы один ключ — данные подставляются по ним, и автоматический блок «КОНТЕКСТ» в конец промпта не добавляется. Без ключей блок «КОНТЕКСТ» добавляется в конец автоматически.</div>
             </div>
           </details>

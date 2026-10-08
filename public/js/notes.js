@@ -4,6 +4,7 @@
   let notes = [];
   let editingId = null;
   let dragId = null;
+  let saving = false;
 
   function hdr() {
     const t = sessionStorage.getItem('authToken');
@@ -148,9 +149,11 @@
     const rawTags = document.getElementById('notesTags').value.trim();
     const tags = rawTags ? rawTags.split(',').map(t => t.trim()).filter(Boolean).slice(0, 10).join(', ') : '';
     const color = document.getElementById('notesColor').value;
-    if (!title) { showToast('Укажите заголовок заметки', true); return; }
+    if (!title && !noteText) { showToast('Заполните текст заметки', true); return; }
+    if (saving) return;
     const payload = { title: title, note: noteText, tags: tags, color: color };
     let res;
+    saving = true;
     try {
       if (editingId) {
         res = await fetch(API + '/api/notes/' + editingId, { method: 'PUT', headers: Object.assign({ 'Content-Type': 'application/json' }, hdr()), body: JSON.stringify(payload) });
@@ -158,9 +161,11 @@
         res = await fetch(API + '/api/notes', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, hdr()), body: JSON.stringify(payload) });
       }
     } catch (e) {
+      saving = false;
       showToast('Ошибка сети', true);
       return;
     }
+    saving = false;
     const data = await res.json().catch(function () { return {}; });
     if (!res.ok) {
       showToast(data.error || 'Ошибка при сохранении', true);
@@ -211,9 +216,14 @@
       });
     }
     document.addEventListener('keydown', function (e) {
-      if (e.key !== 'Escape') return;
       const m = document.getElementById('notesModal');
-      if (m && m.classList.contains('open')) closeModal();
+      const open = m && m.classList.contains('open');
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && open) {
+        e.preventDefault();
+        saveNote();
+        return;
+      }
+      if (e.key === 'Escape' && open) closeModal();
     });
   }
 

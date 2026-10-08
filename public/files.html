@@ -6,10 +6,23 @@
 <title>Файлы — Админ-панель</title>
 <link rel="stylesheet" href="admin.css">
 <style>
-.file-icon{width:80px;height:80px;border-radius:8px;background:var(--bg);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:1.6rem;flex-shrink:0;color:var(--muted)}
-.file-name{font-weight:600;font-size:.95rem}
-.file-name a{color:var(--text);text-decoration:none}
-.file-name a:hover{color:var(--accent)}
+.ph-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+.ph-card{background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;min-width:0;transition:box-shadow .15s ease}
+.ph-card:hover{box-shadow:0 4px 12px rgba(0,0,0,.06)}
+.ph-card img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;cursor:zoom-in;background:var(--bg);transition:opacity .15s}
+.ph-card:hover img{opacity:.9}
+.ph-card .ph-body{padding:10px 12px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.ph-badge{align-self:flex-start;background:var(--bg);border:1px solid var(--border);color:var(--muted);border-radius:999px;padding:2px 8px;font-size:.68rem;font-weight:700}
+.ph-title{font-size:.82rem;font-weight:600;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+.ph-meta{font-size:.72rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ph-time{font-size:.7rem;color:var(--muted)}
+.ph-card .ph-link{color:var(--accent);font-size:.78rem;font-weight:500;text-decoration:none;transition:color .15s ease}
+.ph-card .ph-link:hover{color:#1d4ed8;text-decoration:underline}
+.ph-card .ph-action{background:var(--bg);border:1px solid var(--border);color:var(--accent);border-radius:8px;padding:6px 10px;font-size:.8rem;font-weight:600;cursor:pointer;white-space:nowrap;transition:border-color .15s ease,color .15s ease,background .15s ease}
+.ph-card .ph-action:hover{background:rgba(37,99,235,.06);border-color:var(--accent);color:var(--accent)}
+.ph-card .ph-action--danger{color:#ef4444}
+.ph-card .ph-action--danger:hover{background:rgba(239,68,68,.07);border-color:#ef4444;color:#ef4444}
+.ph-card__placeholder{width:100%;aspect-ratio:4/3;background:var(--bg);border:1px solid var(--border);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:2rem;color:var(--muted)}
 </style>
 </head>
 <body data-page="files">
@@ -30,7 +43,7 @@
         </div>
       </div>
     </div>
-    <div class="grid" id="grid"><div class="empty">Загрузка...</div></div>
+    <div class="ph-grid" id="grid"><div class="empty" style="grid-column:1/-1">Загрузка...</div></div>
     <div class="pager" id="pager"></div>
   </div>
 </div>

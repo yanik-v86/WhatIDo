@@ -19,11 +19,20 @@ async function init() {
   document.getElementById('shortsSearchBtn').addEventListener('click', () => { shortsPage = 1; loadShorts(); });
   document.getElementById('shortsClearBtn').addEventListener('click', () => {
     document.getElementById('shortsSearch').value = '';
+    clearTimeout(shortsSearchTimer);
     shortsPage = 1;
     loadShorts();
   });
   document.getElementById('shortsSearch').addEventListener('keydown', e => {
-    if (e.key === 'Enter') { shortsPage = 1; loadShorts(); }
+    if (e.key === 'Enter') { clearTimeout(shortsSearchTimer); shortsPage = 1; loadShorts(); }
+  });
+  document.getElementById('shortsSearch').addEventListener('input', () => {
+    clearTimeout(shortsSearchTimer);
+    shortsSearchTimer = setTimeout(() => {
+      shortsSearchTimer = null;
+      shortsPage = 1;
+      loadShorts();
+    }, 300);
   });
   connectShortsLive();
   await loadShorts();
@@ -57,23 +66,32 @@ function connectShortsLive() {
 let shortsPage = 1;
 const SHORTS_PAGE_SIZE = 50;
 let shortsTotal = 0;
+let shortsSearchTimer = null;
+let shortsReqSeq = 0;
 let editingId = null;
 
 async function loadShorts() {
   const tbody = document.querySelector('#shortsTable tbody');
+  const reqSeq = ++shortsReqSeq;
+  const page = shortsPage;
   tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted)">…</td></tr>';
   const p = new URLSearchParams();
   p.set('limit', SHORTS_PAGE_SIZE);
-  p.set('offset', (shortsPage - 1) * SHORTS_PAGE_SIZE);
+  p.set('offset', (page - 1) * SHORTS_PAGE_SIZE);
   const search = document.getElementById('shortsSearch').value.trim();
   if (search) p.set('search', search);
   try {
     const res = await fetch(`${API}/api/shorts?${p}`, { headers: hdr() });
+    if (reqSeq !== shortsReqSeq) return;
     if (!res.ok) { tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted)">Ошибка загрузки</td></tr>'; return; }
     const data = await res.json();
     shortsTotal = data.total || 0;
     const rows = data.items || [];
     const totalPages = Math.max(1, Math.ceil(shortsTotal / SHORTS_PAGE_SIZE));
+    if (!rows.length && page > 1) {
+      shortsPage = totalPages < page ? totalPages : page;
+      if (page !== shortsPage) return loadShorts();
+    }
     const empty = document.getElementById('shortsEmpty');
     if (!rows.length) {
       empty.style.display = 'block';
@@ -105,10 +123,11 @@ async function loadShorts() {
           </tr>`;
       }).join('');
     }
-    renderShortsPager(document.getElementById('shortsPager'), shortsPage, totalPages, goShortsPage);
+    renderShortsPager(document.getElementById('shortsPager'), page, totalPages, goShortsPage);
     attachRowHandlers();
     renderIcons();
   } catch (e) {
+    if (reqSeq !== shortsReqSeq) return;
     tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted)">Ошибка: ' + esc(e.message) + '</td></tr>';
   }
 }

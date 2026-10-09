@@ -220,6 +220,13 @@ This document defines how AI agents should work with the WhatIDo codebase. Follo
 - **Ссылка**: валидируется `parseShareLinkUrl` (только `http(s)`, ≤500). При `open_new_tab` фронтенд ставит `target="_blank"` и `rel="noopener noreferrer"`
 - **Бэкап**: `bookmarks` входит в `BACKUP_TABLES` и `BACKUP_SEQUENCE_TABLES`, нормализуется в `normalizeRestoreData` (путь картинки — через `optUploadPath`), `DELETE`/`INSERT` в restore. `sweepOrphanedUploads` обязан включать `bookmarks.photo_path`, иначе sweep снесёт картинку
 
+### 3k. Photo-AI (`photo-ai/app.py`, `docker-compose.yml`)
+- **Сервис**: `photo-ai` (FastAPI, Real-ESRGAN + GFPGAN/CodeFormer) — опциональный контейнер; кнопка «🤖 ИИ» в галерее групп ходит в `PHOTO_AI_URL`. Веса — в томе `photo-ai-models`, загруженные модели держит `ModelPool` (LRU-кэш `entries` + счётчик занятости `in_use`)
+- **Простой**: `PHOTO_AI_IDLE_UNLOAD_SEC` (по умолчанию `0` — выключено) — через столько секунд без инференса фоновый поток `photo-ai-idle-unload` вызывает `unload_all()`: чистит `entries`/`in_use`, `gc.collect()`, на CUDA — `torch.cuda.empty_cache()`, возвращая RAM/VRAM системе. Проверка раз в `IDLE_POLL_SEC = 5` с, таймер простоя сбрасывает `pool.touch()` на каждом запросе. Флаг состояния — `idle_unloaded` в `/health`
+- **После каждого запроса**: `PHOTO_AI_TRIM_AFTER_EACH` (`0`/`false` — выключено) — в конце обработчика `/enhance` вызывается `pool.trim()`, который выгружает только **неиспользуемые** сейчас модели (занятые по `in_use` остаются) и лишь при наличии выгруженных делает `gc.collect()`/`empty_cache()`
+- **Наблюдаемость**: `GET /health` отдаёт `idle_unload_after_sec`, `trim_after_each`, `idle_unloaded`, `last_active_ago_sec`
+- **Оба дефолта выключены**: фича инертна, пока переменные не заданы в `.env` (проброс `${PHOTO_AI_...:-0}` в `docker-compose.yml`). Новую `PHOTO_AI_*` документируют в трёх местах: `.env.example`, `README.md` (таблица «ИИ-улучшение фото») и здесь
+
 ---
 
 ### 4. API Patterns

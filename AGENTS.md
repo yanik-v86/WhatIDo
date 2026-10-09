@@ -211,6 +211,15 @@ This document defines how AI agents should work with the WhatIDo codebase. Follo
 - **Сохранение порядка**: `persistNoteOrder()` сравнивает порядок id в DOM с `notes[]` (пустая серия — без запроса), шлёт `PUT /api/notes/reorder` и на успехе перестраивает `notes[]` по DOM, на ошибке — `renderNotes()` для отката визуала
 - **Бэкап**: `user_notes` входит в `BACKUP_TABLES` и `BACKUP_SEQUENCE_TABLES`, `normalizeRestoreData` (пустые `title`/`tags`/`note` валидируются через `optText`, не `optStr` — тот бросает исключение на пустой строке), `DELETE` перед `DELETE FROM users` и `INSERT` с проверкой пользователя в restore
 
+### 3j. Закладки (`server.js`, `public/bookmarks.html`, `public/js/bookmarks.js`)
+- **Таблица `bookmarks`** (`id`, `title`, `url`, `description`, `photo_path`, `image_mode` = `logo` | `cover`, `open_new_tab`, `is_active`, `sort_order`, `created_at`, `updated_at`) — общие закладки-ссылки. Схема в трёх местах: `db/init.sql`, `db/migration.sql` и `ensureBookmarksTable()` в `server.js`, вызывается из `ensureUsersAndFirstAdmin()`
+- **Доступ**: страница в общем сайдбаре (`public/admin.js`, base-массив, пункт `bookmarks`), видна админу и тьюторам. `GET /api/bookmarks` под `requireAuth`: админ получает все, тьютор — только `is_active = true`; фильтр `?search=` по `title`/`description`/`url`. Все мутации (`POST`, `PUT`, `PUT /reorder`, `DELETE`, `POST`/`DELETE /photo`) — под `requireAdmin`
+- **Картинка**: режим `logo` (квадратная миниатюра через `thumbSrc`) или `cover` (широкая) хранится в `image_mode`. Загрузка — вторым шагом после сохранения записи: `POST /api/bookmarks/:id/photo` (`upload.single('photo')`, `convertPhoto`, путь `/uploads/<name>`), `DELETE /api/bookmarks/:id/photo` чистит через `safeUnlink`
+- **Порядок**: `sort_order`, `PUT /api/bookmarks/reorder` `{ ids }` регистрируется **до** `PUT /api/bookmarks/:id`; новая закладка получает `MIN(sort_order) - 1`. Перетаскивание — ручка `.bookmark-drag` (только админ), `persistBookmarkOrder()` в `public/js/bookmarks.js`. При загрузке список группируется по режиму картинки: сначала `image_mode = 'cover'`, затем `logo` (`sortByType()` в `loadBookmarks()`), внутри групп сохраняется `sort_order`
+- **Скрытие**: `is_active` переключается через `PUT /api/bookmarks/:id`, карточка получает класс `.bookmark-hidden` и бейдж «Скрыта»
+- **Ссылка**: валидируется `parseShareLinkUrl` (только `http(s)`, ≤500). При `open_new_tab` фронтенд ставит `target="_blank"` и `rel="noopener noreferrer"`
+- **Бэкап**: `bookmarks` входит в `BACKUP_TABLES` и `BACKUP_SEQUENCE_TABLES`, нормализуется в `normalizeRestoreData` (путь картинки — через `optUploadPath`), `DELETE`/`INSERT` в restore. `sweepOrphanedUploads` обязан включать `bookmarks.photo_path`, иначе sweep снесёт картинку
+
 ---
 
 ### 4. API Patterns
@@ -422,6 +431,8 @@ guards against.
 | `public/feedback.html` | Страница обратной связи (отзывы тьютора) |
 | `public/notes.html` | Заметки: сетка карточек 4 в ряд, инлайн-стили `.note-*`, модалка редактирования |
 | `public/js/notes.js` | Заметки: рендер карточек, CRUD, drag-and-drop порядок (`bindDrag`/`persistNoteOrder`) |
+| `public/bookmarks.html` | Закладки: сетка карточек (логотип/обложка), поиск, drag-and-drop порядок |
+| `public/js/bookmarks.js` | Закладки: CRUD, загрузка картинки, скрытие и порядок карточек |
 | `public/js/feedback.js` | Логика обратной связи: список, модалка, выбор short_messages, ИИ-очередь |
 | `scripts/backup.sh` | Host-level backup script (DB dump + storage export) |
 | `scripts/restore.sh` | Host-level restore script (DB dump + storage import) |

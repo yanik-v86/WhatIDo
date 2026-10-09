@@ -81,6 +81,33 @@ nav{position:fixed;top:16px;right:16px;display:flex;gap:8px}
 nav a{color:var(--muted);text-decoration:none;font-size:.8rem;padding:6px 12px;border-radius:8px;transition:color .15s}
 nav a:hover{color:var(--text)}
 
+.bm-fab{position:fixed;right:24px;bottom:24px;z-index:150;display:flex;-webkit-tap-highlight-color:transparent}
+.bm-fab[hidden]{display:none}
+.bm-btn{width:52px;height:52px;border-radius:50%;border:1px solid var(--accent);background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 10px 24px rgba(37,99,235,.32);transition:opacity .15s}
+.bm-btn:hover{opacity:.88}
+.bm-btn svg{width:22px;height:22px}
+.bm-modal{z-index:160}
+.bm-modal-box{background:var(--card);border-radius:16px;padding:20px;width:92%;max-width:760px;max-height:86vh;display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.bm-modal-head{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.bm-close{background:none;border:none;color:var(--muted);cursor:pointer;font-size:1rem;line-height:1;padding:4px 8px;border-radius:8px}
+.bm-close:hover{color:var(--text);background:var(--bg)}
+.bm-modal-body{overflow-y:auto;display:flex;flex-direction:column;gap:22px;padding-right:4px}
+.bm-section{display:flex;flex-direction:column}
+.bm-covers{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+.bm-cover-card{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;text-decoration:none;color:var(--text);background:var(--card);transition:border-color .15s,box-shadow .15s}
+.bm-cover-card:hover{border-color:var(--accent);box-shadow:0 8px 20px rgba(0,0,0,.08)}
+.bm-cover-img{width:100%;height:150px;object-fit:cover;display:block;background:var(--bg)}
+.bm-cover-body{padding:10px 12px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.bm-cover-name{font-size:.9rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bm-host{font-size:.72rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bm-logos{display:flex;flex-wrap:wrap;justify-content:center;gap:16px}
+.bm-logo-card{display:flex;flex-direction:column;align-items:center;gap:8px;width:104px;text-decoration:none;color:var(--text)}
+.bm-logo-img{width:56px;height:56px;border-radius:12px;object-fit:cover;border:1px solid var(--border);background:var(--bg)}
+.bm-logo-ph{width:56px;height:56px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:var(--muted);background:rgba(127,127,127,.12)}
+.bm-logo-ph svg{width:22px;height:22px}
+.bm-logo-name{font-size:.78rem;text-align:center;line-height:1.3;word-break:break-word}
+@media(max-width:760px){.bm-fab{right:16px;bottom:16px}.bm-modal-box{padding:16px;max-height:90vh}}
+
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:100;display:none}
 .modal.open{display:flex}
 .modal-box{background:var(--card);border-radius:16px;padding:16px;max-width:400px;width:90%;display:flex;flex-direction:column;gap:12px}
@@ -183,6 +210,21 @@ nav a:hover{color:var(--text)}
 </div>
 
 <div class="toast" id="toast">Готово!</div>
+
+<div class="bm-fab" id="bmFab" hidden>
+  <button type="button" class="bm-btn" id="bmBtn" aria-label="Закладки" title="Закладки" aria-expanded="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+  </button>
+</div>
+
+<div class="modal bm-modal" id="bmModal" aria-hidden="true">
+  <div class="bm-modal-box" role="dialog" aria-modal="true">
+    <div class="bm-modal-head">
+      <button type="button" class="bm-close" id="bmClose" aria-label="Закрыть">✕</button>
+    </div>
+    <div class="bm-modal-body" id="bmModalBody"></div>
+  </div>
+</div>
 
 <script src="js/datetime.js"></script>
 <script src="js/index.js"></script>

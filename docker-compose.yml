@@ -216,6 +216,10 @@ services:
       PHOTO_AI_FACE_MODEL: ${PHOTO_AI_FACE_MODEL:-gfpgan}
       PHOTO_AI_LOAD_ALL: ${PHOTO_AI_LOAD_ALL:-0}
       PHOTO_AI_JPEG_QUALITY: ${PHOTO_AI_JPEG_QUALITY:-92}
+      # Выгрузка всех моделей после N секунд простоя (0 = выкл). Сбрасывается при /enhance.
+      PHOTO_AI_IDLE_UNLOAD_SEC: ${PHOTO_AI_IDLE_UNLOAD_SEC:-0}
+      # 1 = выгружать неиспользуемые модели сразу после каждого ответа /enhance.
+      PHOTO_AI_TRIM_AFTER_EACH: ${PHOTO_AI_TRIM_AFTER_EACH:-0}
       HF_HOME: /root/.cache/huggingface
       TORCH_HOME: /root/.cache/torch
       TRANSFORMERS_CACHE: /root/.cache/huggingface

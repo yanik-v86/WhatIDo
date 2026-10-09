@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import gc
 import importlib.util
 import logging
 import os
@@ -42,6 +43,7 @@ MIN_FACE_SIDE = 320
 POOL_LIMIT = 2
 WARMUP_SIZE = 64
 RETRY_AFTER_SEC = 5
+IDLE_POLL_SEC = 5
 
 
 def env_text(name, default=''):
@@ -90,6 +92,10 @@ LOAD_ALL = env_flag('PHOTO_AI_LOAD_ALL', False)
 WARMUP = env_flag('PHOTO_AI_WARMUP', True)
 DEFAULT_FACE_MODEL = env_text('PHOTO_AI_FACE_MODEL', 'gfpgan').lower()
 DEFAULT_JPEG_QUALITY = clamp(env_int('PHOTO_AI_JPEG_QUALITY', 92), 70, 100)
+# Секунды простоя без /enhance, после которых выгружаются все модели (0/пусто = выкл).
+IDLE_UNLOAD_SEC = env_int('PHOTO_AI_IDLE_UNLOAD_SEC', 0)
+# Форс-очистка кэша моделей сразу после каждого успешного ответа /enhance.
+TRIM_AFTER_EACH = env_flag('PHOTO_AI_TRIM_AFTER_EACH', False)
 
 OUTPUT_FORMATS = {
     'jpg': ('jpg', 'image/jpeg', [int(cv2.IMWRITE_JPEG_QUALITY)]),
@@ -425,6 +431,22 @@ class ModelPool:
         self.loading = OrderedDict()
         self.in_use = {}
         self.limit = limit
+        self.last_active = time.monotonic()
+        self.unloaded_by_idle = False
+        self.idle_thread = None
+
+    def touch(self):
+        with self.lock:
+            self.last_active = time.monotonic()
+            self.unloaded_by_idle = False
+
+    def idle_for(self):
+        with self.lock:
+            return time.monotonic() - self.last_active
+
+    def idle_unloaded(self):
+        with self.lock:
+            return self.unloaded_by_idle
 
     def get(self, key, label, factory):
         with self.lock:
@@ -484,6 +506,38 @@ class ModelPool:
             self.entries.clear()
             self.in_use.clear()
 
+    def unload_all(self):
+        """Полностью выгружает все модели и возвращает память/VRAM системе."""
+        with self.lock:
+            self.entries.clear()
+            self.in_use.clear()
+            self.unloaded_by_idle = True
+        gc.collect()
+        try:
+            if state['device'].startswith('cuda'):
+                torch.cuda.synchronize()
+                torch.cuda.empty_cache()
+                torch.cuda.ipc_collect()
+        except Exception as err:
+            log.warning('не удалось очистить кэш CUDA: %s', err)
+        log.info('все модели выгружены, память/VRAM возвращены системе')
+
+    def trim(self):
+        """Выгружает всё, кроме моделей, которые используются прямо сейчас."""
+        with self.lock:
+            removable = [key for key in list(self.entries) if not self.in_use.get(key)]
+            for key in removable:
+                self.entries.pop(key, None)
+                self.in_use.pop(key, None)
+        if removable:
+            gc.collect()
+            try:
+                if state['device'].startswith('cuda'):
+                    torch.cuda.empty_cache()
+            except Exception as err:
+                log.warning('не удалось очистить кэш CUDA: %s', err)
+            log.info('выгружаю после запроса: %s', ', '.join(removable))
+
     def set_tile(self, tile):
         with self.lock:
             for entry in self.entries.values():
@@ -500,6 +554,37 @@ class ModelPool:
     def loading_labels(self):
         with self.lock:
             return list(self.loading.values())
+
+    def _idle_watch(self):
+        if not IDLE_UNLOAD_SEC:
+            return
+        while True:
+            time.sleep(IDLE_POLL_SEC)
+            if not IDLE_UNLOAD_SEC:
+                continue
+            try:
+                if self.idle_for() < IDLE_UNLOAD_SEC:
+                    continue
+                if self.idle_unloaded() or not self.contains_any():
+                    # Уже выгружено или нечего выгружать — просто фиксируем флаг.
+                    with self.lock:
+                        self.unloaded_by_idle = True
+                    continue
+                self.unload_all()
+            except Exception as err:
+                log.warning('idle-выгрузка не удалась: %s', err)
+
+    def contains_any(self):
+        with self.lock:
+            return bool(self.entries)
+
+    def start_idle_watch(self):
+        if not IDLE_UNLOAD_SEC or (self.idle_thread and self.idle_thread.is_alive()):
+            return
+        self.idle_thread = threading.Thread(target=self._idle_watch, name='photo-ai-idle-unload',
+                                            daemon=True)
+        self.idle_thread.start()
+        log.info('idle-выгрузка включена: через %d с простоя', IDLE_UNLOAD_SEC)
 
 
 pool = ModelPool()
@@ -672,6 +757,7 @@ def degrade_to_cpu(warnings):
 
 
 def run_guarded(img, outscale, model_name, face, face_name, strength, warnings):
+    pool.touch()
     with INFER_LOCK:
         start_tile = state['tile']
         try:
@@ -797,6 +883,7 @@ async def startup():
     log.info('устройство: %s (%s), half=%s, tile=%s, веса: %s',
              state['device'], state['device_name'], state['half'], state['tile'], WEIGHTS_DIR)
     threading.Thread(target=preload, name='photo-ai-preload', daemon=True).start()
+    pool.start_idle_watch()
 
 
 @app.get('/health')
@@ -817,6 +904,10 @@ def health():
         'loaded': pool.loaded_labels(),
         'loading': pool.loading_labels(),
         'max_pixels': MAX_PIXELS,
+        'idle_unloaded': pool.idle_unloaded(),
+        'idle_unload_after_sec': IDLE_UNLOAD_SEC,
+        'last_active_ago_sec': round(pool.idle_for()),
+        'trim_after_each': TRIM_AFTER_EACH,
     }
 
 
@@ -907,6 +998,12 @@ async def enhance(request: Request,
     if face_mode != 'off' and not faces_found:
         warnings.append('лица не найдены, фон обработан апскейлом')
     elapsed_ms = int((time.time() - started) * 1000)
+    if TRIM_AFTER_EACH:
+        # Возвращаем VRAM/RAM сразу после обработки, не дожидаясь idle-таймаута.
+        try:
+            pool.trim()
+        except Exception as err:
+            log.warning('форс-очистка после запроса не удалась: %s', err)
     if wants_json(request):
         return {
             'ok': True,

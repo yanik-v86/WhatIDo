@@ -239,6 +239,21 @@ CREATE TABLE IF NOT EXISTS user_notes (
 );
 CREATE INDEX IF NOT EXISTS idx_user_notes_pending ON user_notes(ai_status, id) WHERE ai_status = 'pending';
 
+CREATE TABLE IF NOT EXISTS bookmarks (
+  id SERIAL PRIMARY KEY,
+  title VARCHAR(200) NOT NULL,
+  url VARCHAR(500) NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  photo_path TEXT,
+  image_mode VARCHAR(10) NOT NULL DEFAULT 'logo',
+  open_new_tab BOOLEAN NOT NULL DEFAULT true,
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  updated_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_bookmarks_sort ON bookmarks(sort_order, id);
+
 CREATE TABLE IF NOT EXISTS sessions (
   id SERIAL PRIMARY KEY,
   user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

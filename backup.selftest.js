@@ -137,5 +137,19 @@ throws('notifications не массив отклоняется', () => normalize
 const legacy = normalizeRestoreData({ version: 1, groups: [{ id: 1, name: 'G' }] });
 ok('старый архив без новых таблиц восстанавливается', Array.isArray(legacy.audit_log) && legacy.audit_log.length === 0 && legacy.groups.length === 1, Object.keys(legacy));
 
+ok('bookmarks входят в бэкап и sequences', BACKUP_TABLES.includes('bookmarks') && BACKUP_SEQUENCE_TABLES.includes('bookmarks'));
+const bkm = normalizeRestoreData({
+  ...base,
+  bookmarks: [{ id: 1, title: 'T', url: 'https://ex.com', description: 'd', photo_path: '/uploads/1700000000000-abc123.png', image_mode: 'cover', open_new_tab: false, is_active: false, sort_order: 3 }],
+});
+ok('bookmarks нормализуются', bkm.bookmarks[0].image_mode === 'cover' && bkm.bookmarks[0].is_active === false && bkm.bookmarks[0].photo_path === '/uploads/1700000000000-abc123.png', bkm.bookmarks[0]);
+let bkmBadPath = false;
+try {
+  normalizeRestoreData({ ...base, bookmarks: [{ id: 1, title: 'T', url: 'https://ex.com', photo_path: '/etc/passwd' }] });
+} catch (e) {
+  bkmBadPath = true;
+}
+ok('путь картинки закладки вне uploads отклоняется', bkmBadPath);
+
 console.log(failed ? `\n${failed} проверок провалено` : '\nBACKUP SELFTEST OK');
 process.exit(failed ? 1 : 0);

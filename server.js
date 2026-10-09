@@ -3658,6 +3658,7 @@ app.delete('/api/bookmarks/:id', requireAdmin, async (req, res) => {
     const { rows } = await pool.query('DELETE FROM bookmarks WHERE id = $1 RETURNING photo_path', [id]);
     if (!rows.length) return res.status(404).json({ error: 'Not found' });
     if (rows[0].photo_path) safeUnlink(rows[0].photo_path);
+    thumbUnlinkFor(rows[0].photo_path);
     await logAudit(req, 'bookmark.delete', { id });
     res.json({ ok: true });
   } catch (e) {
@@ -3689,6 +3690,7 @@ app.post('/api/bookmarks/:id/photo', requireAdmin, (req, res) => {
         [`/uploads/${req.file.filename}`, req.params.id]
       );
       if (oldPath) safeUnlink(oldPath);
+      thumbUnlinkFor(oldPath);
       await logAudit(req, 'bookmark.photo.create', { id: req.params.id, photo_path: rows[0].photo_path });
       res.json(rows[0]);
     } catch (e) {
@@ -3703,6 +3705,7 @@ app.delete('/api/bookmarks/:id/photo', requireAdmin, async (req, res) => {
   const { rows } = await pool.query('SELECT id, photo_path FROM bookmarks WHERE id = $1', [req.params.id]);
   if (!rows.length) return res.status(404).json({ error: 'Не найдено' });
   if (rows[0].photo_path) safeUnlink(rows[0].photo_path);
+  thumbUnlinkFor(rows[0].photo_path);
   await pool.query('UPDATE bookmarks SET photo_path = NULL, updated_at = now() WHERE id = $1', [req.params.id]);
   await logAudit(req, 'bookmark.photo.delete', { id: req.params.id, photo_path: rows[0].photo_path });
   res.json({ ok: true });

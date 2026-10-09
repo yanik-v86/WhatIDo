@@ -220,12 +220,14 @@ CREATE TABLE IF NOT EXISTS group_photos (
   id SERIAL PRIMARY KEY,
   group_id INT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
   photo_path VARCHAR(255) NOT NULL,
+  photo_original_path VARCHAR(255),
   caption TEXT,
   taken_at DATE,
   created_at TIMESTAMPTZ DEFAULT now()
 );
 
 ALTER TABLE group_photos ADD COLUMN IF NOT EXISTS sort_order INT DEFAULT 0;
+ALTER TABLE group_photos ADD COLUMN IF NOT EXISTS photo_original_path VARCHAR(255);
 
 CREATE INDEX IF NOT EXISTS idx_group_photos_group_id ON group_photos(group_id);
 
@@ -253,7 +255,8 @@ FOR EACH ROW EXECUTE FUNCTION notify_entries_changed();
 
 CREATE TABLE IF NOT EXISTS photo_jobs (
   id SERIAL PRIMARY KEY,
-  entry_id INT NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+  entry_id INT REFERENCES entries(id) ON DELETE CASCADE,
+  group_photo_id INT REFERENCES group_photos(id) ON DELETE CASCADE,
   action VARCHAR(20) NOT NULL DEFAULT 'ai',
   params JSONB,
   before_path VARCHAR(255),
@@ -268,6 +271,7 @@ CREATE TABLE IF NOT EXISTS photo_jobs (
 
 CREATE INDEX IF NOT EXISTS idx_photo_jobs_pending ON photo_jobs(id) WHERE status = 'pending';
 CREATE INDEX IF NOT EXISTS idx_photo_jobs_entry_id ON photo_jobs(entry_id);
+CREATE INDEX IF NOT EXISTS idx_photo_jobs_group_photo_id ON photo_jobs(group_photo_id);
 
 INSERT INTO settings (key, value) VALUES ('photo_worker_enabled', 'true')
 ON CONFLICT (key) DO NOTHING;

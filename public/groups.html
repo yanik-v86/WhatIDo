@@ -5,6 +5,33 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Группы — Админ-панель</title>
 <link rel="stylesheet" href="admin.css">
+<style>
+.enhance-modal{max-width:1100px;width:94vw}
+.enhance-body{display:flex;gap:16px;align-items:stretch;margin-top:4px}
+.enhance-compare{position:relative;flex:1 1 auto;min-width:0;border-radius:10px;overflow:hidden;background:var(--bg);border:1px solid var(--border);user-select:none;touch-action:none;cursor:ew-resize}
+.enhance-compare.zoomed{cursor:grab}
+.enhance-compare.panning{cursor:grabbing}
+.enhance-stage{transform-origin:0 0;will-change:transform}
+.enhance-stage>img,.enhance-stage>canvas{display:block;width:100%;height:100%}
+.enhance-stage>img{height:auto}
+.enhance-top{position:absolute;inset:0;overflow:hidden}
+.enhance-top .enhance-stage{position:absolute;inset:0}
+.enhance-divider{position:absolute;top:0;bottom:0;left:50%;width:32px;transform:translateX(-50%);pointer-events:auto;cursor:ew-resize}
+.enhance-divider::before{content:'';position:absolute;top:0;bottom:0;left:50%;width:2px;transform:translateX(-50%);background:#fff;box-shadow:0 0 6px rgba(0,0,0,.6);pointer-events:none}
+.enhance-handle{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%;background:rgba(17,17,17,.8);color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;pointer-events:none;box-shadow:0 4px 10px rgba(0,0,0,.25)}
+.enhance-badge{position:absolute;top:10px;padding:4px 10px;border-radius:6px;background:rgba(17,17,17,.7);color:#fff;font-size:.78rem;pointer-events:none}
+.enhance-badge.left{left:10px}
+.enhance-badge.right{right:10px}
+.enhance-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(17,17,17,.55);color:#fff;font-size:.95rem;gap:8px;display:none}
+.enhance-loading::after{content:'';width:16px;height:16px;border:2px solid rgba(255,255,255,.6);border-top-color:transparent;border-radius:50%;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.enhance-sliders{flex:0 0 240px;display:flex;flex-direction:column;gap:14px}
+.enhance-sliders .settings-field input[type=range]{width:100%}
+.enhance-foot{justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap}
+.enhance-ai-mode{width:auto;min-width:200px;padding:9px 12px;font-size:.85rem}
+.enhance-ai-hint{font-size:.75rem;color:var(--muted);max-width:340px}
+@media (max-width:800px){.enhance-body{flex-direction:column}.enhance-sliders{flex:1 1 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+</style>
 </head>
 <body data-page="groups">
 <div class="layout">
@@ -132,6 +159,60 @@
         <button type="submit" class="btn-primary" id="downloadGroupFilesBtn">Скачать ZIP</button>
       </div>
     </form>
+  </div>
+</div>
+
+<div class="modal-overlay" id="enhanceModal">
+  <div class="edit-modal enhance-modal">
+    <h3>Улучшение фотографии</h3>
+    <div class="enhance-body">
+      <div class="enhance-compare" id="enhanceCompare">
+        <div class="enhance-stage" id="enhanceStage">
+          <img id="enhanceOrig" alt="Оригинал">
+        </div>
+        <div class="enhance-top" id="enhanceTop" style="clip-path:inset(0 0 0 50%)">
+          <div class="enhance-stage" id="enhanceInner">
+            <canvas id="enhanceCanvas"></canvas>
+          </div>
+        </div>
+        <div class="enhance-divider" id="enhanceDivider"><div class="enhance-handle">⇔</div></div>
+        <div class="enhance-badge left">Оригинал</div>
+        <div class="enhance-badge right">Результат</div>
+        <div class="enhance-loading" id="enhanceLoading">Загрузка...</div>
+      </div>
+      <div class="enhance-sliders">
+        <div class="settings-field"><label>Яркость <span id="enhanceBrightnessVal">100%</span></label><input type="range" id="enhanceBrightness" min="50" max="150" value="100"></div>
+        <div class="settings-field"><label>Контраст <span id="enhanceContrastVal">100%</span></label><input type="range" id="enhanceContrast" min="50" max="150" value="100"></div>
+        <div class="settings-field"><label>Насыщенность <span id="enhanceSaturateVal">100%</span></label><input type="range" id="enhanceSaturate" min="0" max="200" value="100"></div>
+        <div class="settings-field"><label>Шумодав <span id="enhanceDenoiseVal">0%</span></label><input type="range" id="enhanceDenoise" min="0" max="100" value="0"></div>
+        <div class="settings-field"><label>Резкость <span id="enhanceSharpVal">0%</span></label><input type="range" id="enhanceSharp" min="0" max="100" value="0"></div>
+      </div>
+    </div>
+    <div class="card-foot enhance-foot">
+      <button type="button" class="btn-primary ghost" id="enhanceHistoryBtn" title="История изменений фотографии">🕘 История</button>
+      <button type="button" class="btn-primary ghost" id="enhanceRestoreBtn" style="display:none" title="Вернуть исходную фотографию">↩ Вернуть оригинал</button>
+      <select id="enhanceAiMode" class="settings-input enhance-ai-mode" style="display:none" title="Режим ИИ-обработки фото">
+        <option value="x2">Универсально (x2)</option>
+        <option value="x4">Быстро (x4)</option>
+        <option value="faces">Лица (GFPGAN)</option>
+        <option value="facesbg">Лица + фон</option>
+      </select>
+      <span class="enhance-ai-hint" id="enhanceAiHint" style="display:none"></span>
+      <button type="button" class="btn-primary ghost" id="enhanceAiBtn" style="display:none" title="ИИ-восстановление (Real-ESRGAN)">🤖 ИИ</button>
+      <button type="button" class="btn-primary ghost" id="enhanceAutoBtn" title="Подобрать настройки автоматически">✨ Авто</button>
+      <button type="button" class="btn-primary ghost" id="enhanceCancelBtn">Оставить как есть</button>
+      <button type="button" class="btn-primary" id="enhanceSaveBtn">Применить</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="photoHistoryModal">
+  <div class="edit-modal enhance-modal">
+    <h3 id="photoHistoryTitle">История изменений фотографии</h3>
+    <div id="photoHistoryList" style="display:flex;flex-direction:column;gap:12px;max-height:60vh;overflow:auto"></div>
+    <div class="card-foot enhance-foot">
+      <button type="button" class="btn-primary ghost" id="photoHistoryCloseBtn">Закрыть</button>
+    </div>
   </div>
 </div>
 

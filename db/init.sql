@@ -612,6 +612,10 @@ CREATE INDEX IF NOT EXISTS idx_photo_faces_best ON photo_faces(best_student_id) 
 
 ALTER TABLE group_photos ADD COLUMN IF NOT EXISTS face_scanned_at TIMESTAMPTZ;
 ALTER TABLE entry_photos ADD COLUMN IF NOT EXISTS face_scanned_at TIMESTAMPTZ;
+ALTER TABLE group_photos ADD COLUMN IF NOT EXISTS face_img_width INT;
+ALTER TABLE group_photos ADD COLUMN IF NOT EXISTS face_img_height INT;
+ALTER TABLE entry_photos ADD COLUMN IF NOT EXISTS face_img_width INT;
+ALTER TABLE entry_photos ADD COLUMN IF NOT EXISTS face_img_height INT;
 
 INSERT INTO settings (key, value) VALUES ('face_id_enabled', 'false') ON CONFLICT (key) DO NOTHING;
 INSERT INTO settings (key, value) VALUES ('face_id_threshold', '0.6') ON CONFLICT (key) DO NOTHING;

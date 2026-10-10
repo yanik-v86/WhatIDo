@@ -151,5 +151,29 @@ try {
 }
 ok('путь картинки закладки вне uploads отклоняется', bkmBadPath);
 
+const faceGeo = normalizeRestoreData({
+  ...base,
+  group_photos: [{ id: 1, group_id: 1, photo_path: '/uploads/a.jpg', face_scanned_at: '2026-01-02T03:04:05.000Z', face_img_width: 4000, face_img_height: 3000 }],
+  entry_photos: [{ id: 1, entry_id: 1, photo_path: '/uploads/b.jpg', face_img_width: 2000, face_img_height: 1500 }],
+});
+ok('размеры фото для рамок лиц сохраняются',
+  faceGeo.group_photos[0].face_img_width === 4000 && faceGeo.group_photos[0].face_img_height === 3000
+  && faceGeo.entry_photos[0].face_img_width === 2000 && faceGeo.entry_photos[0].face_img_height === 1500,
+  faceGeo.group_photos[0]);
+const faceGeoNone = normalizeRestoreData({
+  ...base,
+  entry_photos: [{ id: 1, entry_id: 1, photo_path: '/uploads/b.jpg' }],
+});
+ok('пустые размеры рамок лиц остаются null',
+  faceGeoNone.entry_photos[0].face_scanned_at === null && faceGeoNone.entry_photos[0].face_img_width === null,
+  faceGeoNone.entry_photos[0]);
+let faceGeoBad = false;
+try {
+  normalizeRestoreData({ ...base, entry_photos: [{ id: 1, entry_id: 1, photo_path: '/uploads/b.jpg', face_img_width: 0 }] });
+} catch (e) {
+  faceGeoBad = true;
+}
+ok('некорректный размер рамки лица отклоняется', faceGeoBad);
+
 console.log(failed ? `\n${failed} проверок провалено` : '\nBACKUP SELFTEST OK');
 process.exit(failed ? 1 : 0);

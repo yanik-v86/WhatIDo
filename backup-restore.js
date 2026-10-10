@@ -379,6 +379,9 @@ function normalizeRestoreData(data) {
     photo_path: reqUploadPath(x.photo_path, 255),
     caption: optStr(x.caption, 10000),
     sort_order: optInt(x.sort_order, -2147483648, 2147483647),
+    face_scanned_at: optTs(x.face_scanned_at),
+    face_img_width: optInt(x.face_img_width, 1, 100000),
+    face_img_height: optInt(x.face_img_height, 1, 100000),
     created_at: optTs(x.created_at),
   }));
   const student_photos = (data.student_photos || []).map(x => ({
@@ -395,6 +398,9 @@ function normalizeRestoreData(data) {
     caption: optStr(x.caption, 10000),
     taken_at: optDate(x.taken_at),
     sort_order: optInt(x.sort_order, -2147483648, 2147483647),
+    face_scanned_at: optTs(x.face_scanned_at),
+    face_img_width: optInt(x.face_img_width, 1, 100000),
+    face_img_height: optInt(x.face_img_height, 1, 100000),
     created_at: optTs(x.created_at),
   }));
   const share_links = (data.share_links || []).map(x => ({

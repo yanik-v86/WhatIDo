@@ -210,6 +210,80 @@ function renderFaceStudentFilter() {
   if (Array.from(sel.options).some(o => o.value === cur)) sel.value = cur;
 }
 
+async function loadFaceViewerFaces(photoId) {
+  const res = await fetch(`${API}/api/photos/group/${photoId}/faces`, { headers: hdr() });
+  if (!res.ok) {
+    const err = new Error(res.status === 404 ? 'Фото не найдено' : 'Не удалось загрузить лица');
+    err.status = res.status;
+    throw err;
+  }
+  const data = await res.json();
+  faceViewer.faces = data.faces || [];
+  faceViewer.candidateMin = Number(data.candidate_min) > 0 ? Number(data.candidate_min) : FACE_CANDIDATE_MIN;
+  faceViewer.imgWidth = Number(data.img_width) || 0;
+  faceViewer.imgHeight = Number(data.img_height) || 0;
+  faceViewer.scanned = Boolean(data.scanned);
+  return faceViewer;
+}
+
+async function refreshOpenFaceViewer() {
+  const photoId = faceViewer.photoId;
+  if (!photoId) return;
+  const photo = photos.find(x => x.id === photoId);
+  if (!photo) return;
+  try {
+    await loadFaceViewerFaces(photoId);
+    renderFaceViewer(photo.photo_path);
+  } catch {
+    /* фотография могла исчезнуть — закрывать просмотр не нужно */
+  }
+}
+
+function faceViewerWarn(msg) {
+  const el = document.getElementById('faceViewerWarn');
+  if (!el) return;
+  if (!msg) { el.hidden = true; el.textContent = ''; return; }
+  el.hidden = false;
+  el.textContent = msg;
+}
+
+function checkFaceViewerSync(nw, nh) {
+  if (!faceViewer.faces.length || !faceViewer.imgWidth || !faceViewer.imgHeight) {
+    faceViewerWarn('');
+    return;
+  }
+  if (faceViewer.imgWidth === nw && faceViewer.imgHeight === nh) {
+    faceViewerWarn('');
+    return;
+  }
+  faceViewerWarn(`Фото было заменено (было ${faceViewer.imgWidth}×${faceViewer.imgHeight}, стало ${nw}×${nh}) — рамки сохранены в старом масштабе. Нажмите «Переиндексировать», чтобы распознать лица заново.`);
+}
+
+async function rescanFaceViewerPhoto() {
+  const photoId = faceViewer.photoId;
+  if (!photoId || faceViewer.rescanBusy) return;
+  faceViewer.rescanBusy = true;
+  const btn = document.getElementById('faceViewerRescanBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Сканируем...'; }
+  try {
+    const res = await fetch(`${API}/api/photos/group/${photoId}/faces/rescan`, {
+      method: 'POST',
+      headers: { ...hdr(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Не удалось распознать лица');
+    showToast(`Распознано лиц: ${data.scanned || 0}`);
+    await refreshOpenFaceViewer();
+    loadGroupPhotos();
+  } catch (e) {
+    alert(e.message);
+  } finally {
+    faceViewer.rescanBusy = false;
+    if (btn) { btn.disabled = false; btn.textContent = 'Переиндексировать'; }
+  }
+}
+
 async function openFaceViewer(photoId) {
   const photo = photos.find(x => x.id === photoId);
   if (!photo) return;
@@ -219,17 +293,10 @@ async function openFaceViewer(photoId) {
   body.innerHTML = '<div class="empty">Загрузка...</div>';
   document.getElementById('faceViewerModal').classList.add('open');
   try {
-    const res = await fetch(`${API}/api/photos/group/${photoId}/faces`, { headers: hdr() });
-    if (!res.ok) {
-      body.innerHTML = `<div class="empty">${res.status === 404 ? 'Фото не найдено' : 'Не удалось загрузить лица'}</div>`;
-      return;
-    }
-    const data = await res.json();
-    faceViewer.faces = data.faces || [];
-    faceViewer.candidateMin = Number(data.candidate_min) > 0 ? Number(data.candidate_min) : FACE_CANDIDATE_MIN;
+    await loadFaceViewerFaces(photoId);
     renderFaceViewer(photo.photo_path);
-  } catch {
-    body.innerHTML = '<div class="empty">Не удалось загрузить лица</div>';
+  } catch (e) {
+    body.innerHTML = `<div class="empty">${e.status === 404 ? 'Фото не найдено' : 'Не удалось загрузить лица'}</div>`;
   }
 }
 
@@ -276,6 +343,7 @@ function renderFaceViewer(photoPath) {
     ov.style.left = img.offsetLeft + 'px';
     ov.style.top = img.offsetTop + 'px';
     ov.innerHTML = faceViewer.faces.length ? faceBoxesHTML(nw, nh) : '<div class="empty">Лиц не найдено</div>';
+    checkFaceViewerSync(nw, nh);
   };
   if (img.complete && img.naturalWidth) layout();
   else img.addEventListener('load', layout, { once: true });
@@ -285,6 +353,7 @@ function renderFaceViewer(photoPath) {
 
 function closeFaceViewer() {
   if (faceViewer.layout) window.removeEventListener('resize', faceViewer.layout);
+  faceViewerWarn('');
   document.getElementById('faceViewerModal').classList.remove('open');
   faceViewer = { photoId: null, faces: [], sourceType: 'group', layout: null, candidateMin: FACE_CANDIDATE_MIN };
 }
@@ -339,15 +408,7 @@ async function assignFace(studentId) {
     showToast(studentId ? 'Лицо привязано' : 'Привязка снята');
     document.getElementById('faceAssignModal').classList.remove('open');
     const photoId = faceViewer.photoId;
-    if (photoId) {
-      const photo = photos.find(x => x.id === photoId);
-      const r = await fetch(`${API}/api/photos/group/${photoId}/faces`, { headers: hdr() });
-      if (r.ok && photo) {
-        const d = await r.json();
-        faceViewer.faces = d.faces || [];
-        renderFaceViewer(photo.photo_path);
-      }
-    }
+    if (photoId) await refreshOpenFaceViewer();
     loadGroupPhotos();
   } catch {
     showToast('Не удалось сохранить привязку');
@@ -1224,6 +1285,7 @@ async function rollbackPhotoJob(jobId) {
     document.getElementById('photoHistoryModal').classList.remove('open');
     await refreshEnhanceFromPath(data.photo_path);
     await loadGroupPhotos();
+    await refreshOpenFaceViewer();
     loadGroups();
   } catch (e) {
     alert(e.message);
@@ -1244,6 +1306,7 @@ async function applyPhotoJob(jobId) {
     document.getElementById('photoHistoryModal').classList.remove('open');
     await refreshEnhanceFromPath(data.photo_path);
     await loadGroupPhotos();
+    await refreshOpenFaceViewer();
     loadGroups();
   } catch (e) {
     alert(e.message);
@@ -1276,6 +1339,7 @@ async function saveEnhance() {
     showToast('Фото улучшено и сохранено');
     closeEnhance();
     await loadGroupPhotos();
+    await refreshOpenFaceViewer();
     loadGroups();
   } catch (e) {
     enhanceSaving = false;
@@ -1443,6 +1507,7 @@ async function applyAiResult() {
     enhanceAiResultPath = null;
     closeEnhance();
     await loadGroupPhotos();
+    await refreshOpenFaceViewer();
     loadGroups();
   } catch (err) {
     alert(err.message);
@@ -1475,6 +1540,7 @@ document.getElementById('imgModal')?.addEventListener('click', e => e.currentTar
 document.getElementById('scanFacesBtn')?.addEventListener('click', scanGroupFaces);
 document.getElementById('faceStudentFilter')?.addEventListener('change', () => { photoPage = 1; loadGroupPhotos(); });
 document.getElementById('faceViewerCloseBtn')?.addEventListener('click', closeFaceViewer);
+document.getElementById('faceViewerRescanBtn')?.addEventListener('click', rescanFaceViewerPhoto);
 document.getElementById('faceViewerModal')?.addEventListener('click', e => { if (e.target === e.currentTarget) closeFaceViewer(); });
 document.getElementById('faceViewerBody')?.addEventListener('click', e => {
   const box = e.target.closest('[data-face-box]');

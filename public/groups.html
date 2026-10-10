@@ -217,8 +217,12 @@
   <div class="edit-modal" style="max-width:1000px;width:96%;max-height:94dvh">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px">
       <h3 style="font-size:1.05rem;font-weight:600">Распознанные лица</h3>
-      <button type="button" class="btn-primary ghost" id="faceViewerCloseBtn">Закрыть</button>
+      <div style="display:flex;align-items:center;gap:8px">
+        <button type="button" class="btn-primary ghost" id="faceViewerRescanBtn" title="Распознать лица заново на текущем разрешении фото">Переиндексировать</button>
+        <button type="button" class="btn-primary ghost" id="faceViewerCloseBtn">Закрыть</button>
+      </div>
     </div>
+    <div id="faceViewerWarn" hidden style="margin-bottom:10px;padding:8px 10px;border-radius:8px;background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.5);font-size:.84rem;color:#f59e0b"></div>
     <div id="faceViewerBody" style="display:flex;justify-content:center"></div>
     <p class="hint" style="margin-top:10px">Синяя рамка — лицо привязано автоматически, в подписи процент сходства; «вручную» — привязано вами. Оранжевая пунктирная — похоже на известного ученика, но сходство ниже порога. Серая — не опознано. Клик по любой рамке — привязать или сменить ученика.</p>
   </div>

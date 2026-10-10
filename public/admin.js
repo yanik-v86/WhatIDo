@@ -71,6 +71,7 @@ function buildSidebar(active) {
     { page: 'branches', label: 'Филиалы', icon: 'building-2' },
     { page: 'audit', label: 'Аудит', icon: 'scroll-text' },
     { page: 'worker', label: 'Воркер ИИ', icon: 'bot' },
+    { page: 'faces', label: 'Сканер лиц', icon: 'scan-face' },
     { page: 'apikeys', label: 'API-ключи', icon: 'key-round' },
     { page: 'bans', label: 'Блокировки', icon: 'shield-off' },
   ];
@@ -190,6 +191,10 @@ const NOTIFY_ICONS = {
   'system.test': 'send',
   'lesson.report': 'notebook-pen',
   'lesson.ai.formatted': 'file-check',
+  'feedback.ai.ready': 'message-square-heart',
+  'face.scan.done': 'scan-face',
+  'face.recognized': 'user-round-check',
+  'face.scan.error': 'scan-search',
 };
 const NOTIFY_LEVELS = { warning: 'Предупреждение', critical: 'Важно', info: '' };
 

@@ -769,6 +769,36 @@ CREATE INDEX IF NOT EXISTS idx_photo_faces_student ON photo_faces(student_id);
 CREATE INDEX IF NOT EXISTS idx_photo_faces_source_student ON photo_faces(source_type, source_id, student_id);
 CREATE INDEX IF NOT EXISTS idx_photo_faces_best ON photo_faces(best_student_id) WHERE student_id IS NULL;
 
+CREATE TABLE IF NOT EXISTS face_scan_jobs (
+  id SERIAL PRIMARY KEY,
+  source_type VARCHAR(20) NOT NULL,
+  source_id INT NOT NULL,
+  photo_path VARCHAR(255) NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'pending',
+  attempts INT NOT NULL DEFAULT 0,
+  faces_found INT NOT NULL DEFAULT 0,
+  faces_matched INT NOT NULL DEFAULT 0,
+  matched_names TEXT,
+  error TEXT,
+  user_id INT,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  updated_at TIMESTAMPTZ DEFAULT now()
+);
+ALTER TABLE face_scan_jobs ADD COLUMN IF NOT EXISTS source_type VARCHAR(20) NOT NULL DEFAULT '';
+ALTER TABLE face_scan_jobs ADD COLUMN IF NOT EXISTS source_id INT NOT NULL DEFAULT 0;
+ALTER TABLE face_scan_jobs ADD COLUMN IF NOT EXISTS photo_path VARCHAR(255) NOT NULL DEFAULT '';
+ALTER TABLE face_scan_jobs ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'pending';
+ALTER TABLE face_scan_jobs ADD COLUMN IF NOT EXISTS attempts INT NOT NULL DEFAULT 0;
+ALTER TABLE face_scan_jobs ADD COLUMN IF NOT EXISTS faces_found INT NOT NULL DEFAULT 0;
+ALTER TABLE face_scan_jobs ADD COLUMN IF NOT EXISTS faces_matched INT NOT NULL DEFAULT 0;
+ALTER TABLE face_scan_jobs ADD COLUMN IF NOT EXISTS matched_names TEXT;
+ALTER TABLE face_scan_jobs ADD COLUMN IF NOT EXISTS error TEXT;
+ALTER TABLE face_scan_jobs ADD COLUMN IF NOT EXISTS user_id INT;
+
+CREATE INDEX IF NOT EXISTS idx_face_scan_jobs_status ON face_scan_jobs(status, id);
+DROP INDEX IF EXISTS idx_face_scan_jobs_active;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_face_scan_jobs_active ON face_scan_jobs(source_type, source_id) WHERE status IN ('pending', 'processing');
+
 ALTER TABLE group_photos ADD COLUMN IF NOT EXISTS face_scanned_at TIMESTAMPTZ;
 ALTER TABLE entry_photos ADD COLUMN IF NOT EXISTS face_scanned_at TIMESTAMPTZ;
 ALTER TABLE group_photos ADD COLUMN IF NOT EXISTS face_img_width INT;
@@ -779,3 +809,6 @@ ALTER TABLE entry_photos ADD COLUMN IF NOT EXISTS face_img_height INT;
 INSERT INTO settings (key, value) VALUES ('face_id_enabled', 'false') ON CONFLICT (key) DO NOTHING;
 INSERT INTO settings (key, value) VALUES ('face_id_threshold', '0.6') ON CONFLICT (key) DO NOTHING;
 INSERT INTO settings (key, value) VALUES ('face_scan_on_upload', 'true') ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('notify_face_scan_done', 'false') ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('notify_face_recognized', 'true') ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('notify_face_scan_error', 'true') ON CONFLICT (key) DO NOTHING;

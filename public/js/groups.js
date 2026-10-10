@@ -264,7 +264,7 @@ async function rescanFaceViewerPhoto() {
   if (!photoId || faceViewer.rescanBusy) return;
   faceViewer.rescanBusy = true;
   const btn = document.getElementById('faceViewerRescanBtn');
-  if (btn) { btn.disabled = true; btn.textContent = 'Сканируем...'; }
+  if (btn) { btn.disabled = true; btn.textContent = 'В очередь...'; }
   try {
     const res = await fetch(`${API}/api/photos/group/${photoId}/faces/rescan`, {
       method: 'POST',
@@ -272,9 +272,8 @@ async function rescanFaceViewerPhoto() {
       body: JSON.stringify({}),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || 'Не удалось распознать лица');
-    showToast(`Распознано лиц: ${data.scanned || 0}`);
-    await refreshOpenFaceViewer();
+    if (!res.ok) throw new Error(data.error || 'Не удалось поставить фото в очередь');
+    showToast('Фото поставлено в очередь проверки — рамки обновятся автоматически');
     loadGroupPhotos();
   } catch (e) {
     alert(e.message);
@@ -282,6 +281,32 @@ async function rescanFaceViewerPhoto() {
     faceViewer.rescanBusy = false;
     if (btn) { btn.disabled = false; btn.textContent = 'Переиндексировать'; }
   }
+}
+
+let faceScanLiveSource = null;
+
+function connectFaceScanLive() {
+  if (faceScanLiveSource) { faceScanLiveSource.close(); faceScanLiveSource = null; }
+  const connect = () => {
+    const t = sessionStorage.getItem('authToken');
+    if (!t) return;
+    faceScanLiveSource = new EventSource(`${API}/api/events?token=${encodeURIComponent(t)}`);
+    faceScanLiveSource.addEventListener('face_scan_status', ev => {
+      let p = null;
+      try { p = JSON.parse(ev.data); } catch { return; }
+      if (!p || p.status === 'processing' || p.status === 'pending') return;
+      if (Number(p.source_id) === Number(faceViewer.photoId) && faceViewer.photoId) {
+        refreshOpenFaceViewer();
+        loadGroupPhotos();
+      }
+    });
+    faceScanLiveSource.onerror = () => {
+      if (faceScanLiveSource) { faceScanLiveSource.close(); faceScanLiveSource = null; }
+      setTimeout(connect, 5000);
+    };
+  };
+  connect();
+  window.addEventListener('beforeunload', () => { if (faceScanLiveSource) faceScanLiveSource.close(); });
 }
 
 async function openFaceViewer(photoId) {
@@ -420,7 +445,7 @@ async function scanGroupFaces() {
   const btn = document.getElementById('scanFacesBtn');
   btn.disabled = true;
   const label = btn.textContent;
-  btn.textContent = 'Сканируем...';
+  btn.textContent = 'В очередь...';
   try {
     const res = await fetch(`${API}/api/groups/${currentGroupId}/photos/scan-faces`, {
       method: 'POST',
@@ -432,7 +457,7 @@ async function scanGroupFaces() {
       showToast((data && data.error) || 'Не удалось запустить сканирование');
       return;
     }
-    showToast(`Обработано: ${data.scanned}${data.failed ? `, ошибок: ${data.failed}` : ''}`);
+    showToast(`В очередь добавлено фото: ${data.queued}${data.skipped ? `, уже в очереди: ${data.skipped}` : ''}`);
     loadGroupPhotos();
   } catch {
     showToast('Не удалось запустить сканирование');
@@ -843,6 +868,7 @@ async function populateNewGroupBranch() {
     buildSidebar(document.body.dataset.page);
     await populateNewGroupBranch();
     loadGroups();
+    connectFaceScanLive();
   }
 })();
 let enhancePhotoId = null;

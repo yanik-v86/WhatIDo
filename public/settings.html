@@ -232,6 +232,15 @@
           <input type="number" id="faceIdThreshold" class="settings-input" min="0.3" max="0.99" step="0.01">
           <span class="hint">0.3–0.99. Выше — строже: меньше ложных совпадений, но выше шанс не узнать ученика. Ручная привязка доступна всегда</span>
         </div>
+        <div class="settings-field">
+          <label>Фоновая очередь проверки</label>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <span class="hint" id="faceQueueHint">Очередь проверки: загрузка состояния...</span>
+            <button type="button" class="btn-primary ghost" id="faceQueueRefreshBtn"><i data-lucide="refresh-cw"></i> Обновить</button>
+            <button type="button" class="btn-primary ghost" id="faceQueueRetryBtn"><i data-lucide="rotate-ccw"></i> Повторить ошибки</button>
+          </div>
+          <span class="hint">Фото попадает в очередь при загрузке и при ручной переиндексации. Воркер обрабатывает её по одной штуке, повторяет ошибки до 3 раз и сообщает результат в уведомлениях</span>
+        </div>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:4px">
           <button type="button" class="btn-primary ghost" id="faceRematchBtn"><i data-lucide="refresh-cw"></i> Пересчитать лица по всем фото</button>
           <span class="hint" id="faceRematchHint">Сопоставляет уже найденные лица с эталонами — сервис face-id не нужен, работает по сохранённым эмбеддингам. Запускается автоматически после добавления эталона. Ручные привязки не трогает.</span>

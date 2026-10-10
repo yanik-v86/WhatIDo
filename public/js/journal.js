@@ -96,7 +96,7 @@ function reportCardFilesHTML(e) {
   if (!e.files || !e.files.length) return '';
   return `<div class="student-card__meta-files">${e.files.map(f => {
     const url = `${API}/api/files/${f.token}`;
-    if (isImageFile(f.name)) return `<a href="#" data-img="${url}" title="Открыть">${esc(f.name)}</a>`;
+    if (isImageFile(f.name)) return `<a href="#" data-img="${esc(thumbSrc(url))}" title="Открыть">${esc(f.name)}</a>`;
     if (isPlayableVideoFile(f.name)) return `<a href="${url}?play=1" data-video="${url}?play=1" data-video-name="${esc(f.name)}" data-video-token="${f.token}" title="Смотреть">${esc(f.name)}</a>`;
     const note = isVideoFile(f.name) ? 'Скачать (браузер не умеет играть этот формат)' : 'Скачать';
     return `<a href="${url}" download title="${note}">${esc(f.name)}</a>`;
@@ -243,7 +243,7 @@ function gridEntryHTML(e) {
   const mp = mainPhotoPath(e);
   return `
     <div class="card${highlightNewIds.has(e.id) ? ' entry-appear' : ' entry-enter'}">
-      ${mp ? `<img src="${thumbSrc(mp)}" data-img="${API}${mp}" loading="lazy" decoding="async" alt="">` : ''}
+      ${mp ? `<img src="${thumbSrc(mp)}" data-img="${esc(thumbSrc(mp))}" loading="lazy" decoding="async" alt="">` : ''}
         <div class="info">
         <div class="name">${esc(e.student_name)}</div>
         <div class="group">${esc(e.group_name)}${e.module_name ? ' · ' + esc(e.module_name) : ''}</div>
@@ -264,7 +264,7 @@ function cardEntryHTML(e) {
   return `
     <div class="journal-card${highlightNewIds.has(e.id) ? ' entry-appear' : ' entry-enter'}">
       ${mp
-        ? `<img src="${thumbSrc(mp)}" data-img="${API}${mp}" loading="lazy" decoding="async" alt="">`
+        ? `<img src="${thumbSrc(mp)}" data-img="${esc(thumbSrc(mp))}" loading="lazy" decoding="async" alt="">`
         : `<div class="no-photo"><svg viewBox="0 0 240 160" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><circle cx="105" cy="48" r="15"/><path d="M74 140 C74 106 88 92 105 92 C122 92 136 106 136 140 Z"/><circle cx="145" cy="58" r="18"/><path d="M108 144 C108 104 124 88 145 88 C166 88 182 104 182 144 Z"/></svg></div>`}
       ${e.group_name ? `<span class="group-badge" title="${esc(e.group_name)}">${esc(e.group_name)}</span>` : ''}
       ${e.module_name ? `<span class="group-badge" style="left:auto;right:8px;background:rgba(37,99,235,.8)" title="Модуль: ${esc(e.module_name)}">${esc(e.module_name)}</span>` : ''}

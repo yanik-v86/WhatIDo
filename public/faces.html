@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Сканер лиц — Админ-панель</title>
+<link rel="stylesheet" href="admin.css">
+<style>
+.face-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); display: block; }
+.face-na { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; padding: 0 4px; box-sizing: border-box; border: 1px dashed var(--border); border-radius: 6px; background: var(--bg); color: var(--muted); font-size: .6rem; line-height: 1.15; text-align: center; overflow: hidden; }
+#faceJobModal .edit-modal { width: min(820px, 94vw); max-width: none; max-height: 94vh; overflow-y: auto; }
+#faceJobImage { display: block; max-width: 100%; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); }
+</style>
+</head>
+<body data-page="faces">
+<div class="layout">
+  <div class="sidebar" id="sidebar"></div>
+  <div class="main">
+    <div class="page-head">
+      <h2>Сканер лиц</h2>
+      <p class="page-sub">Поиск лиц на фото, сопоставление с эталонами учеников и состояние фоновой очереди</p>
+    </div>
+
+    <div class="actions-row">
+      <span class="worker-state" id="stateLine"><span class="worker-dot"></span> Загрузка…</span>
+      <span style="flex:1"></span>
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.85rem">
+        <input type="checkbox" id="autoRefresh"> Автообновление
+      </label>
+      <button class="btn-link" id="refreshBtn" type="button">Обновить</button>
+      <button class="btn-link" id="wakeBtn" type="button" title="Запустить обработку очереди немедленно">Разбудить</button>
+      <button class="btn-link" id="scanBtn" type="button" title="Поставить в очередь фото, которые ещё не проверялись">Сканировать необработанные</button>
+      <button class="btn-link" id="requeueBtn" type="button" title="Вернуть в очередь все задания с ошибкой">Повторить ошибки</button>
+      <button class="btn-link" id="rematchBtn" type="button" title="Пересчитать привязки по всем сохранённым лицам">Пересчитать привязки</button>
+      <button class="btn-link" id="toggleBtn" type="button">…</button>
+    </div>
+
+    <div class="sys-grid" id="workerCards" style="margin-top:16px">
+      <div class="sys-card loading">Загрузка…</div>
+    </div>
+
+    <div class="worker-counts" id="workerCounts"></div>
+
+    <div class="settings-stack settings-stack-grid" style="margin-top:20px">
+      <div class="settings-card wide">
+        <div class="card-head">
+          <div class="ic"><i data-lucide="scan-face"></i></div>
+          <h3>Библиотека лиц</h3>
+        </div>
+        <p class="hint">Найденные лица хранятся в базе и не зависят от сервиса face-id: пересчёт привязок работает по сохранённым эмбеддингам.</p>
+        <div class="data-stats" id="libraryStats"></div>
+        <div class="actions-row" style="margin:14px 0 10px">
+          <span class="hint" id="coverageHint"></span>
+          <span style="flex:1"></span>
+          <button class="btn-link" id="clearQueueBtn" type="button" title="Удалить завершённые и ошибочные задания из очереди">Очистить очередь</button>
+        </div>
+        <div class="audit-wrap">
+          <table class="audit-table" id="groupsTable">
+            <thead>
+              <tr><th>Группа</th><th>Фото</th><th>Найдено лиц</th><th>Привязано</th><th></th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <div class="empty" id="groupsEmpty" style="display:none">Лиц пока не найдено.</div>
+        </div>
+      </div>
+
+      <div class="settings-card wide">
+        <div class="card-head">
+          <div class="ic"><i data-lucide="hourglass"></i></div>
+          <h3>Очередь (<span id="pendingCount">0</span>)</h3>
+        </div>
+        <p class="hint">Фото, ожидающие проверки. Воркер берёт по одному и повторяет ошибки автоматически.</p>
+        <div class="audit-wrap">
+          <table class="audit-table" id="pendingTable">
+            <thead>
+              <tr><th>ID</th><th>Тип</th><th>Фото</th><th>Ученик</th><th>Группа</th><th>Попыток</th><th>Поставлено</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <div class="empty" id="pendingEmpty" style="display:none">Очередь пуста.</div>
+        </div>
+      </div>
+
+      <div class="settings-card wide">
+        <div class="card-head">
+          <div class="ic"><i data-lucide="history"></i></div>
+          <h3>Последние проверки</h3>
+        </div>
+        <div class="actions-row" style="margin-bottom:10px">
+          <select id="recentFilter" class="settings-input" style="max-width:220px">
+            <option value="">Все статусы</option>
+            <option value="done">Проверено</option>
+            <option value="error">Ошибка</option>
+            <option value="pending">В очереди</option>
+            <option value="processing">Проверяется</option>
+          </select>
+          <span class="hint" id="recentCount"></span>
+        </div>
+        <div class="audit-wrap">
+          <table class="audit-table" id="recentTable">
+            <thead>
+              <tr><th>Обновлено</th><th>ID</th><th>Фото</th><th>Группа</th><th>Статус</th><th>Лиц</th><th>Привязано</th><th>Распознано</th><th></th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <div class="empty" id="recentEmpty" style="display:none">Проверок пока нет.</div>
+        </div>
+        <div class="pager" id="recentPager"></div>
+      </div>
+
+      <div class="settings-card wide">
+        <div class="card-head">
+          <div class="ic"><i data-lucide="contact-round"></i></div>
+          <h3>Эталоны учеников</h3>
+        </div>
+        <p class="hint">Эталонные фото, по которым воркер узнаёт ученика на фотографиях. «Похожие» — ненайденные лица, у которых этот ученик в кандидатах.</p>
+        <div class="audit-wrap">
+          <table class="audit-table" id="refsTable">
+            <thead>
+              <tr><th>Ученик</th><th>Эталонов</th><th>Найдено на фото</th><th>Похожие</th><th></th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <div class="empty" id="refsEmpty" style="display:none">Эталонов пока нет — добавьте их в карточке ученика.</div>
+        </div>
+      </div>
+
+      <div class="settings-card wide" id="errorsCard" style="display:none">
+        <div class="card-head">
+          <div class="ic"><i data-lucide="triangle-alert"></i></div>
+          <h3>Ошибки (<span id="errorsCount">0</span>)</h3>
+        </div>
+        <p class="hint">Задания, которые не удалось обработать после всех попыток. Нажмите «Повторить ошибки», чтобы запустить их снова.</p>
+        <div class="audit-wrap">
+          <table class="audit-table" id="errorsTable">
+            <thead>
+              <tr><th>Время</th><th>ID</th><th>Фото</th><th>Группа</th><th>Попыток</th><th>Ошибка</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="settings-card wide">
+        <div class="card-head">
+          <div class="ic"><i data-lucide="scroll-text"></i></div>
+          <h3>Журнал действий</h3>
+        </div>
+        <div class="actions-row" style="margin-bottom:10px">
+          <select id="actionFilter" class="settings-input" style="max-width:260px">
+            <option value="">Все действия</option>
+            <option value="scan">Проверка и пересчёт</option>
+            <option value="refs">Эталоны учеников</option>
+            <option value="assign">Привязка лиц</option>
+            <option value="queue">Очередь</option>
+          </select>
+          <span class="hint" id="actionCount"></span>
+        </div>
+        <div class="audit-wrap">
+          <table class="audit-table" id="actionsTable">
+            <thead>
+              <tr><th>Время</th><th>Действие</th><th>Кто</th><th>Детали</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <div class="empty" id="actionsEmpty" style="display:none">Действий пока нет.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="faceJobModal">
+  <div class="edit-modal">
+    <h3 id="faceJobTitle">Задание проверки лиц</h3>
+    <img id="faceJobImage" alt="Фото">
+    <div class="data-stats" id="faceJobMeta" style="margin-top:12px"></div>
+    <div class="card-foot" style="justify-content:flex-end;gap:8px;margin-top:14px">
+      <button type="button" class="btn-primary ghost" id="faceJobCloseBtn">Закрыть</button>
+      <button type="button" class="btn-primary" id="faceJobRetryBtn">↻ Поставить в очередь заново</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script src="vendor/lucide.min.js"></script>
+<script src="js/datetime.js"></script>
+<script src="admin.js"></script>
+<script src="js/faces.js"></script>
+</body>
+</html>

@@ -69,9 +69,23 @@ async function loadGroupOptions() {
 async function loadStudentOptions() {
   if (studentsLoaded) return;
   const dl = document.getElementById('studentFilterList');
+  const fs = document.getElementById('faceStudentFilter');
   const res = await fetch(`${API}/api/students/names`, { headers: hdr() });
   const names = await res.json();
   dl.innerHTML = names.map(n => `<option value="${esc(n)}">`).join('');
+  if (fs) {
+    try {
+      const r2 = await fetch(`${API}/api/students?limit=1000`, { headers: hdr() });
+      const data = r2.ok ? await r2.json() : null;
+      const list = Array.isArray(data) ? data : (data && data.students) || [];
+      list.filter(s => !s.deleted_at).forEach(s => {
+        const o = document.createElement('option');
+        o.value = String(s.id);
+        o.textContent = s.name;
+        fs.appendChild(o);
+      });
+    } catch {}
+  }
   studentsLoaded = true;
 }
 
@@ -101,6 +115,9 @@ async function loadPhotos() {
   if (gid) p.set('group_id', gid);
   if (df) p.set('date_from', df);
   if (dt) p.set('date_to', dt);
+  const fv = document.getElementById('faceStudentFilter') ? document.getElementById('faceStudentFilter').value : '';
+  if (fv === '__unassigned__') p.set('unassigned_faces', '1');
+  else if (fv) p.set('student_id', fv);
   p.set('limit', PAGE_SIZE);
   p.set('offset', (page - 1) * PAGE_SIZE);
   const res = await fetch(`${API}/api/photos?${p}`, { headers: hdr() });
@@ -125,6 +142,7 @@ function goPage(p) {
 document.getElementById('studentFilter').addEventListener('change', () => { page = 1; loadPhotos(); });
 document.getElementById('groupFilter').addEventListener('change', () => { page = 1; loadPhotos(); });
 document.getElementById('sourceFilter').addEventListener('change', () => { page = 1; loadPhotos(); });
+document.getElementById('faceStudentFilter')?.addEventListener('change', () => { page = 1; loadPhotos(); });
 document.getElementById('dateFrom').addEventListener('change', () => { page = 1; loadPhotos(); });
 document.getElementById('dateTo').addEventListener('change', () => { page = 1; loadPhotos(); });
 document.getElementById('searchInput').addEventListener('input', () => {

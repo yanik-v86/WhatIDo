@@ -80,6 +80,8 @@ services:
       AI_PROMPT: ${AI_PROMPT:-}
       AI_REQUEST_TIMEOUT_MS: ${AI_REQUEST_TIMEOUT_MS:-120000}
       PHOTO_AI_URL: ${PHOTO_AI_URL:-http://photo-ai:8080}
+      FACE_ID_URL: ${FACE_ID_URL:-}
+      FACE_ID_TIMEOUT_MS: ${FACE_ID_TIMEOUT_MS:-30000}
       PHOTO_AI_FACE_MODEL: ${PHOTO_AI_FACE_MODEL:-gfpgan}
       PHOTO_AI_FACE_TIMEOUT_MS: ${PHOTO_AI_FACE_TIMEOUT_MS:-600000}
       NODE_ENV: production
@@ -237,6 +239,33 @@ services:
       retries: 5
       start_period: 300s
 
+  # Распознавание лиц (insightface / ArcFace, buffalo_l): детект лиц на фото групп и записей
+  # журнала, эмбеддинги для «библиотеки лиц» учеников. Сервис опционален — если FACE_ID_URL
+  # пуст или контейнер не поднят, приложение работает как обычно, фото просто не сканируются.
+  # Порт публикуется только на loopback хоста, наружу ничего не отдаётся.
+  face-id:
+    build:
+      context: ./face-id
+    container_name: face-id
+    restart: unless-stopped
+    environment:
+      FACE_ID_MODEL: ${FACE_ID_MODEL:-buffalo_l}
+      FACE_ID_MODELS_DIR: /models
+      FACE_ID_DET_SIZE: ${FACE_ID_DET_SIZE:-640,640}
+      FACE_ID_MIN_SIZE: ${FACE_ID_MIN_SIZE:-40}
+      FACE_ID_THRESHOLD: ${FACE_ID_THRESHOLD:-0.6}
+      TZ: Europe/Moscow
+    volumes:
+      - face-id-models:/models
+    ports:
+      - "127.0.0.1:5002:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys, urllib.request; r = urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5); sys.exit(0 if r.status == 200 else 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 600s
+
 
 volumes:
   pgdata:
@@ -244,3 +273,4 @@ volumes:
   photo-ai-cache:
   redis-data:
   s3-data:
+  face-id-models:

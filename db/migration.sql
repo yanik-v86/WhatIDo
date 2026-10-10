@@ -735,3 +735,37 @@ CREATE TABLE IF NOT EXISTS user_settings (
   updated_at TIMESTAMPTZ DEFAULT now(),
   PRIMARY KEY (user_id, key)
 );
+
+CREATE TABLE IF NOT EXISTS student_face_refs (
+  id SERIAL PRIMARY KEY,
+  student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  photo_path VARCHAR(255) NOT NULL,
+  embedding JSONB NOT NULL,
+  det_score REAL DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_student_face_refs_student ON student_face_refs(student_id);
+
+CREATE TABLE IF NOT EXISTS photo_faces (
+  id SERIAL PRIMARY KEY,
+  source_type VARCHAR(20) NOT NULL,
+  source_id INT NOT NULL,
+  photo_path VARCHAR(255) NOT NULL,
+  bbox JSONB NOT NULL,
+  embedding JSONB NOT NULL,
+  det_score REAL DEFAULT 0,
+  student_id INT REFERENCES students(id) ON DELETE SET NULL,
+  confidence REAL DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  updated_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_photo_faces_source ON photo_faces(source_type, source_id);
+CREATE INDEX IF NOT EXISTS idx_photo_faces_student ON photo_faces(student_id);
+CREATE INDEX IF NOT EXISTS idx_photo_faces_source_student ON photo_faces(source_type, source_id, student_id);
+
+ALTER TABLE group_photos ADD COLUMN IF NOT EXISTS face_scanned_at TIMESTAMPTZ;
+ALTER TABLE entry_photos ADD COLUMN IF NOT EXISTS face_scanned_at TIMESTAMPTZ;
+
+INSERT INTO settings (key, value) VALUES ('face_id_enabled', 'false') ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('face_id_threshold', '0.6') ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('face_scan_on_upload', 'true') ON CONFLICT (key) DO NOTHING;

@@ -137,6 +137,8 @@ async function openPhotos(groupId, groupName) {
   editingPhotoId = null;
   document.getElementById('photosTitle').textContent = `Фото — ${groupName}`;
   document.getElementById('photosModal').classList.add('open');
+  await loadAllStudents();
+  renderFaceStudentFilter();
   await loadGroupPhotos();
 }
 
@@ -149,6 +151,10 @@ async function loadGroupPhotos() {
   const p = new URLSearchParams();
   p.set('limit', PHOTO_PAGE_SIZE);
   p.set('offset', (photoPage - 1) * PHOTO_PAGE_SIZE);
+  const sel = document.getElementById('faceStudentFilter');
+  const fv = sel ? sel.value : '';
+  if (fv === '__unassigned__') p.set('unassigned_faces', '1');
+  else if (fv) p.set('student_id', fv);
   const res = await fetch(`${API}/api/groups/${currentGroupId}/photos?${p}`, { headers: hdr() });
   const data = await res.json();
   photos = data.photos;
@@ -162,21 +168,239 @@ async function loadGroupPhotos() {
 
 function goPhotoPage(p) { photoPage = p; loadGroupPhotos(); }
 
+let allStudents = [];
+let allStudentsLoaded = false;
+let faceViewer = { photoId: null, faces: [], sourceType: 'group', layout: null };
+let faceAssignFaceId = null;
+
+async function loadAllStudents() {
+  if (allStudentsLoaded) return;
+  try {
+    const res = await fetch(`${API}/api/students`, { headers: hdr() });
+    const data = res.ok ? await res.json() : null;
+    const list = Array.isArray(data) ? data : (data && data.students) || [];
+    allStudents = list
+      .filter(s => !s.deleted_at)
+      .map(s => ({ id: s.id, name: s.name, group_id: s.group_id, group_name: s.group_name || '' }));
+    allStudentsLoaded = true;
+  } catch {
+    allStudents = [];
+  }
+}
+
+function groupStudents() {
+  return allStudents.filter(s => String(s.group_id) === String(currentGroupId));
+}
+
+function renderFaceStudentFilter() {
+  const sel = document.getElementById('faceStudentFilter');
+  if (!sel) return;
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">Без фильтра</option><option value="__unassigned__">Неопознанные лица</option>';
+  groupStudents().forEach(s => {
+    const o = document.createElement('option');
+    o.value = String(s.id);
+    o.textContent = s.name;
+    sel.appendChild(o);
+  });
+  if (Array.from(sel.options).some(o => o.value === cur)) sel.value = cur;
+}
+
+async function openFaceViewer(photoId) {
+  const photo = photos.find(x => x.id === photoId);
+  if (!photo) return;
+  if (faceViewer.layout) window.removeEventListener('resize', faceViewer.layout);
+  faceViewer = { photoId, faces: [], sourceType: 'group', layout: null };
+  const body = document.getElementById('faceViewerBody');
+  body.innerHTML = '<div class="empty">Загрузка...</div>';
+  document.getElementById('faceViewerModal').classList.add('open');
+  try {
+    const res = await fetch(`${API}/api/photos/group/${photoId}/faces`, { headers: hdr() });
+    if (!res.ok) {
+      body.innerHTML = `<div class="empty">${res.status === 404 ? 'Фото не найдено' : 'Не удалось загрузить лица'}</div>`;
+      return;
+    }
+    const data = await res.json();
+    faceViewer.faces = data.faces || [];
+    renderFaceViewer(photo.photo_path);
+  } catch {
+    body.innerHTML = '<div class="empty">Не удалось загрузить лица</div>';
+  }
+}
+
+const FACE_CANDIDATE_MIN = 0.5;
+const facePct = v => Math.round((Number(v) || 0) * 100) + '%';
+
+function faceBoxesHTML(nw, nh) {
+  if (!nw || !nh) return '';
+  return faceViewer.faces.map(f => {
+    const matched = Boolean(f.student_id);
+    let cls = 'face-box face-box--unassigned';
+    let label = 'Не опознано';
+    if (matched) {
+      cls = 'face-box face-box--matched';
+      const name = f.student_name || 'Ученик';
+      label = f.manual ? name + ' · вручную' : name + ' · ' + facePct(f.confidence);
+    } else if (f.best_student_id && f.best_score >= FACE_CANDIDATE_MIN) {
+      cls = 'face-box face-box--candidate';
+      label = 'Похож: ' + (f.best_student_name || 'ученик') + ' · ' + facePct(f.best_score);
+    }
+    const px = v => (Number(v) || 0);
+    const left = (px(f.x) / nw) * 100, top = (px(f.y) / nh) * 100;
+    const width = (px(f.w) / nw) * 100, height = (px(f.h) / nh) * 100;
+    return `<button type="button" class="${cls}" data-face-box="${f.id}"
+      style="left:${left.toFixed(3)}%;top:${top.toFixed(3)}%;width:${width.toFixed(3)}%;height:${height.toFixed(3)}%"
+      title="${esc(label)}"><span class="face-box-label">${esc(label)}</span></button>`;
+  }).join('');
+}
+
+function renderFaceViewer(photoPath) {
+  if (faceViewer.layout) window.removeEventListener('resize', faceViewer.layout);
+  const body = document.getElementById('faceViewerBody');
+  body.innerHTML = `
+    <div class="face-stage" id="faceStage">
+      <img src="${API}${photoPath}" alt="" id="faceStageImg">
+      <div class="face-overlay" id="faceOverlay"></div>
+    </div>`;
+  const img = document.getElementById('faceStageImg');
+  const ov = document.getElementById('faceOverlay');
+  ov.innerHTML = '<div class="empty">Загрузка...</div>';
+  const layout = () => {
+    const nw = img.naturalWidth;
+    const nh = img.naturalHeight;
+    if (!nw || !nh) return;
+    ov.style.width = img.clientWidth + 'px';
+    ov.style.height = img.clientHeight + 'px';
+    ov.style.left = img.offsetLeft + 'px';
+    ov.style.top = img.offsetTop + 'px';
+    ov.innerHTML = faceViewer.faces.length ? faceBoxesHTML(nw, nh) : '<div class="empty">Лиц не найдено</div>';
+  };
+  if (img.complete && img.naturalWidth) layout();
+  else img.addEventListener('load', layout, { once: true });
+  window.addEventListener('resize', layout);
+  faceViewer.layout = layout;
+}
+
+function closeFaceViewer() {
+  if (faceViewer.layout) window.removeEventListener('resize', faceViewer.layout);
+  document.getElementById('faceViewerModal').classList.remove('open');
+  faceViewer = { photoId: null, faces: [], sourceType: 'group', layout: null };
+}
+
+async function openFaceAssign(faceId) {
+  await loadAllStudents();
+  faceAssignFaceId = faceId;
+  const face = faceViewer.faces.find(f => String(f.id) === String(faceId));
+  const inp = document.getElementById('faceAssignSearch');
+  inp.value = face && !face.student_id && face.best_student_id && face.best_score >= FACE_CANDIDATE_MIN
+    ? (face.best_student_name || '')
+    : '';
+  renderFaceAssignList(inp.value);
+  document.getElementById('faceAssignModal').classList.add('open');
+}
+
+function renderFaceAssignList(q) {
+  const wrap = document.getElementById('faceAssignList');
+  const needle = q.trim().toLowerCase();
+  const list = allStudents.filter(s =>
+    s.name.toLowerCase().includes(needle) || (s.group_name || '').toLowerCase().includes(needle));
+  list.sort((a, b) => {
+    const own = x => (String(x.group_id) === String(currentGroupId) ? 0 : 1);
+    if (own(a) !== own(b)) return own(a) - own(b);
+    return a.name.localeCompare(b.name, 'ru');
+  });
+  if (!list.length) {
+    wrap.innerHTML = '<div class="empty">Ученики не найдены</div>';
+    return;
+  }
+  wrap.innerHTML = list.map(s => `
+    <button type="button" class="attach-item" data-face-pick="${s.id}">
+      <span class="attach-name">${esc(s.name)}</span>
+      <span class="attach-sub">${esc(s.group_name || 'Без группы')}</span>
+    </button>
+  `).join('');
+}
+
+async function assignFace(studentId) {
+  if (!faceAssignFaceId) return;
+  try {
+    const res = await fetch(`${API}/api/photo-faces/${faceAssignFaceId}/assign`, {
+      method: 'PUT',
+      headers: { ...hdr(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ student_id: studentId }),
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      showToast(d.error || 'Не удалось сохранить привязку');
+      return;
+    }
+    showToast(studentId ? 'Лицо привязано' : 'Привязка снята');
+    document.getElementById('faceAssignModal').classList.remove('open');
+    const photoId = faceViewer.photoId;
+    if (photoId) {
+      const photo = photos.find(x => x.id === photoId);
+      const r = await fetch(`${API}/api/photos/group/${photoId}/faces`, { headers: hdr() });
+      if (r.ok && photo) {
+        const d = await r.json();
+        faceViewer.faces = d.faces || [];
+        renderFaceViewer(photo.photo_path);
+      }
+    }
+    loadGroupPhotos();
+  } catch {
+    showToast('Не удалось сохранить привязку');
+  }
+}
+
+async function scanGroupFaces() {
+  if (!currentGroupId) return;
+  const btn = document.getElementById('scanFacesBtn');
+  btn.disabled = true;
+  const label = btn.textContent;
+  btn.textContent = 'Сканируем...';
+  try {
+    const res = await fetch(`${API}/api/groups/${currentGroupId}/photos/scan-faces`, {
+      method: 'POST',
+      headers: { ...hdr(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    const data = res.ok ? await res.json() : null;
+    if (!res.ok) {
+      showToast((data && data.error) || 'Не удалось запустить сканирование');
+      return;
+    }
+    showToast(`Обработано: ${data.scanned}${data.failed ? `, ошибок: ${data.failed}` : ''}`);
+    loadGroupPhotos();
+  } catch {
+    showToast('Не удалось запустить сканирование');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+}
+
 function fmtPhotoDate(d) { return fmtDateOnlyIso(d); }
 
 function photoHTML(p) {
   const taken = p.taken_at ? `Дата: ${fmtPhotoDate(p.taken_at)}` : '';
   const uploaded = `Загружено: ${fmtDateFull(p.created_at)}`;
   const isCover = currentCover && p.photo_path === currentCover;
+  const faces = p.face_count || 0;
+  const unassigned = p.face_unassigned || 0;
+  const faceBadge = faces
+    ? `<span class="p-faces${unassigned ? ' unassigned' : ''}" data-faces-photo="${p.id}" title="Распознанных лиц: ${faces}${unassigned ? `, не опознано: ${unassigned}` : ''}">👤 ${faces}${unassigned ? ` (${unassigned})` : ''}</span>`
+    : '';
   return `
     <div class="photo-item" data-photo-id="${p.id}" data-photo-path="${esc(p.photo_path)}" draggable="true">
       <div class="drag-hint" title="Перетащите, чтобы изменить порядок">⠿</div>
       <img src="${thumbSrc(p.photo_path)}" data-img="${API}${p.photo_path}" loading="lazy" decoding="async" alt="">
+      ${faceBadge}
       <div class="p-cap">${esc(p.caption || '')}</div>
       <div class="p-date">${taken ? taken + ' · ' : ''}${uploaded}</div>
       <div class="p-actions">
         <button class="p-cover${isCover ? ' active' : ''}" data-photo-id="${p.id}" data-photo-path="${esc(p.photo_path)}" title="${isCover ? 'Текущая обложка' : 'Сделать обложкой'}" ${isCover ? 'disabled' : ''}>🖼️</button>
         <button class="p-edit" data-edit-photo="${p.id}" title="Редактировать">✎</button>
+        <button class="p-faces-btn" data-faces-photo="${p.id}" title="Лица на фото">👤</button>
         <button class="p-enhance" data-enhance-photo="${p.id}" title="Улучшить фото">✨</button>
         <button class="p-del" data-del-photo="${p.id}" title="Удалить">&times;</button>
       </div>
@@ -495,6 +719,11 @@ document.getElementById('photoGrid').addEventListener('dragend', e => {
 document.getElementById('photoGrid').addEventListener('drop', e => e.preventDefault());
 
 document.getElementById('photoGrid').addEventListener('click', async e => {
+  const facesBtn = e.target.closest('[data-faces-photo]');
+  if (facesBtn) {
+    openFaceViewer(parseInt(facesBtn.dataset.facesPhoto, 10));
+    return;
+  }
   const coverBtn = e.target.closest('.p-cover');
   if (coverBtn) {
     const photoId = parseInt(coverBtn.dataset.photoId, 10);
@@ -1241,6 +1470,24 @@ document.getElementById('photoHistoryModal')?.addEventListener('click', e => {
   if (e.target === e.currentTarget) e.currentTarget.classList.remove('open');
 });
 document.getElementById('imgModal')?.addEventListener('click', e => e.currentTarget.classList.remove('open'));
+document.getElementById('scanFacesBtn')?.addEventListener('click', scanGroupFaces);
+document.getElementById('faceStudentFilter')?.addEventListener('change', () => { photoPage = 1; loadGroupPhotos(); });
+document.getElementById('faceViewerCloseBtn')?.addEventListener('click', closeFaceViewer);
+document.getElementById('faceViewerModal')?.addEventListener('click', e => { if (e.target === e.currentTarget) closeFaceViewer(); });
+document.getElementById('faceViewerBody')?.addEventListener('click', e => {
+  const box = e.target.closest('[data-face-box]');
+  if (!box) return;
+  openFaceAssign(parseInt(box.dataset.faceBox, 10));
+});
+document.getElementById('faceAssignCancelBtn')?.addEventListener('click', () => document.getElementById('faceAssignModal').classList.remove('open'));
+document.getElementById('faceAssignModal')?.addEventListener('click', e => { if (e.target === e.currentTarget) document.getElementById('faceAssignModal').classList.remove('open'); });
+document.getElementById('faceAssignList')?.addEventListener('click', e => {
+  const pick = e.target.closest('[data-face-pick]');
+  if (!pick) return;
+  assignFace(parseInt(pick.dataset.facePick, 10));
+});
+document.getElementById('faceUnassignBtn')?.addEventListener('click', () => assignFace(0));
+document.getElementById('faceAssignSearch')?.addEventListener('input', e => renderFaceAssignList(e.target.value));
 document.getElementById('photoHistoryList')?.addEventListener('click', e => {
   const rollbackBtn = e.target.closest('[data-job-rollback]');
   if (rollbackBtn) { rollbackPhotoJob(parseInt(rollbackBtn.dataset.jobRollback, 10)); return; }

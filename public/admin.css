@@ -263,6 +263,37 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 .pf-del{position:absolute;top:4px;right:4px;width:20px;height:20px;border:none;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:.7rem;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
 .pf-del:hover{background:#ef4444}
 
+/* --- Библиотека лиц --- */
+.face-refs{display:flex;flex-wrap:wrap;gap:10px;min-height:34px;align-items:center}
+.face-ref{position:relative;width:88px;height:88px;border-radius:10px;overflow:hidden;border:2px solid var(--border);flex:0 0 auto}
+.face-ref img{width:100%;height:100%;object-fit:cover;display:block}
+.face-ref .pf-del{position:absolute;top:4px;right:4px;width:20px;height:20px;border:none;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:.7rem;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.face-ref .pf-del:hover{background:#ef4444}
+.face-shot{position:relative;width:104px;height:78px;border-radius:8px;overflow:hidden;border:1px solid var(--border);flex:0 0 auto}
+.face-shot img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
+.face-shot a.face-src{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.6);color:#fff;font-size:.6rem;font-weight:600;padding:1px 5px;border-radius:5px;text-decoration:none}
+.face-box{position:absolute;border:2px solid rgba(148,163,184,.9);border-radius:4px;cursor:pointer;box-sizing:border-box}
+.face-box:hover{border-color:#fff}
+.face-box--unassigned{background:rgba(148,163,184,.18);border-style:dashed}
+.face-box--candidate{background:rgba(245,158,11,.14);border-color:#f59e0b;border-style:dotted}
+.face-box--matched{background:rgba(59,130,246,.16);border-color:#3b82f6}
+.face-box-label{position:absolute;left:-2px;top:-1.35em;background:#3b82f6;color:#fff;font-size:.62rem;font-weight:600;padding:1px 5px;border-radius:4px;white-space:nowrap}
+.face-box--unassigned .face-box-label{background:rgba(71,85,105,.92)}
+.face-box--candidate .face-box-label{background:rgba(180,83,9,.94)}
+.face-overlay{position:absolute;inset:0;pointer-events:none}
+.face-stage{position:relative;display:inline-block;line-height:0;max-width:100%}
+.face-stage img{max-width:100%;max-height:74vh;display:block}
+.face-stage .face-box{pointer-events:auto}
+.face-empty{color:var(--muted);font-size:.78rem}
+.btn-primary.ghost.spinning svg{animation:spin 1s linear infinite}
+.p-faces{position:absolute;left:8px;top:8px;background:rgba(15,23,42,.72);color:#e2e8f0;font-size:.68rem;font-weight:700;padding:2px 7px;border-radius:999px;pointer-events:none}
+.p-faces.unassigned{background:#b45309;color:#fff}
+.p-faces-btn{background:none;border:none;color:var(--accent);cursor:pointer;font-size:.9rem;padding:2px 4px}
+.attach-item{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px;cursor:pointer}
+.attach-item:hover{border-color:var(--accent)}
+.attach-name{font-size:.84rem;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.attach-sub{margin-left:auto;flex:0 0 auto;max-width:45%;font-size:.72rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
 /* --- Фото группы (хронология) --- */
 .group-cover{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;display:block;background:var(--bg)}
 .group-cover:hover{opacity:.9}

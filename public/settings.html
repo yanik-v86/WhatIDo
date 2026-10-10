@@ -31,6 +31,7 @@
         <a href="#sec-notify" data-nav="sec-notify"><i data-lucide="bell"></i> Уведомления</a>
         <a href="#sec-ai" data-nav="sec-ai"><i data-lucide="bot"></i> ИИ</a>
         <a href="#sec-lesson-ai" data-nav="sec-lesson-ai"><i data-lucide="notebook-pen"></i> Шаблон отчёта</a>
+        <a href="#sec-faces" data-nav="sec-faces"><i data-lucide="scan-face"></i> Библиотека лиц</a>
         <a href="#sec-notes-ai" data-nav="sec-notes-ai"><i data-lucide="sticky-note"></i> Заголовки заметок</a>
         <a href="#sec-backup" data-nav="sec-backup"><i data-lucide="database"></i> Бэкапы</a>
         <a href="#sec-trash" data-nav="sec-trash"><i data-lucide="trash-2"></i> Корзина</a>
@@ -207,6 +208,33 @@
           <label for="lessonAiPrompt">Шаблон и правила</label>
           <textarea id="lessonAiPrompt" class="settings-input mono" rows="12" spellcheck="false"></textarea>
           <span class="hint">Пусто — будет подставлен шаблон по умолчанию</span>
+        </div>
+      </div>
+
+      <div class="settings-card" id="sec-faces">
+        <div class="card-head">
+          <div class="ic"><i data-lucide="scan-face"></i></div>
+          <h3>Библиотека лиц</h3>
+        </div>
+        <p class="hint">Сервис <b>face-id</b> ищет лица на фото групп и записей журнала, сравнивает их с эталонными фото учеников и позволяет привязать лицо к ученику вручную. Если <code>FACE_ID_URL</code> не задан или контейнер не запущен, распознавание отключено — остальная функциональность приложения не меняется.</p>
+        <label class="toggle">
+          <input type="checkbox" id="faceIdEnabled">
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          <span class="toggle-text"><b>Распознавать лица на фото</b><small>Эталоны задаются в карточке ученика — «Библиотека лиц»</small></span>
+        </label>
+        <label class="toggle">
+          <input type="checkbox" id="faceScanOnUpload">
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          <span class="toggle-text"><b>Сканировать сразу при загрузке фото</b><small>В фоне, не задерживая ответ. Недосканированные фото добираются кнопкой «Найти лица»</small></span>
+        </label>
+        <div class="settings-field">
+          <label for="faceIdThreshold">Порог совпадения (косинусное сходство)</label>
+          <input type="number" id="faceIdThreshold" class="settings-input" min="0.3" max="0.99" step="0.01">
+          <span class="hint">0.3–0.99. Выше — строже: меньше ложных совпадений, но выше шанс не узнать ученика. Ручная привязка доступна всегда</span>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:4px">
+          <button type="button" class="btn-primary ghost" id="faceRematchBtn"><i data-lucide="refresh-cw"></i> Пересчитать лица по всем фото</button>
+          <span class="hint" id="faceRematchHint">Сопоставляет уже найденные лица с эталонами — сервис face-id не нужен, работает по сохранённым эмбеддингам. Запускается автоматически после добавления эталона. Ручные привязки не трогает.</span>
         </div>
       </div>
 

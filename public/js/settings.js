@@ -286,6 +286,12 @@ async function loadSettings() {
   document.getElementById('lessonAiEnabled').checked = s.lesson_ai_enabled !== 'false';
   document.getElementById('lessonAiPrompt').value = s.lesson_ai_prompt || '';
   document.getElementById('notesAiEnabled').checked = s.notes_ai_enabled !== 'false';
+  const fe = document.getElementById('faceIdEnabled');
+  const fsu = document.getElementById('faceScanOnUpload');
+  const fth = document.getElementById('faceIdThreshold');
+  if (fe) fe.checked = s.face_id_enabled === 'true';
+  if (fsu) fsu.checked = s.face_scan_on_upload !== 'false';
+  if (fth) fth.value = s.face_id_threshold || '0.6';
   document.getElementById('shareShowMessage').checked = s.share_show_student_message === 'true';
   document.getElementById('shareShowDate').checked = s.share_show_entry_date === 'true';
   document.getElementById('shareShowNames').checked = s.share_show_student_names !== 'false';
@@ -892,6 +898,9 @@ async function saveSettings() {
         lesson_ai_enabled: document.getElementById('lessonAiEnabled').checked ? 'true' : 'false',
         lesson_ai_prompt: document.getElementById('lessonAiPrompt').value.trim(),
         notes_ai_enabled: document.getElementById('notesAiEnabled').checked ? 'true' : 'false',
+        face_id_enabled: (document.getElementById('faceIdEnabled') || {}).checked ? 'true' : 'false',
+        face_scan_on_upload: (document.getElementById('faceScanOnUpload') || {}).checked ? 'true' : 'false',
+        face_id_threshold: String((document.getElementById('faceIdThreshold') || {}).value || '0.6').trim(),
         share_show_student_message: document.getElementById('shareShowMessage').checked ? 'true' : 'false',
         share_show_entry_date: document.getElementById('shareShowDate').checked ? 'true' : 'false',
         share_show_student_names: document.getElementById('shareShowNames').checked ? 'true' : 'false',
@@ -1067,6 +1076,27 @@ if (photoAiRefreshBtn) photoAiRefreshBtn.addEventListener('click', () => loadPho
 
 const photoAiDevicePref = document.getElementById('photoAiDevicePref');
 if (photoAiDevicePref) photoAiDevicePref.addEventListener('change', () => renderPhotoAiStatus());
+
+const faceRematchBtn = document.getElementById('faceRematchBtn');
+if (faceRematchBtn) faceRematchBtn.addEventListener('click', async () => {
+  const hint = document.getElementById('faceRematchHint');
+  faceRematchBtn.classList.add('spinning');
+  faceRematchBtn.disabled = true;
+  if (hint) hint.textContent = 'Считаю сходство...';
+  try {
+    const res = await fetch(`${API}/api/faces/rematch`, { method: 'POST', headers: hdr() });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { showError(d.error || 'Не удалось пересчитать лица'); if (hint) hint.textContent = 'Ошибка пересчёта'; return; }
+    showToast(`Пересчитано лиц: ${d.scanned}, привязано: ${d.matched}`);
+    if (hint) hint.textContent = `Готово: просмотрено ${d.scanned}, привязано ${d.matched} (порог ${d.threshold})`;
+  } catch {
+    showError('Не удалось пересчитать лица');
+    if (hint) hint.textContent = 'Ошибка пересчёта';
+  } finally {
+    faceRematchBtn.classList.remove('spinning');
+    faceRematchBtn.disabled = false;
+  }
+});
 
 const notifyTestBtn = document.getElementById('notifyTestBtn');
 if (notifyTestBtn) notifyTestBtn.addEventListener('click', async () => {

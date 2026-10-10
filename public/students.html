@@ -207,6 +207,19 @@
           <span class="hint">Клик по фото — сделать главным. Можно вставить из буфера обмена (Ctrl+V)</span>
         </div>
       </div>
+      <div class="settings-field" style="grid-column:1/-1">
+        <label>Библиотека лиц — эталонные фото для распознавания</label>
+        <div class="face-refs" id="faceRefsList"></div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px">
+          <input type="file" id="faceRefFile" accept="image/*" hidden>
+          <button type="button" class="btn-primary ghost" id="faceRefAddBtn">Добавить эталон</button>
+          <span class="hint">1–2 фото анфас при хорошем свете. Лицо на фото ищет сервис face-id.</span>
+        </div>
+      </div>
+      <div class="settings-field" style="grid-column:1/-1">
+        <label>Фото с учеником (по распознаванию лиц)</label>
+        <div class="face-refs" id="facePhotosList"></div>
+      </div>
       <div style="grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px">
         <button type="button" class="btn-primary ghost" id="profileDataCancelBtn">Отмена</button>
         <button type="submit" class="btn-primary">Сохранить</button>

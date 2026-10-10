@@ -245,21 +245,249 @@ async function exportStudentProfile(id) {
 
 let profileDataId = null;
 let profilePhotos = [];
+let pfState = null;
+let pfBaseline = '';
+let pfActiveTab = 'general';
+
+const PF_CONTACT_ICONS = ['mail', 'send', 'phone', 'github', 'globe', 'link', 'at-sign'];
+
+function pfE(s) {
+  return esc(s === null || s === undefined ? '' : String(s)).replace(/"/g, '&quot;');
+}
+
+function pfBlankState() {
+  return { tags: [], contacts: [], skills: [], achievements: [], experience: [], education: [] };
+}
+
+function pfStr(v) {
+  return v === null || v === undefined ? '' : String(v);
+}
+
+function pfInt(v) {
+  const s = pfStr(v).trim();
+  if (!s) return null;
+  const n = Number(s);
+  return Number.isInteger(n) ? n : NaN;
+}
+
+function pfInput(kind, i, f, row, o) {
+  const cls = `pf-f${o.span ? ' ' + o.span : ''}`;
+  return `<label class="${cls}"><span>${esc(o.label)}</span>` +
+    `<input type="text" data-pf="${kind}.${i}.${f}" value="${pfE(row[f])}" placeholder="${pfE(o.ph || '')}"${o.max ? ` maxlength="${o.max}"` : ''}></label>`;
+}
+
+function pfNum(kind, i, f, row, o) {
+  const cls = `pf-f${o.span ? ' ' + o.span : ''}`;
+  return `<label class="${cls}"><span>${esc(o.label)}</span>` +
+    `<input type="text" inputmode="numeric" data-pf-num data-pf="${kind}.${i}.${f}" value="${pfE(row[f])}" placeholder="0–100"></label>`;
+}
+
+function pfArea(kind, i, f, row, o) {
+  return `<label class="pf-f pf-row-wide"><span>${esc(o.label)}</span>` +
+    `<textarea data-pf="${kind}.${i}.${f}" placeholder="${pfE(o.ph || '')}"${o.max ? ` maxlength="${o.max}"` : ''}>${esc(pfStr(row[f]))}</textarea></label>`;
+}
+
+function pfDel() {
+  return `<button type="button" class="icon-btn pf-row-del" data-pf-del title="Удалить строку"><i data-lucide="trash-2"></i></button>`;
+}
+
+function pfMeter(kind, i, field, raw) {
+  const n = Number(pfStr(raw).trim());
+  const w = pfStr(raw).trim() !== '' && Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0;
+  return `<div class="pf-meter pf-row-wide" data-pf-meter="${kind}.${i}.${field}"><i style="width:${w}%"></i></div>`;
+}
+
+function pfErr(text) {
+  return `<span class="pf-err">${esc(text)}</span>`;
+}
+
+function pfRenderSkills() {
+  const wrap = document.getElementById('pfSkills');
+  if (!wrap) return;
+  wrap.innerHTML = pfState.skills.map((s, i) => `
+    <div class="pf-row" data-pf-kind="skills" data-pf-idx="${i}">
+      <div class="pf-row-head pf-row-wide">Навык ${i + 1}</div>
+      ${pfInput('skills', i, 'group', s, { label: 'Группа', span: 'pf-mid', ph: 'Вёрстка', max: 80 })}
+      ${pfInput('skills', i, 'name', s, { label: 'Навык', span: 'pf-media-lg', ph: 'HTML5 · семантика', max: 120 })}
+      ${pfInput('skills', i, 'level', s, { label: 'Уровень', span: 'pf-mid', ph: 'Изучен', max: 40 })}
+      ${pfNum('skills', i, 'value', s, { label: 'Прогресс, %', span: 'pf-mid' })}
+      ${pfMeter('skills', i, 'value', s.value)}
+      ${pfDel()}
+      ${pfErr('Прогресс — целое число от 0 до 100')}
+    </div>`).join('');
+}
+
+function pfRenderAchievements() {
+  const wrap = document.getElementById('pfAchievements');
+  if (!wrap) return;
+  wrap.innerHTML = pfState.achievements.map((a, i) => `
+    <div class="pf-row" data-pf-kind="achievements" data-pf-idx="${i}">
+      ${pfInput('achievements', i, 'value', { value: a }, { label: 'Достижение', span: 'pf-row-wide', ph: 'Победа на хакатоне Digital City', max: 200 })}
+      ${pfDel()}
+    </div>`).join('');
+}
+
+function pfRenderExperience() {
+  const wrap = document.getElementById('pfExperience');
+  if (!wrap) return;
+  wrap.innerHTML = pfState.experience.map((e, i) => `
+    <div class="pf-row" data-pf-kind="experience" data-pf-idx="${i}">
+      <div class="pf-row-head pf-row-wide">Проект / место работы ${i + 1}</div>
+      ${pfInput('experience', i, 'title', e, { label: 'Заголовок', span: 'pf-row-wide', ph: 'Хакатон Digital City', max: 160 })}
+      ${pfInput('experience', i, 'company', e, { label: 'Организация', span: 'pf-media-lg', max: 160 })}
+      ${pfInput('experience', i, 'period', e, { label: 'Период', span: 'pf-media-lg', ph: 'Март 2024', max: 80 })}
+      ${pfInput('experience', i, 'date', e, { label: 'Дата', span: 'pf-mid', ph: '03.2024', max: 40 })}
+      ${pfInput('experience', i, 'badge', e, { label: 'Бейдж', span: 'pf-mid', ph: '2 место', max: 40 })}
+      ${pfArea('experience', i, 'description', e, { label: 'Описание', ph: 'Прототип карты заявок', max: 800 })}
+      ${pfInput('experience', i, 'tags', e, { label: 'Теги через запятую', span: 'pf-row-wide', ph: 'Vue 3, Leaflet', max: 400 })}
+      ${pfDel()}
+    </div>`).join('');
+}
+
+function pfRenderEducation() {
+  const wrap = document.getElementById('pfEducation');
+  if (!wrap) return;
+  wrap.innerHTML = pfState.education.map((m, i) => `
+    <div class="pf-row" data-pf-kind="education" data-pf-idx="${i}">
+      <div class="pf-row-head pf-row-wide">Модуль ${i + 1}</div>
+      ${pfInput('education', i, 'module', m, { label: 'Тема модуля', span: 'pf-media-lg', ph: 'JavaScript: основы языка', max: 200 })}
+      ${pfNum('education', i, 'progress', m, { label: 'Прогресс, %', span: 'pf-mid' })}
+      ${pfInput('education', i, 'grade', m, { label: 'Оценка', span: 'pf-mid', ph: '4,7', max: 80 })}
+      ${pfInput('education', i, 'teacher', m, { label: 'Преподаватель', span: 'pf-media-lg', max: 150 })}
+      ${pfMeter('education', i, 'progress', m.progress)}
+      ${pfDel()}
+      ${pfErr('Прогресс — целое число от 0 до 100')}
+    </div>`).join('');
+}
+
+function pfContactIconOptions(current) {
+  const list = current && !PF_CONTACT_ICONS.includes(current) ? [current, ...PF_CONTACT_ICONS] : PF_CONTACT_ICONS;
+  return list.map(n => `<option value="${pfE(n)}"${current === n ? ' selected' : ''}>${esc(n)}</option>`).join('');
+}
+
+function pfRenderContacts() {
+  const wrap = document.getElementById('pfContacts');
+  if (!wrap) return;
+  wrap.innerHTML = pfState.contacts.map((c, i) => `
+    <div class="pf-row" data-pf-kind="contacts" data-pf-idx="${i}">
+      <label class="pf-f pf-mid"><span>Иконка</span>
+        <select data-pf="contacts.${i}.icon">${pfContactIconOptions(c.icon)}</select>
+      </label>
+      ${pfInput('contacts', i, 'label', c, { label: 'Подпись', span: 'pf-media-lg', ph: '@nickname', max: 120 })}
+      ${pfInput('contacts', i, 'href', c, { label: 'Ссылка', span: 'pf-media-lg', ph: 'https://t.me/nickname', max: 500 })}
+      ${pfDel()}
+      ${pfErr('Ссылка должна начинаться с http://, https://, mailto:, tel:, / или # — либо быть email')}
+    </div>`).join('');
+}
+
+function pfRenderTags() {
+  const wrap = document.getElementById('pfTags');
+  if (!wrap) return;
+  wrap.innerHTML = pfState.tags.map((t, i) => `
+    <span class="pf-chip">${esc(t)}<button type="button" data-pf-tag-del="${i}" title="Убрать тег">✕</button></span>`).join('');
+}
+
+function pfRenderCounts() {
+  const set = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = n ? String(n) : ''; };
+  set('pfCountSkills', pfState.skills.length);
+  set('pfCountAbout', pfState.achievements.length + pfState.experience.length + pfState.education.length);
+  set('pfCountContacts', pfState.contacts.length);
+}
+
+function pfRenderAll() {
+  pfRenderTags();
+  pfRenderSkills();
+  pfRenderAchievements();
+  pfRenderExperience();
+  pfRenderEducation();
+  pfRenderContacts();
+  pfRenderCounts();
+  renderIcons();
+}
+
+function pfUpdateMeters() {
+  document.querySelectorAll('#profileDataModal [data-pf-meter]').forEach(m => {
+    const input = document.querySelector(`#profileDataModal [data-pf="${m.dataset.pfMeter}"]`);
+    if (!input) return;
+    const s = input.value.trim();
+    const n = Number(s);
+    const w = s !== '' && Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0;
+    const bar = m.firstElementChild;
+    if (bar) bar.style.width = w + '%';
+  });
+}
+
+function pfUpdateCounters() {
+  const pair = (id, max) => {
+    const el = document.getElementById(id);
+    const inp = document.getElementById(id.replace('Count', ''));
+    if (!el || !inp) return;
+    const n = inp.value.length;
+    el.textContent = `${n} / ${max}`;
+    el.classList.toggle('warn', n > max * 0.9);
+  };
+  pair('pfBioCount', 2000);
+  pair('pfQuoteCount', 300);
+}
+
+function pfSetTab(tab) {
+  pfActiveTab = tab;
+  document.querySelectorAll('#pfTabs .pf-tab').forEach(b => b.classList.toggle('is-active', b.dataset.pfTab === tab));
+  document.querySelectorAll('#profileDataModal .pf-pane').forEach(p => p.classList.toggle('is-active', p.dataset.pfPane === tab));
+  const body = document.querySelector('#profileDataModal .pf-body');
+  if (body) body.scrollTop = 0;
+}
+
+function pfMarkDirty() {
+  const st = document.getElementById('pfSaveHint');
+  if (!st || !pfState) return;
+  const dirty = JSON.stringify(collectProfile()) !== pfBaseline;
+  st.classList.toggle('dirty', dirty);
+  st.innerHTML = dirty ? '<i data-lucide="triangle-alert"></i>Есть несохранённые изменения' : '';
+  if (dirty) renderIcons();
+}
+
+function pfRenderHeadAvatar(photoPath, name) {
+  const el = document.getElementById('pfHeadAvatar');
+  if (!el) return;
+  if (photoPath) el.innerHTML = `<img src="${esc(thumbSrc(photoPath))}" alt="">`;
+  else el.textContent = studentInitials(name);
+}
 
 function openProfileData(id) {
   profileDataId = id;
+  pfState = pfBlankState();
+  const known = allStudents.find(s => s.id === id);
+  document.getElementById('profileDataTitle').textContent = (known && known.name) || 'Загрузка…';
+  pfRenderHeadAvatar('', known && known.name);
+  pfRenderAll();
+  pfUpdateCounters();
+  pfSetTab('general');
+  const saveBtn = document.getElementById('profileDataSaveBtn');
+  saveBtn.disabled = true;
+  document.getElementById('profileDataModal').classList.add('open');
   loadGroupOptions();
   loadStudentPhotos(id);
   fetch(`${API}/api/students/${id}/profile`, { headers: hdr() })
     .then(r => (r.ok ? r.json() : Promise.reject(new Error('load'))))
-    .then(data => fillProfileForm(data.profile, data.name, data.photo_path))
-    .catch(() => fillProfileForm(null, '', ''));
-  document.getElementById('profileDataModal').classList.add('open');
+    .then(data => {
+      fillProfileForm(data.profile, data.name, data.photo_path);
+      saveBtn.disabled = false;
+    })
+    .catch(() => {
+      fillProfileForm(null, (known && known.name) || 'Профиль ученика', '');
+      showToast('Не удалось загрузить профиль, сохранение недоступно', true);
+    });
 }
 
-function closeProfileData() {
+function closeProfileData(skipCheck) {
+  if (!skipCheck && pfState && JSON.stringify(collectProfile()) !== pfBaseline) {
+    if (!confirm('Есть несохранённые изменения. Закрыть без сохранения?')) return false;
+  }
   document.getElementById('profileDataModal').classList.remove('open');
   profileDataId = null;
+  pfState = null;
+  return true;
 }
 
 async function openStudentFaces(id, name) {
@@ -488,15 +716,16 @@ function renderStudentPhotos() {
   const wrap = document.getElementById('pfPhotos');
   if (!wrap) return;
   const main = document.getElementById('pfPhoto').value.trim();
+  pfRenderHeadAvatar(main, document.getElementById('profileDataTitle').textContent);
   if (!profilePhotos.length) {
-    wrap.innerHTML = '<span class="hint" style="margin:0">Пока нет загруженных фото</span>';
+    wrap.innerHTML = '<span class="pf-empty">Пока нет загруженных фото</span>';
     return;
   }
   wrap.innerHTML = profilePhotos.map(p => `
     <div class="pf-photo${p.photo_path === main ? ' main' : ''}" data-pf-set="${p.id}" title="Сделать главным">
-      <img src="${esc(p.photo_path)}" alt="" loading="lazy">
+      <img src="${esc(thumbSrc(p.photo_path))}" alt="" loading="lazy">
       ${p.photo_path === main ? '<span class="pf-badge">Главная</span>' : ''}
-      <button type="button" class="pf-del" data-pf-del="${p.id}" title="Удалить фото">✕</button>
+      <button type="button" class="pf-del" data-pf-del-photo="${p.id}" title="Удалить фото">✕</button>
     </div>
   `).join('');
 }
@@ -504,7 +733,7 @@ function renderStudentPhotos() {
 async function uploadStudentPhoto(file) {
   if (!profileDataId || !file) return;
   if (!file.type.startsWith('image/')) {
-    alert('Можно загружать только изображения');
+    showToast('Можно загружать только изображения', true);
     return;
   }
   showToast('Загружаем фото...');
@@ -518,10 +747,10 @@ async function uploadStudentPhoto(file) {
       showToast('Фото загружено');
     } else {
       const e = await res.json().catch(() => ({}));
-      alert(e.error || 'Не удалось загрузить фото');
+      showToast(e.error || 'Не удалось загрузить фото', true);
     }
   } catch (err) {
-    alert('Ошибка при загрузке фото');
+    showToast('Ошибка при загрузке фото', true);
   }
 }
 
@@ -537,10 +766,10 @@ async function setMainStudentPhoto(pid) {
       showToast('Главное фото обновлено');
     } else {
       const e = await res.json().catch(() => ({}));
-      alert(e.error || 'Не удалось выбрать главное фото');
+      showToast(e.error || 'Не удалось выбрать главное фото', true);
     }
   } catch (err) {
-    alert('Ошибка при выборе главного фото');
+    showToast('Ошибка при выборе главного фото', true);
   }
 }
 
@@ -555,65 +784,100 @@ async function delStudentPhoto(pid) {
       showToast('Фото удалено');
     } else {
       const e = await res.json().catch(() => ({}));
-      alert(e.error || 'Не удалось удалить фото');
+      showToast(e.error || 'Не удалось удалить фото', true);
     }
   } catch (err) {
-    alert('Ошибка при удалении фото');
+    showToast('Ошибка при удалении фото', true);
   }
 }
 
 function fillProfileForm(profile, name, photoPath) {
   const p = profile || {};
+  if (!pfState) pfState = pfBlankState();
   const set = (id, v) => { document.getElementById(id).value = v === null || v === undefined ? '' : String(v); };
   document.getElementById('profileDataTitle').textContent = name || 'Профиль ученика';
+  pfRenderHeadAvatar(photoPath, name);
   set('pfRole', p.role); set('pfStatus', p.status); set('pfStatusNote', p.status_note);
   set('pfCity', p.city); set('pfMentor', p.mentor); set('pfJoined', p.joined);
   set('pfBio', p.bio); set('pfQuote', p.quote);
-  set('pfTags', (p.tags || []).join(', '));
-  set('pfContacts', (p.contacts || []).map(c => [c.icon || 'link', c.label, c.href || ''].join(' | ')).join('\n'));
-  set('pfAchievements', (p.achievements || []).join('\n'));
-  set('pfSkills', (p.skills || []).map(s => [s.group || 'Навыки', s.name, s.level || '', s.value === null || s.value === undefined ? '' : s.value].join(' | ')).join('\n'));
-  set('pfExperience', (p.experience || []).map(e => [e.title, e.company || '', e.period || '', e.date || '', e.badge || '', e.description || '', (e.tags || []).join(',')].join(' | ')).join('\n'));
-  set('pfEducation', (p.education || []).map(m => [m.module, m.progress === null || m.progress === undefined ? '' : m.progress, m.grade || '', m.teacher || ''].join(' | ')).join('\n'));
+  pfState.tags = (p.tags || []).slice();
+  pfState.contacts = (p.contacts || []).map(c => ({ icon: c.icon || 'link', label: c.label || '', href: c.href || '' }));
+  pfState.skills = (p.skills || []).map(s => ({
+    group: s.group || 'Навыки', name: s.name || '', level: s.level || '',
+    value: s.value === null || s.value === undefined ? '' : String(s.value),
+  }));
+  pfState.achievements = (p.achievements || []).slice();
+  pfState.experience = (p.experience || []).map(e => ({
+    title: e.title || '', company: e.company || '', period: e.period || '', date: e.date || '',
+    badge: e.badge || '', description: e.description || '', tags: (e.tags || []).join(', '),
+  }));
+  pfState.education = (p.education || []).map(m => ({
+    module: m.module || '',
+    progress: m.progress === null || m.progress === undefined ? '' : String(m.progress),
+    grade: m.grade || '', teacher: m.teacher || '',
+  }));
   set('pfPhoto', photoPath || '');
+  document.getElementById('pfTagsInput').value = '';
+  pfRenderAll();
+  pfUpdateCounters();
+  pfBaseline = JSON.stringify(collectProfile());
+  pfMarkDirty();
+}
+
+const PF_HREF_RE = /^(https?:\/\/|mailto:|tel:|\/|#)/i;
+const PF_EMAIL_RE = /^[\w.+-]+@[\w-]+\.[\w.-]{2,}$/;
+
+function pfValidHref(v) {
+  const s = String(v || '').trim();
+  if (!s || s.length > 500) return true;
+  return PF_HREF_RE.test(s) || PF_EMAIL_RE.test(s);
+}
+
+function pfValidate() {
+  let firstBad = null;
+  document.querySelectorAll('#profileDataModal .pf-row').forEach(row => {
+    let bad = '';
+    const num = row.querySelector('[data-pf-num]');
+    if (num && num.value.trim() !== '' && Number.isNaN(pfInt(num.value))) bad = 'Прогресс — целое число от 0 до 100';
+    if (!bad) {
+      const href = row.querySelector('[data-pf$=".href"]');
+      if (href && !pfValidHref(href.value)) bad = 'Ссылка должна начинаться с http://, https://, mailto:, tel:, / или # — либо быть email';
+    }
+    row.classList.toggle('is-invalid', !!bad);
+    const control = row.querySelector('[data-pf-num]') || row.querySelector('[data-pf$=".href"]');
+    if (control) control.classList.toggle('invalid', !!bad);
+    if (bad && !firstBad) firstBad = row;
+  });
+  return firstBad;
 }
 
 function collectProfile() {
-  const val = id => document.getElementById(id).value.trim();
-  const lines = id => val(id).split('\n').map(s => s.trim()).filter(Boolean);
-  const cols = line => line.split('|').map(s => s.trim());
-  const intOrNull = s => (s === '' || s === null || s === undefined ? null : Number(s));
+  if (!pfState) return null;
+  const val = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+  const tr = s => { const v = String(s === null || s === undefined ? '' : s).trim(); return v || null; };
   const out = {
-    role: val('pfRole') || null,
-    status: val('pfStatus') || null,
-    status_note: val('pfStatusNote') || null,
-    city: val('pfCity') || null,
-    mentor: val('pfMentor') || null,
-    joined: val('pfJoined') || null,
-    bio: val('pfBio') || null,
-    quote: val('pfQuote') || null,
-    tags: val('pfTags') ? val('pfTags').split(',').map(s => s.trim()).filter(Boolean) : [],
-    contacts: lines('pfContacts').map(l => {
-      const c = cols(l);
-      return { icon: c[0] || 'link', label: c[1] || '', href: c[2] || '' };
-    }).filter(c => c.label),
-    achievements: lines('pfAchievements'),
-    skills: lines('pfSkills').map(l => {
-      const c = cols(l);
-      return { group: c[0] || 'Навыки', name: c[1] || '', level: c[2] || null, value: intOrNull(c[3]) };
-    }).filter(s => s.name),
-    experience: lines('pfExperience').map(l => {
-      const c = cols(l);
-      return {
-        title: c[0] || '', company: c[1] || null, period: c[2] || null, date: c[3] || null,
-        badge: c[4] || null, description: c[5] || null,
-        tags: c[6] ? c[6].split(',').map(s => s.trim()).filter(Boolean) : [],
-      };
-    }).filter(e => e.title),
-    education: lines('pfEducation').map(l => {
-      const c = cols(l);
-      return { module: c[0] || '', progress: intOrNull(c[1]), grade: c[2] || null, teacher: c[3] || null };
-    }).filter(m => m.module),
+    role: tr(val('pfRole')),
+    status: tr(val('pfStatus')),
+    status_note: tr(val('pfStatusNote')),
+    city: tr(val('pfCity')),
+    mentor: tr(val('pfMentor')),
+    joined: tr(val('pfJoined')),
+    bio: tr(val('pfBio')),
+    quote: tr(val('pfQuote')),
+    tags: pfState.tags.slice(),
+    contacts: pfState.contacts.map(c => ({ icon: c.icon || 'link', label: tr(c.label), href: tr(c.href) })).filter(c => c.label),
+    achievements: pfState.achievements.map(a => String(a || '').trim()).filter(Boolean),
+    skills: pfState.skills.map(s => ({
+      group: tr(s.group) || 'Навыки', name: tr(s.name), level: tr(s.level), value: pfInt(s.value),
+    })).filter(s => s.name),
+    experience: pfState.experience.map(e => ({
+      title: tr(e.title), company: tr(e.company), period: tr(e.period), date: tr(e.date),
+      badge: tr(e.badge), description: tr(e.description),
+      tags: String(e.tags || '').split(',').map(s => s.trim()).filter(Boolean),
+    })).filter(e => e.title),
+    education: pfState.education.map(m => ({
+      module: tr(m.module), progress: pfInt(m.progress), grade: tr(m.grade), teacher: tr(m.teacher),
+    })).filter(m => m.module),
   };
   const hasData = Object.keys(out).some(k => (Array.isArray(out[k]) ? out[k].length : out[k]));
   return hasData ? out : null;
@@ -622,6 +886,17 @@ function collectProfile() {
 async function saveProfileData(e) {
   e.preventDefault();
   if (!profileDataId) return;
+  const bad = pfValidate();
+  if (bad) {
+    pfSetTab(bad.dataset.pfKind === 'skills' ? 'skills' : bad.dataset.pfKind === 'contacts' ? 'contacts' : 'about');
+    bad.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const f = bad.querySelector('input, textarea, select');
+    if (f) f.focus();
+    showToast('Проверьте выделенные поля', true);
+    return;
+  }
+  const btn = document.getElementById('profileDataSaveBtn');
+  if (btn) btn.disabled = true;
   const body = { profile: collectProfile() };
   const photoPath = document.getElementById('pfPhoto').value.trim();
   body.photo_path = photoPath || null;
@@ -629,14 +904,15 @@ async function saveProfileData(e) {
     method: 'PUT',
     headers: hdrJson(),
     body: JSON.stringify(body),
-  });
-  if (res.ok) {
-    closeProfileData();
+  }).catch(() => null);
+  if (btn) btn.disabled = false;
+  if (res && res.ok) {
+    closeProfileData(true);
     loadStudents();
     showToast('Данные профиля сохранены');
   } else {
-    const err = await res.json().catch(() => ({}));
-    alert(err.error || 'Не удалось сохранить данные профиля');
+    const err = res ? await res.json().catch(() => ({})) : {};
+    showToast(err.error || 'Не удалось сохранить данные профиля', true);
   }
 }
 
@@ -826,6 +1102,112 @@ document.getElementById('studentList').addEventListener('click', e => {
 
 document.getElementById('profileDataForm').addEventListener('submit', saveProfileData);
 document.getElementById('profileDataCancelBtn').addEventListener('click', closeProfileData);
+document.getElementById('profileDataCloseBtn').addEventListener('click', closeProfileData);
+
+document.getElementById('pfTabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-pf-tab]');
+  if (b) pfSetTab(b.dataset.pfTab);
+});
+
+function pfReadRowControl(el) {
+  const path = el.dataset.pf;
+  if (!path) return null;
+  const parts = path.split('.');
+  const field = parts.pop();
+  const row = el.closest('[data-pf-kind]');
+  if (!row) return null;
+  const kind = row.dataset.pfKind;
+  const idx = parseInt(row.dataset.pfIdx, 10);
+  if (!pfState || !Array.isArray(pfState[kind]) || !pfState[kind][idx]) return null;
+  return { row: pfState[kind][idx], field };
+}
+
+document.getElementById('profileDataForm').addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'pfBio' || t.id === 'pfQuote') pfUpdateCounters();
+  const target = pfReadRowControl(t);
+  if (target) {
+    target.row[target.field] = t.value;
+    const row = t.closest('.pf-row');
+    if (row && row.classList.contains('is-invalid')) {
+      row.classList.remove('is-invalid');
+      t.classList.remove('invalid');
+    }
+    pfUpdateMeters();
+    pfMarkDirty();
+    return;
+  }
+  if (pfState) pfMarkDirty();
+});
+
+document.getElementById('profileDataForm').addEventListener('change', e => {
+  const target = pfReadRowControl(e.target);
+  if (target) { target.row[target.field] = e.target.value; pfUpdateMeters(); pfMarkDirty(); }
+});
+
+document.getElementById('profileDataForm').addEventListener('click', e => {
+  const del = e.target.closest('[data-pf-del]');
+  if (del) {
+    const row = del.closest('[data-pf-kind]');
+    if (!row || !pfState) return;
+    pfState[row.dataset.pfKind].splice(parseInt(row.dataset.pfIdx, 10), 1);
+    pfRenderAll();
+    pfMarkDirty();
+    return;
+  }
+  const tagDel = e.target.closest('[data-pf-tag-del]');
+  if (tagDel) {
+    pfState.tags.splice(parseInt(tagDel.dataset.pfTagDel, 10), 1);
+    pfRenderTags();
+    pfMarkDirty();
+  }
+});
+
+document.getElementById('pfTagsInput').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ',') return;
+  e.preventDefault();
+  const input = e.currentTarget;
+  const add = raw => {
+    String(raw || '').split(',').map(s => s.trim()).filter(Boolean).forEach(t => {
+      if (t.length > 40) return;
+      if (pfState.tags.length >= 20) return;
+      if (!pfState.tags.includes(t)) pfState.tags.push(t);
+    });
+  };
+  add(input.value);
+  input.value = '';
+  pfRenderTags();
+  pfMarkDirty();
+});
+
+const pfAddRow = (kind, limit, make, render) => () => {
+  if (!pfState) return;
+  if (pfState[kind].length >= limit) { showToast(`Максимум ${limit} строк`, true); return; }
+  pfState[kind].push(make());
+  render();
+  renderIcons();
+  pfMarkDirty();
+  const rows = document.querySelectorAll(`#profileDataModal [data-pf-kind="${kind}"]`);
+  const last = rows[rows.length - 1];
+  if (last) {
+    last.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    const f = last.querySelector('input, textarea, select');
+    if (f) f.focus();
+  }
+};
+document.getElementById('pfSkillsAdd').addEventListener('click', pfAddRow('skills', 80, () => ({ group: '', name: '', level: '', value: '' }), pfRenderSkills));
+document.getElementById('pfAchievementsAdd').addEventListener('click', pfAddRow('achievements', 40, () => '', pfRenderAchievements));
+document.getElementById('pfExperienceAdd').addEventListener('click', pfAddRow('experience', 30, () => ({ title: '', company: '', period: '', date: '', badge: '', description: '', tags: '' }), pfRenderExperience));
+document.getElementById('pfEducationAdd').addEventListener('click', pfAddRow('education', 60, () => ({ module: '', progress: '', grade: '', teacher: '' }), pfRenderEducation));
+document.getElementById('pfContactsAdd').addEventListener('click', pfAddRow('contacts', 20, () => ({ icon: 'link', label: '', href: '' }), pfRenderContacts));
+
+document.getElementById('profileDataModal').addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !e.target.matches('textarea, select')) {
+    e.stopPropagation();
+    closeProfileData();
+  }
+});
+
 document.getElementById('pfPhotoUploadBtn').addEventListener('click', () => document.getElementById('pfPhotoFile').click());
 document.getElementById('pfPhotoFile').addEventListener('change', e => {
   const f = e.target.files && e.target.files[0];
@@ -833,8 +1215,8 @@ document.getElementById('pfPhotoFile').addEventListener('change', e => {
   if (f) uploadStudentPhoto(f);
 });
 document.getElementById('pfPhotos').addEventListener('click', e => {
-  const del = e.target.closest('[data-pf-del]');
-  if (del) { delStudentPhoto(parseInt(del.dataset.pfDel, 10)); return; }
+  const del = e.target.closest('[data-pf-del-photo]');
+  if (del) { delStudentPhoto(parseInt(del.dataset.pfDelPhoto, 10)); return; }
   const set = e.target.closest('[data-pf-set]');
   if (set) setMainStudentPhoto(parseInt(set.dataset.pfSet, 10));
 });
@@ -859,8 +1241,7 @@ document.getElementById('profileDataModal').addEventListener('click', e => { if 
 document.getElementById('pfFacesBtn').addEventListener('click', () => {
   const pid = profileDataId;
   const name = document.getElementById('profileDataTitle').textContent;
-  closeProfileData();
-  openStudentFaces(pid, name);
+  if (closeProfileData()) openStudentFaces(pid, name);
 });
 document.getElementById('studentFacesCloseBtn').addEventListener('click', closeStudentFaces);
 document.getElementById('studentFacesModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeStudentFaces(); });

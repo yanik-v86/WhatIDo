@@ -137,86 +137,122 @@
 </div>
 
 <div class="modal-overlay" id="profileDataModal">
-  <div class="edit-modal" style="max-width:900px;width:96%;max-height:92dvh;overflow-y:auto">
-    <h3>Данные профиля: <span id="profileDataTitle" style="color:var(--accent)"></span></h3>
-    <form id="profileDataForm" style="display:grid;grid-template-columns:1fr 1fr;gap:12px 16px">
-      <div class="settings-field">
-        <label>Роль / направление</label>
-        <input type="text" id="pfRole" class="settings-input" placeholder="Например: Ученик направления «Frontend-разработка»">
-      </div>
-      <div class="settings-field">
-        <label>Статус</label>
-        <input type="text" id="pfStatus" class="settings-input" placeholder="Активно учится">
-      </div>
-      <div class="settings-field">
-        <label>Примечание к статусу</label>
-        <input type="text" id="pfStatusNote" class="settings-input" placeholder="учится с сентября 2022">
-      </div>
-      <div class="settings-field">
-        <label>Город</label>
-        <input type="text" id="pfCity" class="settings-input">
-      </div>
-      <div class="settings-field">
-        <label>Наставник</label>
-        <input type="text" id="pfMentor" class="settings-input">
-      </div>
-      <div class="settings-field">
-        <label>В академии с</label>
-        <input type="text" id="pfJoined" class="settings-input" placeholder="В академии с сентября 2022">
-      </div>
-      <div class="settings-field" style="grid-column:1/-1">
-        <label>О себе</label>
-        <textarea id="pfBio" class="settings-input" style="min-height:70px" placeholder="Короткий рассказ ученика о себе"></textarea>
-      </div>
-      <div class="settings-field">
-        <label>Цитата</label>
-        <input type="text" id="pfQuote" class="settings-input" placeholder="«Мой принцип: сначала понять, потом написать»">
-      </div>
-      <div class="settings-field">
-        <label>Теги (через запятую)</label>
-        <input type="text" id="pfTags" class="settings-input" placeholder="HTML, CSS, JavaScript">
-      </div>
-      <div class="settings-field">
-        <label>Контакты — строка: Иконка | Подпись | Ссылка</label>
-        <textarea id="pfContacts" class="settings-input" style="min-height:64px" placeholder="mail | maria@example.com | mailto:maria@example.com&#10;send | @nickname | https://t.me/nickname"></textarea>
-        <span class="hint">Иконки: mail, send, phone, github, globe, link, at-sign</span>
-      </div>
-      <div class="settings-field">
-        <label>Достижения — по одному в строке</label>
-        <textarea id="pfAchievements" class="settings-input" style="min-height:64px"></textarea>
-      </div>
-      <div class="settings-field">
-        <label>Навыки — строка: Группа | Навык | Уровень | %</label>
-        <textarea id="pfSkills" class="settings-input" style="min-height:64px" placeholder="Вёрстка | HTML5 · семантика | Изучен | 95"></textarea>
-      </div>
-      <div class="settings-field">
-        <label>Опыт работы — строка: Заголовок | Организация | Период | Дата | Бейдж | Описание | Теги (через запятую)</label>
-        <textarea id="pfExperience" class="settings-input" style="min-height:64px" placeholder="Хакатон Digital City | Академия | Март 2024 | 03.2024 | Хакатон | Прототип карты заявок, 2 место | Vue 3, Leaflet"></textarea>
-      </div>
-      <div class="settings-field">
-        <label>Прогресс по модулям — строка: Тема модуля | Прогресс % | Оценка | Преподаватель</label>
-        <textarea id="pfEducation" class="settings-input" style="min-height:64px" placeholder="JavaScript: основы языка | 100 | Оценка 4,7 | Игорь Дёмин"></textarea>
-      </div>
-      <div class="settings-field" style="grid-column:1/-1">
-        <label>Фотографии ученика</label>
-        <input type="hidden" id="pfPhoto">
-        <div class="pf-photos" id="pfPhotos"></div>
-        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px">
-          <input type="file" id="pfPhotoFile" accept="image/*" hidden>
-          <button type="button" class="btn-primary ghost" id="pfPhotoUploadBtn">Загрузить фото</button>
-          <span class="hint">Клик по фото — сделать главным. Можно вставить из буфера обмена (Ctrl+V)</span>
+  <div class="edit-modal pf-modal">
+    <form id="profileDataForm" class="pf-form">
+      <div class="pf-head">
+        <div class="pf-head-avatar" id="pfHeadAvatar"></div>
+        <div class="pf-head-text">
+          <h3>Профиль ученика</h3>
+          <span class="pf-head-name" id="profileDataTitle"></span>
         </div>
+        <button type="button" class="icon-btn" id="profileDataCloseBtn" title="Закрыть (Esc)"><i data-lucide="x"></i></button>
       </div>
-      <div class="settings-field" style="grid-column:1/-1">
-        <label>Распознавание лиц</label>
-        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-          <button type="button" class="btn-primary ghost" id="pfFacesBtn">Эталоны и фото с учеником</button>
-          <span class="hint">Задать эталонные фото для распознавания и посмотреть, где ученик уже найден на фото.</span>
+
+      <nav class="pf-tabs" id="pfTabs">
+        <button type="button" class="pf-tab is-active" data-pf-tab="general"><i data-lucide="user"></i>Основное</button>
+        <button type="button" class="pf-tab" data-pf-tab="skills"><i data-lucide="sparkles"></i>Навыки<span class="pf-tab-count" id="pfCountSkills"></span></button>
+        <button type="button" class="pf-tab" data-pf-tab="about"><i data-lucide="briefcase"></i>Опыт<span class="pf-tab-count" id="pfCountAbout"></span></button>
+        <button type="button" class="pf-tab" data-pf-tab="contacts"><i data-lucide="at-sign"></i>Контакты<span class="pf-tab-count" id="pfCountContacts"></span></button>
+        <button type="button" class="pf-tab" data-pf-tab="media"><i data-lucide="image"></i>Фото и лица</button>
+      </nav>
+
+      <div class="pf-body">
+        <section class="pf-pane is-active" data-pf-pane="general">
+          <div class="pf-grid">
+            <div class="settings-field">
+              <label>Роль / направление</label>
+              <input type="text" id="pfRole" class="settings-input" maxlength="200" placeholder="Ученик направления «Frontend-разработка»">
+            </div>
+            <div class="settings-field">
+              <label>Статус</label>
+              <input type="text" id="pfStatus" class="settings-input" maxlength="60" placeholder="Активно учится">
+            </div>
+            <div class="settings-field">
+              <label>Примечание к статусу</label>
+              <input type="text" id="pfStatusNote" class="settings-input" maxlength="120" placeholder="учится с сентября 2022">
+            </div>
+            <div class="settings-field">
+              <label>Город</label>
+              <input type="text" id="pfCity" class="settings-input" maxlength="120">
+            </div>
+            <div class="settings-field">
+              <label>Наставник</label>
+              <input type="text" id="pfMentor" class="settings-input" maxlength="150">
+            </div>
+            <div class="settings-field">
+              <label>В академии с</label>
+              <input type="text" id="pfJoined" class="settings-input" maxlength="120" placeholder="сентябрь 2022">
+            </div>
+            <div class="settings-field pf-full">
+              <label>Цитата<span class="pf-count" id="pfQuoteCount"></span></label>
+              <input type="text" id="pfQuote" class="settings-input" maxlength="300" placeholder="«Мой принцип: сначала понять, потом написать»">
+            </div>
+            <div class="settings-field pf-full">
+              <label>Теги</label>
+              <div class="pf-chips" id="pfTags"></div>
+              <input type="text" id="pfTagsInput" class="settings-input" maxlength="40" placeholder="Добавьте тег и нажмите Enter">
+            </div>
+            <div class="settings-field pf-full">
+              <label>О себе<span class="pf-count" id="pfBioCount"></span></label>
+              <textarea id="pfBio" class="settings-input" maxlength="2000" rows="4" placeholder="Короткий рассказ ученика о себе"></textarea>
+            </div>
+          </div>
+        </section>
+
+        <section class="pf-pane" data-pf-pane="skills">
+          <div class="pf-list" id="pfSkills"></div>
+          <button type="button" class="pf-add" id="pfSkillsAdd"><i data-lucide="plus"></i>Добавить навык</button>
+        </section>
+
+        <section class="pf-pane" data-pf-pane="about">
+          <div class="pf-block-head">
+            <h4>Достижения</h4>
+            <button type="button" class="pf-add" id="pfAchievementsAdd"><i data-lucide="plus"></i>Добавить</button>
+          </div>
+          <div class="pf-list" id="pfAchievements"></div>
+
+          <div class="pf-block-head">
+            <h4>Опыт и проекты</h4>
+            <button type="button" class="pf-add" id="pfExperienceAdd"><i data-lucide="plus"></i>Добавить</button>
+          </div>
+          <div class="pf-list" id="pfExperience"></div>
+
+          <div class="pf-block-head">
+            <h4>Прогресс по модулям</h4>
+            <button type="button" class="pf-add" id="pfEducationAdd"><i data-lucide="plus"></i>Добавить модуль</button>
+          </div>
+          <div class="pf-list" id="pfEducation"></div>
+        </section>
+
+        <section class="pf-pane" data-pf-pane="contacts">
+          <div class="pf-list" id="pfContacts"></div>
+          <button type="button" class="pf-add" id="pfContactsAdd"><i data-lucide="plus"></i>Добавить контакт</button>
+        </section>
+
+        <section class="pf-pane" data-pf-pane="media">
+          <div class="pf-block-head"><h4>Фотографии ученика</h4></div>
+          <input type="hidden" id="pfPhoto">
+          <div class="pf-photos" id="pfPhotos"></div>
+          <div class="pf-actions">
+            <input type="file" id="pfPhotoFile" accept="image/*" hidden>
+            <button type="button" class="btn-primary ghost" id="pfPhotoUploadBtn"><i data-lucide="upload"></i>Загрузить фото</button>
+            <span class="hint">Клик по фото — сделать главным. Можно вставить из буфера обмена (Ctrl+V)</span>
+          </div>
+
+          <div class="pf-block-head"><h4>Распознавание лиц</h4></div>
+          <div class="pf-actions">
+            <button type="button" class="btn-primary ghost" id="pfFacesBtn"><i data-lucide="scan-face"></i>Эталоны и фото с учеником</button>
+            <span class="hint">Задать эталонные фото для распознавания и посмотреть, где ученик уже найден на фото.</span>
+          </div>
+        </section>
+      </div>
+
+      <div class="pf-foot">
+        <span class="pf-status" id="pfSaveHint"></span>
+        <div class="pf-foot-btns">
+          <button type="button" class="btn-primary ghost" id="profileDataCancelBtn">Отмена</button>
+          <button type="submit" class="btn-primary" id="profileDataSaveBtn">Сохранить</button>
         </div>
-      </div>
-      <div style="grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px">
-        <button type="button" class="btn-primary ghost" id="profileDataCancelBtn">Отмена</button>
-        <button type="submit" class="btn-primary">Сохранить</button>
       </div>
     </form>
   </div>

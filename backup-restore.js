@@ -609,6 +609,8 @@ function normalizeRestoreData(data) {
     det_score: optFloat(x.det_score, 0, 1),
     student_id: x.student_id == null ? null : reqInt(x.student_id),
     confidence: optFloat(x.confidence, 0, 1),
+    best_student_id: x.best_student_id == null ? null : reqInt(x.best_student_id),
+    best_score: optFloat(x.best_score, 0, 1),
     created_at: optTs(x.created_at),
     updated_at: optTs(x.updated_at),
   })).filter(x => x.source_id && x.photo_path);

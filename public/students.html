@@ -208,23 +208,47 @@
         </div>
       </div>
       <div class="settings-field" style="grid-column:1/-1">
-        <label>Библиотека лиц — эталонные фото для распознавания</label>
-        <div class="face-refs" id="faceRefsList"></div>
-        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px">
-          <input type="file" id="faceRefFile" accept="image/*" hidden>
-          <button type="button" class="btn-primary ghost" id="faceRefAddBtn">Добавить эталон</button>
-          <span class="hint">1–2 фото анфас при хорошем свете. Лицо на фото ищет сервис face-id.</span>
+        <label>Распознавание лиц</label>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <button type="button" class="btn-primary ghost" id="pfFacesBtn">Эталоны и фото с учеником</button>
+          <span class="hint">Задать эталонные фото для распознавания и посмотреть, где ученик уже найден на фото.</span>
         </div>
-      </div>
-      <div class="settings-field" style="grid-column:1/-1">
-        <label>Фото с учеником (по распознаванию лиц)</label>
-        <div class="face-refs" id="facePhotosList"></div>
       </div>
       <div style="grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px">
         <button type="button" class="btn-primary ghost" id="profileDataCancelBtn">Отмена</button>
         <button type="submit" class="btn-primary">Сохранить</button>
       </div>
     </form>
+  </div>
+</div>
+
+<div class="modal-overlay" id="studentFacesModal">
+  <div class="edit-modal" style="max-width:900px;width:96%;max-height:92dvh;overflow-y:auto">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px">
+      <h3 style="font-size:1.05rem;font-weight:600">Лица: <span id="studentFacesName"></span></h3>
+      <button type="button" class="btn-primary ghost" id="studentFacesCloseBtn">Закрыть</button>
+    </div>
+
+    <div class="settings-field">
+      <label>Эталоны лиц</label>
+      <div class="face-refs" id="faceRefsList"></div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px">
+        <input type="file" id="faceRefFile" accept="image/*" hidden>
+        <button type="button" class="btn-primary ghost" id="faceRefAddBtn">Добавить эталон</button>
+        <span class="hint">1–2 фото анфас при хорошем свете. После добавления система пересчитает лица на всех фото.</span>
+      </div>
+    </div>
+
+    <div class="settings-field">
+      <label>Фото, где лицо ученика найдено <span id="faceFoundCount" class="hint"></span></label>
+      <div class="face-refs" id="facePhotosList"></div>
+    </div>
+
+    <div class="settings-field">
+      <label>Похожие лица — ещё не привязаны <span id="faceSimilarCount" class="hint"></span></label>
+      <div class="face-refs" id="faceSimilarList"></div>
+      <span class="hint">Фото, где есть лицо, похожее на этого ученика, но сходство ниже порога автопривязки. Привязку ставит тьютор в просмотрщике фото на странице группы.</span>
+    </div>
   </div>
 </div>
 

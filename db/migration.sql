@@ -756,12 +756,18 @@ CREATE TABLE IF NOT EXISTS photo_faces (
   det_score REAL DEFAULT 0,
   student_id INT REFERENCES students(id) ON DELETE SET NULL,
   confidence REAL DEFAULT 0,
+  best_student_id INT REFERENCES students(id) ON DELETE SET NULL,
+  best_score REAL NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now()
 );
+ALTER TABLE photo_faces ADD COLUMN IF NOT EXISTS best_student_id INT REFERENCES students(id) ON DELETE SET NULL;
+ALTER TABLE photo_faces ADD COLUMN IF NOT EXISTS best_score REAL NOT NULL DEFAULT 0;
+
 CREATE INDEX IF NOT EXISTS idx_photo_faces_source ON photo_faces(source_type, source_id);
 CREATE INDEX IF NOT EXISTS idx_photo_faces_student ON photo_faces(student_id);
 CREATE INDEX IF NOT EXISTS idx_photo_faces_source_student ON photo_faces(source_type, source_id, student_id);
+CREATE INDEX IF NOT EXISTS idx_photo_faces_best ON photo_faces(best_student_id) WHERE student_id IS NULL;
 
 ALTER TABLE group_photos ADD COLUMN IF NOT EXISTS face_scanned_at TIMESTAMPTZ;
 ALTER TABLE entry_photos ADD COLUMN IF NOT EXISTS face_scanned_at TIMESTAMPTZ;

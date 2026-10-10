@@ -272,6 +272,10 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 .face-shot{position:relative;width:104px;height:78px;border-radius:8px;overflow:hidden;border:1px solid var(--border);flex:0 0 auto}
 .face-shot img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
 .face-shot a.face-src{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.6);color:#fff;font-size:.6rem;font-weight:600;padding:1px 5px;border-radius:5px;text-decoration:none}
+.face-shot.is-similar a.face-src{background:rgba(180,83,9,.92)}
+.face-shot .face-score{position:absolute;right:4px;top:4px;background:rgba(15,23,42,.78);color:#e2e8f0;font-size:.62rem;font-weight:700;padding:1px 5px;border-radius:5px}
+.face-shot .face-score.auto{background:rgba(37,99,235,.9);color:#fff}
+.face-shot .face-score.manual{background:rgba(71,85,105,.9);color:#fff}
 .face-box{position:absolute;border:2px solid rgba(148,163,184,.9);border-radius:4px;cursor:pointer;box-sizing:border-box}
 .face-box:hover{border-color:#fff}
 .face-box--unassigned{background:rgba(148,163,184,.18);border-style:dashed}
@@ -286,7 +290,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 .face-stage .face-box{pointer-events:auto}
 .face-empty{color:var(--muted);font-size:.78rem}
 .btn-primary.ghost.spinning svg{animation:spin 1s linear infinite}
-.p-faces{position:absolute;left:8px;top:8px;background:rgba(15,23,42,.72);color:#e2e8f0;font-size:.68rem;font-weight:700;padding:2px 7px;border-radius:999px;pointer-events:none}
+.p-faces{position:absolute;right:8px;top:8px;background:rgba(15,23,42,.72);color:#e2e8f0;font-size:.68rem;font-weight:700;padding:2px 7px;border-radius:999px;pointer-events:none;display:inline-flex;align-items:center;gap:4px}
+.p-faces svg{width:12px;height:12px}
 .p-faces.unassigned{background:#b45309;color:#fff}
 .p-faces-btn{background:none;border:none;color:var(--accent);cursor:pointer;font-size:.9rem;padding:2px 4px}
 .attach-item{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px;cursor:pointer}
@@ -318,9 +323,12 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 .photo-item .drag-hint{position:absolute;top:6px;left:6px;z-index:2;background:rgba(0,0,0,.55);color:#fff;border-radius:6px;padding:2px 7px;font-size:.85rem;line-height:1.2;cursor:grab;user-select:none;pointer-events:none}
 .photo-item .p-cap{padding:8px 10px;font-size:.78rem;color:var(--text);min-height:1.2em;white-space:pre-wrap;word-break:break-word}
 .photo-item .p-date{font-size:.72rem;color:var(--muted);padding:0 10px 6px}
-.photo-item .p-actions{display:flex;justify-content:flex-end;gap:4px;padding:6px 8px;border-top:1px solid var(--border)}
-.photo-item .p-actions button{background:none;border:none;cursor:pointer;font-size:1rem;color:var(--muted);padding:4px}
+.photo-item .p-actions{display:flex;justify-content:flex-end;gap:4px;padding:6px 8px;border-top:1px solid var(--border);margin-top:auto}
+.photo-item .p-actions button{background:none;border:none;cursor:pointer;font-size:1rem;color:var(--muted);padding:4px;display:inline-flex;align-items:center;justify-content:center}
+.photo-item .p-actions button svg{width:16px;height:16px}
 .photo-item .p-actions .p-edit:hover{color:var(--accent)}
+.photo-item .p-actions .p-enhance:hover{color:#eab308}
+.photo-item .p-actions .p-faces-btn:hover{color:var(--accent)}
 .photo-item .p-actions .p-del:hover{color:#ef4444}
 .photo-item .p-actions .p-cover:hover{color:#8b5cf6}
 .photo-item .p-actions .p-cover.active{color:#8b5cf6}

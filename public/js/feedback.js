@@ -28,7 +28,8 @@
     const del = f.deleted_at ? ' style="opacity:.5"' : '';
     const day = fmtDay(f.feedback_date);
     const hasAiInfo = f.ai_status !== 'none' || !!f.ai_prompt;
-    return `<div class="lesson-item feedback-item" data-id="${f.id}"${del}>
+    const aiMade = f.ai_status === 'done' ? ' fb-ai-made' : '';
+    return `<div class="lesson-item feedback-item${aiMade}" data-id="${f.id}"${del}>
       <div class="lesson-item-head">
         <span class="lesson-author">${escapeHtml(f.group_name||'')}</span>
         <span class="lesson-when">${fmtDate(f.feedback_date)}${day ? ` · ${day}` : ''}</span>
@@ -39,8 +40,8 @@
           ${hasAiInfo ? `<button type="button" class="btn-link" data-aiinfo="${f.id}">ИИ-запрос</button>` : ''}
           ${f.ai_status === 'error' ? `<button type="button" class="btn-link" data-retry="${f.id}">Повторить</button>` : ''}
           ${f.deleted_at ? '' : `<button type="button" class="btn-link" data-sent="${f.id}">${f.sent_at ? 'Вернуть' : 'Отправлено'}</button>`}
-          <button type="button" class="btn-link" data-edit="${f.id}">Изменить</button>
-          <button type="button" class="btn-link danger" data-del="${f.id}">${f.deleted_at ? 'Удалить навсегда' : 'Удалить'}</button>
+          <button type="button" class="icon-btn" data-edit="${f.id}" title="Изменить"><i data-lucide="pencil"></i></button>
+          <button type="button" class="icon-btn danger" data-del="${f.id}" title="${f.deleted_at ? 'Удалить навсегда' : 'Удалить'}"><i data-lucide="trash-2"></i></button>
           ${f.deleted_at ? `<button type="button" class="btn-link" data-restore="${f.id}">Восстановить</button>` : ''}
         </div>
       </div>
@@ -679,7 +680,6 @@
       const del = e.target.closest('[data-mdel]');
       if (del) deleteModel(parseInt(del.dataset.mdel, 10));
     });
-    document.getElementById('feedbackModal').addEventListener('click', e => { if (e.target.id === 'feedbackModal') closeModal(); });
     document.getElementById('fbForm').addEventListener('submit', async e => {
       e.preventDefault();
       const id = document.getElementById('fbId').value;

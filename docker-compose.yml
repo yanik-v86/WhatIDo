@@ -104,6 +104,7 @@ services:
         condition: service_healthy
     volumes:
       - ./uploads:/app/uploads
+      - ./certs:/app/certs
 
   # S3-совместимое хранилище файлов. API 9000 доступен только внутри сети compose
   # (плюс loopback хоста для отладки/миграции).

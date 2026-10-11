@@ -112,6 +112,12 @@ function reportCardMetaHTML(e) {
   return html;
 }
 
+function moduleIconText(name) {
+  const s = (name || '').trim().slice(0, 2);
+  if (!s) return '';
+  return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+}
+
 function renderReportCard(e) {
   const photo = document.getElementById('reportCardPhoto');
   const noPhoto = document.getElementById('reportCardNoPhoto');
@@ -147,6 +153,7 @@ function renderReportCard(e) {
   const toolBadge = document.getElementById('reportCardModule').parentElement;
   const tool = e.module_name || '';
   document.getElementById('reportCardModule').textContent = tool;
+  document.getElementById('reportCardModuleIcon').textContent = moduleIconText(tool);
   toolBadge.hidden = !reportCardFieldOn('module') || !tool;
   document.getElementById('reportCardMeta').innerHTML = reportCardMetaHTML(e);
 }

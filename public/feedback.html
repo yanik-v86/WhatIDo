@@ -10,6 +10,9 @@
     .feedback-list > .empty, .feedback-list > .muted { grid-column:1/-1; }
     @media (max-width:1000px) { .feedback-list { grid-template-columns:1fr; } }
     .feedback-item .ai-badge { margin-left:0; }
+    .feedback-item .lesson-actions .icon-btn { width:28px; height:28px; }
+    .feedback-item .lesson-actions .icon-btn.danger { color:#ef4444; }
+    .feedback-item .lesson-actions .icon-btn.danger:hover { color:#ef4444; border-color:#ef4444; }
     .feedback-item .btn-link.sent-on { background:var(--accent); color:#fff; border-color:var(--accent); }
     .shorts-list { display:flex; flex-direction:column; gap:6px; width:100%; max-height:220px; overflow:auto; padding:2px 0; }
     .shorts-list .item { display:flex; gap:8px; align-items:flex-start; }
@@ -36,6 +39,7 @@
     #fbPromptModal { overflow:auto; align-items:flex-start; padding:4vh 16px; }
     #fbPromptModal > .edit-modal { margin:auto; }
     .feedback-item { position:relative; }
+    .feedback-item.fb-ai-made { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 130 100'%3E%3Ctext x='128' y='92' text-anchor='end' font-family='Arial,Helvetica,sans-serif' font-weight='800' font-size='104' fill='%23808080' fill-opacity='0.1'%3EAI%3C/text%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 6px bottom 2px; background-size:auto 148px; }
     .fb-ai-pop { position:absolute; left:12px; right:12px; top:calc(100% + 6px); z-index:40; display:flex; flex-direction:column; gap:8px; background:var(--card); border:1px solid var(--border); border-radius:var(--radius); box-shadow:0 14px 34px rgba(0,0,0,.28); padding:14px 16px; }
     .fb-ai-pop[hidden] { display:none; }
     .fb-ai-row { display:flex; align-items:center; gap:10px; font-size:.85rem; flex-wrap:wrap; }

@@ -305,11 +305,11 @@ This document defines how AI agents should work with the WhatIDo codebase. Follo
 - Share pages (`share.html`, `links.html`) work without auth
 
 ### 6. Docker / Compose
-- **Dockerfile**: Node 22 Alpine, installs deps, generates self-signed TLS cert
+- **Dockerfile**: Node 22 Alpine, installs deps; self-signed TLS cert генерируется **в entrypoint** (`entrypoint.sh`) только если его нет в `certs/`
 - **docker-compose.yml**: сервисы `db`, `app`, `redis`, `s3` (+ опционально `tailscale`, `cloudflared`, `text-corrector`, `photo-ai`, `face-id`)
   - `db`: postgres:16-alpine, healthcheck, init.sql mounted
   - `redis`: redis:7-alpine, `--requirepass`, AOF, `maxmemory` + `allkeys-lru`, healthcheck, том `redis-data`, порт только на `127.0.0.1`
-  - `app`: builds from Dockerfile, exposes 3003/3443, mounts uploads
+  - `app`: builds from Dockerfile, exposes 3003/3443, mounts `uploads` и `certs` (bind mount — сертификат переживает пересборку образа; **не** генерируется заново при каждом `--build`, иначе браузеры теряют принятый сертификат и сайт перестаёт открываться по HTTPS)
   - `tailscale`: host network, NET_ADMIN, runs `start-tailscale.sh` (funnel to 127.0.0.1:3443)
 - **Env vars** (required): `ADMIN_PASSWORD`, `DB_PASSWORD`, `REDIS_PASSWORD`
 - **Env vars** (optional): `REDIS_PREFIX` (default `whatido`), `REDIS_MAXMEMORY` (default `256mb`), `REDIS_CONNECT_TIMEOUT_MS` (default `5000`)
@@ -320,7 +320,7 @@ This document defines how AI agents should work with the WhatIDo codebase. Follo
 - Access: `https://whatido.<tailnet>.ts.net` (inside tailnet + internet via Funnel)
 - First run: `docker exec -it whatido-tailscale-1 tailscale up --hostname=whatido` → authorize in browser
 - Enable Serve/Funnel in Tailscale admin console for the node
-- Cert: app generates self-signed cert at build (`certs/cert.pem`), mounted into tailscale container
+- Cert: self-signed cert лежит в `certs/` (bind mount в app), генерируется в `entrypoint.sh` при первом старте и **не меняется** при пересборке; в tailscale-контейнер монтируется read-only
 
 ### 8. Backup / Restore
 - **Admin UI**: `POST /api/backup` → тикет + `GET /api/backup/:token` (ссылка живёт `BACKUP_TTL_MS`, 30 мин, **скачивание можно повторять** — в том числе после обрыва связи и F5; не «сжигать» тикет `HEAD`-пробой, Express 4 отдаёт HEAD через GET-хендлер), `POST /api/restore` (upload `.tar.gz`)

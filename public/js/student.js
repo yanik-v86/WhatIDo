@@ -56,9 +56,9 @@
 
   function photoTile(path, cls, original) {
     if (original) {
-      return `<div class="${cls || 'sp-thumb'} sp-stack" data-img="${esc(photoFull(path))}" title="Обработано ИИ · наведите, чтобы увидеть оригинал">
-        <img class="sp-stack-under" src="${esc(sThumb(original))}" alt="Оригинал" loading="lazy">
-        <img class="sp-stack-over" src="${esc(sThumb(path))}" alt="" loading="lazy">
+      return `<div class="${cls || 'sp-thumb'} sp-stack" title="Обработано ИИ · наведите, чтобы увидеть оригинал">
+        <img class="sp-stack-under" src="${esc(sThumb(original))}" data-img="${esc(photoFull(original))}" alt="Оригинал" loading="lazy">
+        <img class="sp-stack-over" src="${esc(sThumb(path))}" data-img="${esc(photoFull(path))}" alt="" loading="lazy">
         <span class="sp-ai-tag">ИИ</span>
       </div>`;
     }

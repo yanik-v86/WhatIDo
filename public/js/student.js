@@ -21,6 +21,7 @@
   }
 
   function sThumb(p) {
+    if (typeof p === 'string' && p.startsWith('/uploads/.originals/')) return `${API}${p}`;
     if (typeof p === 'string' && p.startsWith('/uploads/')) return `${API}/uploads/thumb/${p.slice('/uploads/'.length)}`;
     return thumbSrc(p);
   }
@@ -53,7 +54,14 @@
     return `<span class="ai-badge${cls}">${esc(map[status] || status)}</span>`;
   }
 
-  function photoTile(path, cls) {
+  function photoTile(path, cls, original) {
+    if (original) {
+      return `<div class="${cls || 'sp-thumb'} sp-stack" data-img="${esc(photoFull(path))}" title="Обработано ИИ · наведите, чтобы увидеть оригинал">
+        <img class="sp-stack-under" src="${esc(sThumb(original))}" alt="Оригинал" loading="lazy">
+        <img class="sp-stack-over" src="${esc(sThumb(path))}" alt="" loading="lazy">
+        <span class="sp-ai-tag">ИИ</span>
+      </div>`;
+    }
     return `<div class="${cls || 'sp-thumb'}" data-img="${esc(photoFull(path))}"><img src="${esc(sThumb(path))}" alt="" loading="lazy"></div>`;
   }
 
@@ -141,7 +149,7 @@
     if (!items.length) return emptyHtml('Записей в журнале пока нет');
     return `<div class="sp-list">${items.map(e => {
       const photos = (e.photos || []).map(p => photoTile(p.photo_path));
-      if (e.photo_path) photos.unshift(photoTile(e.photo_path));
+      if (e.photo_path) photos.unshift(photoTile(e.photo_path, null, e.photo_original_path));
       return `<div class="lesson-item">
         <div class="lesson-item-head">
           <span class="lesson-when">${esc(fmtTs(e.created_at))}</span>
@@ -201,13 +209,13 @@
     if (found.length) {
       html += `<div class="sp-block-label">Найдены на фото (${found.length})</div><div class="sp-photos">${found.map(f => {
         const cap = f.manual ? 'вручную' : (f.confidence != null ? Math.round(Number(f.confidence) * 100) + '%' : '');
-        return `<figure class="sp-face">${photoTile(f.path, 'sp-photo')}<figcaption class="sp-face-cap">${esc(f.group_name || '')}${cap ? ` · <b>${esc(cap)}</b>` : ''}</figcaption></figure>`;
+        return `<figure class="sp-face">${photoTile(f.path, 'sp-photo', f.photo_original_path)}<figcaption class="sp-face-cap">${esc(f.group_name || '')}${cap ? ` · <b>${esc(cap)}</b>` : ''}</figcaption></figure>`;
       }).join('')}</div>`;
     }
     if (similar.length) {
       html += `<div class="sp-block-label" style="margin-top:20px">Похожие лица без привязки (${similar.length})</div><div class="sp-photos">${similar.map(f => {
         const cap = f.score != null ? Math.round(Number(f.score) * 100) + '%' : '';
-        return `<figure class="sp-face">${photoTile(f.path, 'sp-photo')}<figcaption class="sp-face-cap">${esc(f.group_name || '')}${cap ? ` · <b>${esc(cap)}</b>` : ''}</figcaption></figure>`;
+        return `<figure class="sp-face">${photoTile(f.path, 'sp-photo', f.photo_original_path)}<figcaption class="sp-face-cap">${esc(f.group_name || '')}${cap ? ` · <b>${esc(cap)}</b>` : ''}</figcaption></figure>`;
       }).join('')}</div>`;
     }
     if (!html) html = emptyHtml('Фото с распознанным лицом не найдены');

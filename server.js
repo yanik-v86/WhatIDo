@@ -7746,7 +7746,7 @@ app.get('/api/students/:id/overview', requireAuth, async (req, res) => {
         const p = eParams.slice();
         p.push(LIST_LIMIT);
         return pool.query(
-          `SELECT e.id, e.description, e.created_at, e.ai_status, e.module_id, e.group_id, e.photo_path,
+          `SELECT e.id, e.description, e.created_at, e.ai_status, e.module_id, e.group_id, e.photo_path, e.photo_original_path,
                   g.name AS group_name, m.name AS module_name
            FROM entries e JOIN groups g ON g.id = e.group_id
            LEFT JOIN modules m ON m.id = e.module_id
@@ -9303,7 +9303,8 @@ app.get('/api/students/:id/face-photos', requireAuth, async (req, res) => {
   const { rows } = await pool.query(
     `SELECT DISTINCT ON (pf.source_type, pf.source_id) pf.source_type, pf.source_id, pf.photo_path,
             gp.group_id, e.id AS entry_ref, g.name AS group_name,
-            COALESCE(gp.created_at, ep.created_at) AS created_at, pf.confidence
+            COALESCE(gp.created_at, ep.created_at) AS created_at, pf.confidence,
+            COALESCE(gp.photo_original_path, CASE WHEN e.photo_path = pf.photo_path THEN e.photo_original_path END) AS photo_original_path
        FROM photo_faces pf
        LEFT JOIN group_photos gp ON gp.id = pf.source_id AND pf.source_type = 'group'
        LEFT JOIN entry_photos ep ON ep.id = pf.source_id AND pf.source_type = 'entry'
@@ -9319,7 +9320,8 @@ app.get('/api/students/:id/face-photos', requireAuth, async (req, res) => {
   const { rows: srows } = await pool.query(
     `SELECT DISTINCT ON (pf.source_type, pf.source_id) pf.id AS face_id, pf.source_type, pf.source_id, pf.photo_path,
             gp.group_id, e.id AS entry_ref, g.name AS group_name,
-            COALESCE(gp.created_at, ep.created_at) AS created_at, pf.best_score
+            COALESCE(gp.created_at, ep.created_at) AS created_at, pf.best_score,
+            COALESCE(gp.photo_original_path, CASE WHEN e.photo_path = pf.photo_path THEN e.photo_original_path END) AS photo_original_path
        FROM photo_faces pf
        LEFT JOIN group_photos gp ON gp.id = pf.source_id AND pf.source_type = 'group'
        LEFT JOIN entry_photos ep ON ep.id = pf.source_id AND pf.source_type = 'entry'
@@ -9340,6 +9342,7 @@ app.get('/api/students/:id/face-photos', requireAuth, async (req, res) => {
       created_at: r.created_at,
       confidence: r.confidence,
       manual: Number(r.confidence) >= 1,
+      photo_original_path: r.photo_original_path || null,
     })),
     similar: srows.map(r => ({
       face_id: r.face_id,
@@ -9350,6 +9353,7 @@ app.get('/api/students/:id/face-photos', requireAuth, async (req, res) => {
       group_name: r.group_name,
       created_at: r.created_at,
       score: Number(r.best_score) || 0,
+      photo_original_path: r.photo_original_path || null,
     })),
     total: rows.length,
     similar_total: srows.length,

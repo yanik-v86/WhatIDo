@@ -6,7 +6,7 @@ function hdrJson() { return { 'Content-Type': 'application/json', 'X-Auth-Token'
 function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
 function thumbSrc(p) {
   if (!p) return p;
-  if (p.startsWith('/uploads/')) return `${API}/uploads/thumb/${p.slice('/uploads/'.length)}`;
+  if (p.startsWith('/uploads/')) return `${API}/uploads/${p.slice('/uploads/'.length)}`;
   if (p.includes('/api/files/')) return p + (p.includes('?') ? '&' : '?') + 'thumb=1';
   return p;
 }

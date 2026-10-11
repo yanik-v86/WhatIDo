@@ -1,4 +1,4 @@
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 28;
 let page = 1;
 let totalFiles = 0;
 let currentFiles = [];

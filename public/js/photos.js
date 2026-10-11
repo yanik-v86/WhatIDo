@@ -1,4 +1,4 @@
-const PAGE_SIZE = 24;
+const PAGE_SIZE = 28;
 let page = 1;
 let totalPhotos = 0;
 let currentPhotos = [];

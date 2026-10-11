@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ученик — Админ-панель</title>
+<link rel="stylesheet" href="admin.css">
+<style>
+  .sp-top{display:flex;align-items:center;gap:10px;margin-bottom:18px;flex-wrap:wrap}
+  .sp-back{display:inline-flex;align-items:center;gap:7px;color:var(--muted);text-decoration:none;font-size:.85rem;font-weight:600;padding:9px 14px;border:1px solid var(--border);border-radius:9px;background:var(--card);transition:color .15s,border-color .15s}
+  .sp-back:hover{color:var(--accent);border-color:var(--accent)}
+  .sp-back svg{width:16px;height:16px}
+  .sp-hero{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:24px;display:flex;gap:22px;align-items:center;flex-wrap:wrap;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+  .sp-avatar{width:110px;height:110px;border-radius:22px;overflow:hidden;border:1px solid var(--border);background:var(--bg);flex:0 0 auto;cursor:zoom-in;display:flex;align-items:center;justify-content:center;padding:0;transition:border-color .15s,opacity .15s}
+  .sp-avatar:hover{border-color:var(--accent);opacity:.92}
+  .sp-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+  .sp-avatar.empty{cursor:default;border-style:dashed}
+  .sp-avatar.empty:hover{border-color:var(--border);opacity:1}
+  .sp-avatar.empty span{font-size:2rem;font-weight:700;color:var(--muted);letter-spacing:.02em}
+  .sp-hero-main{flex:1;min-width:220px;display:flex;flex-direction:column;gap:10px}
+  .sp-name{font-size:1.55rem;font-weight:750;line-height:1.2;margin:0;letter-spacing:-.01em}
+  .sp-badges{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .sp-chip{display:inline-flex;align-items:center;gap:6px;font-size:.76rem;font-weight:600;padding:4px 11px;border-radius:999px;background:var(--bg);border:1px solid var(--border);color:var(--muted)}
+  .sp-chip svg{width:13px;height:13px}
+  .sp-chip.accent{background:rgba(37,99,235,.08);border-color:rgba(37,99,235,.2);color:var(--accent)}
+  .sp-meta{color:var(--muted);font-size:.82rem;display:flex;gap:16px;flex-wrap:wrap}
+  .sp-meta span{display:inline-flex;align-items:center;gap:6px}
+  .sp-meta svg{width:14px;height:14px}
+  .sp-hero-actions{display:flex;gap:8px;flex-wrap:wrap;align-self:flex-start}
+  .sp-stats{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin:18px 0}
+  @media (max-width:1100px){.sp-stats{grid-template-columns:repeat(3,1fr)}}
+  @media (max-width:720px){.sp-stats{grid-template-columns:repeat(2,1fr)}}
+  .sp-stat{background:var(--card);border:1px solid var(--border);border-radius:15px;padding:16px;display:flex;flex-direction:column;gap:8px;transition:box-shadow .15s,transform .15s;cursor:pointer;text-align:left;font:inherit;color:inherit;width:100%}
+  .sp-stat:hover{box-shadow:0 8px 20px rgba(0,0,0,.06);transform:translateY(-1px)}
+  .sp-stat-ic{width:38px;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center;background:rgba(37,99,235,.08);color:var(--accent)}
+  .sp-stat-ic svg{width:19px;height:19px}
+  .sp-stat-num{font-size:1.55rem;font-weight:750;line-height:1}
+  .sp-stat-label{font-size:.78rem;color:var(--muted)}
+  .sp-section{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:22px;margin-bottom:18px}
+  .sp-section-title{font-size:.95rem;font-weight:700;margin-bottom:16px;display:flex;align-items:center;gap:9px}
+  .sp-section-title svg{width:17px;height:17px;color:var(--accent)}
+  .sp-tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--border);margin-bottom:18px}
+  .sp-tab{background:none;border:none;border-bottom:2px solid transparent;padding:11px 15px;font-size:.86rem;font-weight:600;color:var(--muted);cursor:pointer;display:flex;align-items:center;gap:8px;margin-bottom:-1px;transition:color .15s,border-color .15s}
+  .sp-tab:hover{color:var(--text)}
+  .sp-tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+  .sp-tab svg{width:15px;height:15px}
+  .sp-tab-count{font-size:.7rem;background:var(--bg);border:1px solid var(--border);border-radius:999px;padding:1px 7px;color:var(--muted);min-width:20px;text-align:center}
+  .sp-tab.active .sp-tab-count{background:rgba(37,99,235,.1);border-color:rgba(37,99,235,.2);color:var(--accent)}
+  .sp-list{display:flex;flex-direction:column;gap:10px}
+  .sp-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+  .sp-photo{position:relative;aspect-ratio:1;border-radius:13px;overflow:hidden;border:1px solid var(--border);background:var(--bg);cursor:zoom-in;transition:transform .15s,box-shadow .15s}
+  .sp-photo:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(0,0,0,.1)}
+  .sp-photo img{width:100%;height:100%;object-fit:cover;display:block}
+  .sp-thumb{width:80px;height:80px;flex:0 0 auto;border-radius:11px;overflow:hidden;border:1px solid var(--border);background:var(--bg);cursor:zoom-in}
+  .sp-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .sp-entry-photos{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+  .sp-empty{text-align:center;color:var(--muted);padding:38px 16px;font-size:.9rem;border:1px dashed var(--border);border-radius:14px}
+  .sp-kv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px}
+  .sp-kv{display:flex;flex-direction:column;gap:3px;min-width:0}
+  .sp-kv-k{font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700}
+  .sp-kv-v{font-size:.92rem;overflow-wrap:anywhere}
+  .sp-block{margin-top:18px}
+  .sp-block-label{font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin-bottom:7px}
+  .sp-text{font-size:.93rem;line-height:1.62;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere}
+  .sp-quote{border-left:3px solid var(--accent);padding:10px 16px;background:rgba(37,99,235,.045);border-radius:0 12px 12px 0;font-style:italic;color:var(--text);line-height:1.6}
+  .sp-tags{display:flex;flex-wrap:wrap;gap:6px}
+  .sp-tag{font-size:.75rem;font-weight:600;padding:3px 11px;border-radius:999px;background:rgba(37,99,235,.08);color:#1d4ed8;border:1px solid rgba(37,99,235,.18)}
+  .sp-skills{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+  .sp-skill{display:flex;flex-direction:column;gap:6px}
+  .sp-skill-top{display:flex;justify-content:space-between;gap:10px;font-size:.84rem}
+  .sp-skill-name{font-weight:600}
+  .sp-skill-val{color:var(--muted)}
+  .sp-skill-bar{height:7px;border-radius:999px;background:var(--bg);overflow:hidden;border:1px solid var(--border)}
+  .sp-skill-fill{height:100%;background:var(--accent);border-radius:999px;transition:width .3s}
+  .sp-links{display:flex;flex-wrap:wrap;gap:8px}
+  .sp-link{display:inline-flex;align-items:center;gap:7px;font-size:.82rem;font-weight:600;color:var(--accent);text-decoration:none;border:1px solid var(--border);border-radius:9px;padding:7px 12px;transition:border-color .15s,background .15s}
+  .sp-link:hover{border-color:var(--accent);background:rgba(37,99,235,.05)}
+  .sp-link svg{width:14px;height:14px}
+  .sp-face{display:flex;flex-direction:column;gap:6px;min-width:0;margin:0}
+  .sp-face-cap{font-size:.75rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sp-face-cap b{color:var(--accent);font-weight:600}
+  .sp-loading{display:flex;align-items:center;justify-content:center;gap:10px;color:var(--muted);padding:60px 16px}
+  .sp-loading svg{width:20px;height:20px;animation:spin 1s linear infinite}
+  .sp-error{text-align:center;padding:60px 16px;color:#ef4444}
+</style>
+</head>
+<body data-page="students">
+<div class="layout">
+  <div class="sidebar" id="sidebar"></div>
+  <div class="main">
+    <div id="studentPage">
+      <div class="sp-loading"><i data-lucide="loader-circle"></i> Загрузка…</div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="imgModal">
+  <img id="imgModalSrc" alt="">
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="vendor/lucide.min.js"></script>
+<script src="js/datetime.js"></script>
+<script src="admin.js"></script>
+<script src="js/student.js"></script>
+</body>
+</html>

@@ -288,6 +288,16 @@ This document defines how AI agents should work with the WhatIDo codebase. Follo
 - **CSS**: блок `/* --- Профиль ученика (#profileDataModal) --- */` в `public/admin.css`, сразу после `/* --- Библиотека лиц --- */`. Сетка строк — 12 колонок, ширины полей заданы классами `.pf-mid` (3), `.pf-media` (2), `.pf-media-lg` (4), `.pf-row-wide` (12); на ширине до 820px всё складывается в одну колонку
 - **Иконки**: `renderIcons()` звать после каждой перерисовки списков — `pfRenderAll()` и `pfAddRow` уже это делают. Новые `<i data-lucide="…">` добавляйте с существующими именами из `public/vendor/lucide.min.js`
 
+### 3n. Страница ученика (`student.html`, `js/student.js`, `server.js`)
+
+- **Роут** `GET /api/students/:id/overview` (`requireAuth`) — единственный агрегат для страницы. Отдаёт `{ student: { …students, group_name, profile }, entries: { items, total }, feedbacks: { items, total }, shorts: { items, total }, photos: { items, photo_path }, faces: { refs, found, similar } }`. Списки ограничены 200 последними строками (`total` — полное число), фото записей подмешиваются в `entries.items[].photos`
+- **Идентификация ученика — по имени, не по `student_id`**: `entries.student_name`, `feedbacks.resident`, `short_messages.resident` — свободный текст, FK на `students` нет. Совпадение **точное** (`=`), как в `GET /api/export/student`; не заменяйте на `ILIKE` — в выборку попадут однофамильцы. `student_photos`/`student_face_refs`/`photo_faces` привязаны по `student_id`
+- **Филиалы**: доступ к ученику — `studentProfileAccess`; записи и отзывы фильтруются `branchScope` (у не-admin с пустым списком филиалов → `1 = 0`). Короткие сообщения — как в `GET /api/shorts`, без фильтра по филиалам
+- **Страница** `public/student.html` + `public/js/student.js` (`data-page="students"`, в сайдбаре активен пункт «Ученики»). Шапка (аватар, имя, группа, мета), карточки-счётчики (клик переключает таб), блок «Профиль» из `students.profile`, табы: Журнал / Короткие сообщения / Обратная связь / Фото / Лица. Лица подгружаются лениво через `GET /api/students/:id/face-photos` при первом открытии таба
+- **Даты — только через `public/js/datetime.js`**: `fmtDateTime` для `TIMESTAMPTZ` (`entries.created_at`), `fmtDateLong` для `student.created_at`, `fmtDateOnlyIso` для чистых DATE (`lesson_date`, `feedback_date`). Прямых `toLocale*`/`new Date` в `student.js` быть не должно
+- **Кнопка входа** — `<button class="btn-link" data-open-student="<id>">Страница</button>` в строке ученика (`renderStudents()`), делегирование в `students.js` (`location.href = 'student.html?id=…'`). Кнопка «Скачать профиль» на странице дёргает `GET /api/export/student?name=`
+- **CSS** — page-local блок `.sp-*` в `<head>` `student.html`; карточки записей/отзывов/сообщений переиспользуют общие `.lesson-item` / `.lesson-*` / `.ai-badge` из `admin.css`
+
 ---
 
 ### 4. API Patterns
@@ -497,6 +507,8 @@ guards against.
 | `public/chat.html` | Чат тьютор↔админ: список диалогов, лента сообщений, вложения (Ctrl+V) |
 | `public/js/chat.js` | Логика чата: загрузка треда/сообщений, отправка, вставка файлов из буфера |
 | `public/feedback.html` | Страница обратной связи (отзывы тьютора) |
+| `public/student.html` | Страница одного ученика: профиль, журнал, короткие сообщения, обратная связь, фото и лица (агрегат `GET /api/students/:id/overview`) |
+| `public/js/student.js` | Логика страницы ученика: загрузка агрегата, вкладки, ленивая загрузка лиц |
 | `public/notes.html` | Заметки: сетка карточек 4 в ряд, инлайн-стили `.note-*`, модалка редактирования |
 | `public/js/notes.js` | Заметки: рендер карточек, CRUD, drag-and-drop порядок (`bindDrag`/`persistNoteOrder`) |
 | `public/bookmarks.html` | Закладки: сетка карточек (логотип/обложка), поиск, drag-and-drop порядок |

@@ -102,6 +102,7 @@ function renderStudents() {
         <select class="group-select" id="sgroup-${s.id}"></select>
         <div class="student-actions">
           <button class="btn-save" data-save-student="${s.id}">Сохранить</button>
+          <button class="btn-link" data-open-student="${s.id}" title="Страница ученика: профиль, журнал, короткие сообщения и обратная связь">Страница</button>
           <button class="btn-link" data-profile-student="${s.id}" title="Скачать профиль ученика (ZIP: фото и работы)">Профиль</button>
           <button class="btn-link" data-profile-data="${s.id}" title="Данные профиля: заполняют разделы страницы профиля в архиве">Данные</button>
           <button class="btn-link" data-faces-student="${s.id}" data-faces-name="${esc(s.name)}" title="Эталоны лиц и фото, где ученик распознан">Лица</button>
@@ -1300,6 +1301,8 @@ document.addEventListener('keydown', e => {
 });
 
 document.getElementById('studentList').addEventListener('click', e => {
+  const op = e.target.closest('[data-open-student]');
+  if (op) { location.href = `student.html?id=${op.dataset.openStudent}`; return; }
   const av = e.target.closest('[data-avatar-student]');
   if (av) {
     const p = av.dataset.studentPhoto;

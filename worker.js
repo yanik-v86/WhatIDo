@@ -827,12 +827,16 @@ function createLessonReportChecker({ pool, getSetting, logAudit, aiUrl, model, d
     });
   }
 
-  function notify() {
+  function wakeLocal() {
     if (wake) wake();
+  }
+
+  function notify() {
+    wakeLocal();
     if (bus) bus.publish();
   }
 
-  if (bus) bus.subscribe(() => notify());
+  if (bus) bus.subscribe(wakeLocal);
 
   async function isEnabled() {
     return String(await getSetting('lesson_ai_enabled', 'true')) !== 'false';
@@ -1494,12 +1498,16 @@ function createNoteTitleWorker({ pool, getSetting, logAudit, aiUrl, model, defau
     });
   }
 
-  function notify() {
+  function wakeLocal() {
     if (wake) wake();
+  }
+
+  function notify() {
+    wakeLocal();
     if (bus) bus.publish();
   }
 
-  if (bus) bus.subscribe(() => notify());
+  if (bus) bus.subscribe(wakeLocal);
 
   async function isEnabled() {
     return String(await getSetting('notes_ai_enabled', 'true')) !== 'false';
@@ -1749,12 +1757,16 @@ function createFaceScanWorker({ pool, getSetting, logAudit, bus, scan, onDone })
     });
   }
 
-  function notify() {
+  function wakeLocal() {
     if (wake) wake();
+  }
+
+  function notify() {
+    wakeLocal();
     if (bus) bus.publish();
   }
 
-  if (bus) bus.subscribe(() => notify());
+  if (bus) bus.subscribe(wakeLocal);
 
   async function isEnabled() {
     return String(await getSetting('face_id_enabled', 'false')) === 'true';

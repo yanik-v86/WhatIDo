@@ -9,7 +9,59 @@
 .face-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); display: block; }
 .face-na { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; padding: 0 4px; box-sizing: border-box; border: 1px dashed var(--border); border-radius: 6px; background: var(--bg); color: var(--muted); font-size: .6rem; line-height: 1.15; text-align: center; overflow: hidden; }
 #faceJobModal .edit-modal { width: min(820px, 94vw); max-width: none; max-height: 94vh; overflow-y: auto; }
-#faceJobImage { display: block; max-width: 100%; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); }
+#faceJobImage { display: block; max-width: 100%; max-height: 60vh; object-fit: contain; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); }
+
+/* --- Статус и действия --- */
+.faces-toolbar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px 18px; margin-bottom: 14px; }
+.faces-status { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.faces-service { display: flex; align-items: center; gap: 6px; font-size: .75rem; color: var(--muted); }
+.faces-toolbar-actions { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.faces-toolbar .btn-link, .faces-actions .btn-link { display: inline-flex; align-items: center; gap: 7px; }
+.faces-toolbar .btn-link svg, .faces-actions .btn-link svg { width: 15px; height: 15px; }
+.faces-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: .85rem; color: var(--text); user-select: none; }
+.faces-check input { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+#toggleBtn.is-on { color: #16a34a; border-color: rgba(22,163,74,.45); background: rgba(22,163,74,.07); }
+#toggleBtn.is-off { color: var(--muted); }
+
+.faces-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
+.faces-actions-label { font-size: .72rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+
+/* --- KPI --- */
+.face-kpis { grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); }
+.face-kpi { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.face-kpi[data-jump] { cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.face-kpi[data-jump]:hover { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,.08); }
+.face-kpi-head { display: flex; align-items: center; gap: 7px; color: var(--muted); }
+.face-kpi-head svg { width: 14px; height: 14px; }
+.face-kpi-label { font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+.face-kpi-num { font-size: 1.75rem; font-weight: 700; line-height: 1.1; color: var(--text); }
+.face-kpi-sub { font-size: .75rem; color: var(--muted); line-height: 1.35; }
+.face-kpi--warn .face-kpi-num { color: #f59e0b; }
+.face-kpi--ok .face-kpi-num { color: #16a34a; }
+.face-kpi--err .face-kpi-num { color: #ef4444; }
+.face-kpi--accent .face-kpi-num { color: var(--accent); }
+
+/* --- Технические детали --- */
+.face-tech { margin-top: 14px; background: var(--card); border: 1px solid var(--border); border-radius: 14px; }
+.face-tech > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; padding: 12px 18px; font-size: .82rem; font-weight: 600; color: var(--muted); }
+.face-tech > summary::-webkit-details-marker { display: none; }
+.face-tech > summary svg { width: 15px; height: 15px; }
+.face-tech > summary .chev { margin-left: auto; display: inline-flex; transition: transform .2s; }
+.face-tech[open] > summary .chev { transform: rotate(180deg); }
+.face-tech-body { padding: 0 18px 18px; }
+
+/* --- Сворачиваемые карточки --- */
+.collapse-card { grid-column: 1 / -1; background: var(--card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+.collapse-card > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 12px; padding: 18px 24px; }
+.collapse-card > summary::-webkit-details-marker { display: none; }
+.collapse-card > summary h3 { font-size: 1rem; font-weight: 600; margin: 0; }
+.collapse-card > summary .ic { width: 38px; height: 38px; border-radius: 11px; background: rgba(37,99,235,.08); color: var(--accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.collapse-card > summary .ic svg { width: 18px; height: 18px; }
+.collapse-card > summary .chev { margin-left: auto; display: inline-flex; color: var(--muted); transition: transform .2s; }
+.collapse-card > summary .chev svg { width: 18px; height: 18px; }
+.collapse-card[open] > summary .chev { transform: rotate(180deg); }
+.collapse-card .collapse-body { padding: 0 24px 24px; display: flex; flex-direction: column; gap: 14px; }
+.collapse-card.err > summary .ic { background: rgba(239,68,68,.1); color: #ef4444; }
 </style>
 </head>
 <body data-page="faces">
@@ -21,43 +73,73 @@
       <p class="page-sub">Поиск лиц на фото, сопоставление с эталонами учеников и состояние фоновой очереди</p>
     </div>
 
-    <div class="actions-row">
-      <span class="worker-state" id="stateLine"><span class="worker-dot"></span> Загрузка…</span>
-      <span style="flex:1"></span>
-      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.85rem">
-        <input type="checkbox" id="autoRefresh"> Автообновление
-      </label>
-      <button class="btn-link" id="refreshBtn" type="button">Обновить</button>
-      <button class="btn-link" id="wakeBtn" type="button" title="Запустить обработку очереди немедленно">Разбудить</button>
-      <button class="btn-link" id="scanBtn" type="button" title="Поставить в очередь фото, которые ещё не проверялись">Сканировать необработанные</button>
-      <button class="btn-link" id="requeueBtn" type="button" title="Вернуть в очередь все задания с ошибкой">Повторить ошибки</button>
-      <button class="btn-link" id="rematchBtn" type="button" title="Пересчитать привязки по всем сохранённым лицам">Пересчитать привязки</button>
-      <button class="btn-link" id="toggleBtn" type="button">…</button>
-    </div>
+    <section class="faces-toolbar">
+      <div class="faces-status">
+        <span class="worker-state" id="stateLine"><span class="worker-dot"></span> Загрузка…</span>
+        <span class="faces-service" id="serviceLine"></span>
+      </div>
+      <div class="faces-toolbar-actions">
+        <label class="faces-check"><input type="checkbox" id="autoRefresh"> Автообновление</label>
+        <button class="btn-link" id="refreshBtn" type="button"><i data-lucide="refresh-cw"></i>Обновить</button>
+        <button class="btn-link" id="toggleBtn" type="button">…</button>
+      </div>
+    </section>
 
-    <div class="sys-grid" id="workerCards" style="margin-top:16px">
+    <div class="sys-grid face-kpis" id="workerCards">
       <div class="sys-card loading">Загрузка…</div>
     </div>
 
-    <div class="worker-counts" id="workerCounts"></div>
+    <details class="face-tech" id="techDetails">
+      <summary>
+        <i data-lucide="sliders-horizontal"></i>
+        Технические детали
+        <span class="chev"><i data-lucide="chevron-down"></i></span>
+      </summary>
+      <div class="face-tech-body">
+        <div class="sys-grid" id="techDetailsBody"></div>
+      </div>
+    </details>
 
-    <div class="settings-stack settings-stack-grid" style="margin-top:20px">
+    <section class="faces-actions" style="margin-top:18px">
+      <span class="faces-actions-label">Действия</span>
+      <button class="btn-link" id="scanBtn" type="button" title="Поставить в очередь фото, которые ещё не проверялись"><i data-lucide="scan-face"></i>Сканировать необработанные</button>
+      <button class="btn-link" id="requeueBtn" type="button" title="Вернуть в очередь все задания с ошибкой"><i data-lucide="rotate-ccw"></i>Повторить ошибки</button>
+      <button class="btn-link" id="rematchBtn" type="button" title="Пересчитать привязки по всем сохранённым лицам"><i data-lucide="users"></i>Пересчитать привязки</button>
+      <button class="btn-link" id="wakeBtn" type="button" title="Запустить обработку очереди немедленно"><i data-lucide="zap"></i>Разбудить воркер</button>
+      <button class="btn-link" id="clearQueueBtn" type="button" title="Удалить завершённые и ошибочные задания из очереди"><i data-lucide="trash-2"></i>Очистить очередь</button>
+    </section>
+
+    <div class="settings-stack settings-stack-grid">
+      <details class="collapse-card err" id="errorsCard" style="display:none">
+        <summary>
+          <div class="ic"><i data-lucide="triangle-alert"></i></div>
+          <h3>Ошибки (<span id="errorsCount">0</span>)</h3>
+          <span class="chev"><i data-lucide="chevron-down"></i></span>
+        </summary>
+        <div class="collapse-body">
+          <p class="hint">Задания, которые не удалось обработать после всех попыток. Нажмите «Повторить ошибки», чтобы запустить их снова.</p>
+          <div class="audit-wrap">
+            <table class="audit-table" id="errorsTable">
+              <thead>
+                <tr><th>Время</th><th>ID</th><th>Фото</th><th>Группа</th><th>Попыток</th><th>Ошибка</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
       <div class="settings-card wide">
         <div class="card-head">
           <div class="ic"><i data-lucide="scan-face"></i></div>
           <h3>Библиотека лиц</h3>
         </div>
         <p class="hint">Найденные лица хранятся в базе и не зависят от сервиса face-id: пересчёт привязок работает по сохранённым эмбеддингам.</p>
-        <div class="data-stats" id="libraryStats"></div>
-        <div class="actions-row" style="margin:14px 0 10px">
-          <span class="hint" id="coverageHint"></span>
-          <span style="flex:1"></span>
-          <button class="btn-link" id="clearQueueBtn" type="button" title="Удалить завершённые и ошибочные задания из очереди">Очистить очередь</button>
-        </div>
+        <p class="hint" id="coverageHint"></p>
         <div class="audit-wrap">
           <table class="audit-table" id="groupsTable">
             <thead>
-              <tr><th>Группа</th><th>Фото</th><th>Найдено лиц</th><th>Привязано</th><th></th></tr>
+              <tr><th>Группа</th><th>Фото</th><th>Найдено лиц</th><th>Привязано</th><th>Не проверено</th><th></th></tr>
             </thead>
             <tbody></tbody>
           </table>
@@ -65,7 +147,7 @@
         </div>
       </div>
 
-      <div class="settings-card wide">
+      <div class="settings-card wide" id="queueCard">
         <div class="card-head">
           <div class="ic"><i data-lucide="hourglass"></i></div>
           <h3>Очередь (<span id="pendingCount">0</span>)</h3>
@@ -87,7 +169,7 @@
           <div class="ic"><i data-lucide="history"></i></div>
           <h3>Последние проверки</h3>
         </div>
-        <div class="actions-row" style="margin-bottom:10px">
+        <div class="actions-row">
           <select id="recentFilter" class="settings-input" style="max-width:220px">
             <option value="">Все статусы</option>
             <option value="done">Проверено</option>
@@ -126,47 +208,34 @@
         </div>
       </div>
 
-      <div class="settings-card wide" id="errorsCard" style="display:none">
-        <div class="card-head">
-          <div class="ic"><i data-lucide="triangle-alert"></i></div>
-          <h3>Ошибки (<span id="errorsCount">0</span>)</h3>
-        </div>
-        <p class="hint">Задания, которые не удалось обработать после всех попыток. Нажмите «Повторить ошибки», чтобы запустить их снова.</p>
-        <div class="audit-wrap">
-          <table class="audit-table" id="errorsTable">
-            <thead>
-              <tr><th>Время</th><th>ID</th><th>Фото</th><th>Группа</th><th>Попыток</th><th>Ошибка</th></tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="settings-card wide">
-        <div class="card-head">
+      <details class="collapse-card" id="actionsCard">
+        <summary>
           <div class="ic"><i data-lucide="scroll-text"></i></div>
           <h3>Журнал действий</h3>
-        </div>
-        <div class="actions-row" style="margin-bottom:10px">
-          <select id="actionFilter" class="settings-input" style="max-width:260px">
-            <option value="">Все действия</option>
-            <option value="scan">Проверка и пересчёт</option>
-            <option value="refs">Эталоны учеников</option>
-            <option value="assign">Привязка лиц</option>
-            <option value="queue">Очередь</option>
-          </select>
           <span class="hint" id="actionCount"></span>
+          <span class="chev"><i data-lucide="chevron-down"></i></span>
+        </summary>
+        <div class="collapse-body">
+          <div class="actions-row">
+            <select id="actionFilter" class="settings-input" style="max-width:260px">
+              <option value="">Все действия</option>
+              <option value="scan">Проверка и пересчёт</option>
+              <option value="refs">Эталоны учеников</option>
+              <option value="assign">Привязка лиц</option>
+              <option value="queue">Очередь</option>
+            </select>
+          </div>
+          <div class="audit-wrap">
+            <table class="audit-table" id="actionsTable">
+              <thead>
+                <tr><th>Время</th><th>Действие</th><th>Кто</th><th>Детали</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+            <div class="empty" id="actionsEmpty" style="display:none">Действий пока нет.</div>
+          </div>
         </div>
-        <div class="audit-wrap">
-          <table class="audit-table" id="actionsTable">
-            <thead>
-              <tr><th>Время</th><th>Действие</th><th>Кто</th><th>Детали</th></tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-          <div class="empty" id="actionsEmpty" style="display:none">Действий пока нет.</div>
-        </div>
-      </div>
+      </details>
     </div>
   </div>
 </div>

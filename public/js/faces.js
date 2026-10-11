@@ -39,6 +39,7 @@ let busy = false;
 let recentPage = 1;
 let recentOffset = 0;
 let faceJobRow = null;
+let prevErrors = 0;
 
 function fmtDur(ms) {
   if (ms === null || ms === undefined || ms < 0) return '—';
@@ -91,7 +92,17 @@ function renderState() {
     ? 'Распознавание лиц выключено'
     : (!svc.reachable ? 'Сервис face-id недоступен' : (processing ? `Проверяется фото #${w.current_id ?? ''}` : 'Ожидание очереди'));
   document.getElementById('stateLine').innerHTML = `<span class="worker-dot ${dotClass}"></span> ${esc(label)}`;
-  document.getElementById('toggleBtn').textContent = enabled ? 'Выключить распознавание' : 'Включить распознавание';
+
+  const svcState = svc.reachable ? 'check' : (svc.configured ? 'x' : 'minus');
+  const svcColor = svc.reachable ? '#16a34a' : (svc.configured ? '#ef4444' : 'var(--muted)');
+  const svcLabel = svc.reachable ? 'доступен' : (svc.configured ? 'недоступен' : 'не настроен');
+  document.getElementById('serviceLine').innerHTML =
+    `<span class="lucide-inline" style="color:${svcColor}"><i data-lucide="${svcState}"></i></span> face-id: ${svcLabel}${svc.latency_ms !== undefined ? ` · ${svc.latency_ms} мс` : ''}`;
+
+  const btn = document.getElementById('toggleBtn');
+  btn.classList.toggle('is-on', !!enabled);
+  btn.classList.toggle('is-off', !enabled);
+  btn.innerHTML = `<i data-lucide="${enabled ? 'shield' : 'shield-off'}"></i>${enabled ? 'Выключить' : 'Включить'} распознавание`;
 }
 
 function renderCards() {
@@ -99,41 +110,43 @@ function renderCards() {
   const svc = state.service || {};
   const cfg = w.config || {};
   const lib = state.library || {};
+  const t = state.totals || {};
   const scannedPct = lib.photos_total ? Math.round(((lib.photos_scanned || 0) / lib.photos_total) * 100) : 0;
   const matchedPct = lib.faces_total ? Math.round(((lib.faces_matched || 0) / lib.faces_total) * 100) : 0;
-  document.getElementById('workerCards').innerHTML = `
+
+  const kpi = [
+    { ic: 'hourglass', label: 'В очереди', num: t.pending || 0, cls: t.pending ? 'face-kpi--warn' : '', sub: `проверяется ${t.processing || 0}`, jump: 'queue' },
+    { ic: 'circle-check', label: 'Проверено фото', num: lib.photos_scanned || 0, cls: 'face-kpi--ok', sub: `из ${lib.photos_total || 0} · ${scannedPct}%` },
+    { ic: 'scan-face', label: 'Найдено лиц', num: lib.faces_total || 0, cls: 'face-kpi--accent', sub: `не опознано ${lib.faces_unassigned || 0} · кандидат ${lib.faces_candidates || 0}` },
+    { ic: 'activity', label: 'Привязано', num: lib.faces_matched || 0, cls: 'face-kpi--ok', sub: `${matchedPct}% · вручную ${lib.faces_manual || 0}` },
+    { ic: 'contact-round', label: 'Эталоны', num: lib.refs_total || 0, cls: '', sub: `${lib.ref_students || 0} учеников` },
+    { ic: 'triangle-alert', label: 'Ошибки', num: t.error || 0, cls: t.error ? 'face-kpi--err' : '', sub: `повторов ${w.retries || 0}`, jump: 'errors' },
+  ];
+  document.getElementById('workerCards').innerHTML = kpi.map(c => `
+    <div class="face-kpi ${c.cls}"${c.jump ? ` data-jump="${c.jump}"` : ''}>
+      <div class="face-kpi-head"><i data-lucide="${c.ic}"></i><span class="face-kpi-label">${c.label}</span></div>
+      <div class="face-kpi-num">${c.num}</div>
+      <div class="face-kpi-sub">${c.sub}</div>
+    </div>`).join('');
+
+  document.getElementById('techDetailsBody').innerHTML = `
     <div class="sys-card">
-      <div class="sys-title">Состояние воркера</div>
+      <div class="sys-title">Воркер</div>
       <div class="sys-item"><span class="sys-label">Режим</span><span class="sys-value">${w.processing ? 'Проверка' : 'Ожидание'}</span></div>
       <div class="sys-item"><span class="sys-label">Текущее задание</span><span class="sys-value">${w.current_id ? '#' + w.current_id : '—'}</span></div>
       <div class="sys-item"><span class="sys-label">Работает</span><span class="sys-value">${fmtDur(w.uptime_ms)}</span></div>
       <div class="sys-item"><span class="sys-label">Запущен</span><span class="sys-value">${fmtTime(w.started_at)}</span></div>
+      <div class="sys-item"><span class="sys-label">Активность</span><span class="sys-value">${ago(w.last_at)}</span></div>
+      <div class="sys-item"><span class="sys-label">Повторов</span><span class="sys-value">${w.retries || 0}</span></div>
+      ${w.last_error ? `<div class="sys-meta" style="color:#ef4444">${esc(w.last_error)}</div>` : ''}
     </div>
     <div class="sys-card">
       <div class="sys-title">Сервис face-id</div>
-      <div class="sys-item"><span class="sys-label">Сервис</span><span class="sys-value">${svc.reachable ? '<span class="lucide-inline" style="color:#16a34a"><i data-lucide="check"></i></span> доступен' : (svc.configured ? '<span class="lucide-inline" style="color:#ef4444"><i data-lucide="x"></i></span> недоступен' : '<span class="lucide-inline" style="color:#94a3b8"><i data-lucide="minus"></i></span> не настроен')}</span></div>
+      <div class="sys-item"><span class="sys-label">Сервис</span><span class="sys-value">${svc.reachable ? 'доступен' : (svc.configured ? 'недоступен' : 'не настроен')}</span></div>
       <div class="sys-item"><span class="sys-label">Модель</span><span class="sys-value">${svc.ready ? 'загружена' : 'загружается'}</span></div>
       <div class="sys-item"><span class="sys-label">Отклик</span><span class="sys-value">${svc.latency_ms !== undefined ? svc.latency_ms + ' мс' : '—'}</span></div>
       <div class="sys-item"><span class="sys-label">Порог</span><span class="sys-value">${state.threshold} (кандидат от ${state.candidate_min})</span></div>
       ${svc.error ? `<div class="sys-meta" style="color:#ef4444">${esc(svc.error)}</div>` : ''}
-    </div>
-    <div class="sys-card">
-      <div class="sys-title">Итоги работы</div>
-      <div class="sys-item"><span class="sys-label">Фото проверено</span><span class="sys-value">${w.scanned || 0}</span></div>
-      <div class="sys-item"><span class="sys-label">Найдено лиц</span><span class="sys-value">${w.faces || 0}</span></div>
-      <div class="sys-item"><span class="sys-label">Привязано</span><span class="sys-value">${w.matched || 0}</span></div>
-      <div class="sys-item"><span class="sys-label">Ошибок</span><span class="sys-value">${w.errors || 0}</span></div>
-      <div class="sys-item"><span class="sys-label">Повторов</span><span class="sys-value">${w.retries || 0}</span></div>
-      <div class="sys-item"><span class="sys-label">Активность</span><span class="sys-value">${ago(w.last_at)}</span></div>
-      ${w.last_error ? `<div class="sys-meta" style="color:#ef4444">${esc(w.last_error)}</div>` : ''}
-    </div>
-    <div class="sys-card">
-      <div class="sys-title">Покрытие</div>
-      <div class="sys-item"><span class="sys-label">Фото с лицами</span><span class="sys-value">${lib.photos_scanned || 0} из ${lib.photos_total || 0} (${scannedPct}%)</span></div>
-      <div class="sys-item"><span class="sys-label">Лиц в базе</span><span class="sys-value">${lib.faces_total || 0}</span></div>
-      <div class="sys-item"><span class="sys-label">Привязано к ученикам</span><span class="sys-value">${lib.faces_matched || 0} (${matchedPct}%)</span></div>
-      <div class="sys-item"><span class="sys-label">Вручную</span><span class="sys-value">${lib.faces_manual || 0}</span></div>
-      <div class="sys-item"><span class="sys-label">Эталонов</span><span class="sys-value">${lib.refs_total || 0} (${lib.ref_students || 0} уч.)</span></div>
     </div>
     <div class="sys-card">
       <div class="sys-title">Параметры (мин. нагрузка)</div>
@@ -142,42 +155,32 @@ function renderCards() {
       <div class="sys-item"><span class="sys-label">Повторы при сбое</span><span class="sys-value">${cfg.max_attempts || 0}</span></div>
       <div class="sys-item"><span class="sys-label">Хранение завершённых</span><span class="sys-value">${fmtDur(cfg.keep_done_ms)}</span></div>
       <div class="sys-item"><span class="sys-label">Не обработано фото</span><span class="sys-value">${lib.photos_unscanned || 0}</span></div>
-    </div>
-  `;
+    </div>`;
 }
 
-function renderCounts() {
-  const t = state.totals || {};
-  const chips = [
-    ['pending', 'В очереди', t.pending || 0],
-    ['processing', 'Проверяется', t.processing || 0],
-    ['done', 'Проверено', t.done || 0],
-    ['error', 'Ошибки', t.error || 0],
-  ];
-  document.getElementById('workerCounts').innerHTML = chips
-    .map(([cls, label, n]) => `<span class="chip ${cls}">${label}: <b>${n}</b></span>`)
-    .join('');
+function jumpTo(kind) {
+  if (kind === 'queue') {
+    document.getElementById('queueCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  const card = document.getElementById('errorsCard');
+  const total = (state.totals && state.totals.error) || 0;
+  if (total) {
+    card.open = true;
+    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  document.getElementById('recentFilter').value = 'error';
+  recentPage = 1;
+  recentOffset = 0;
+  load();
 }
 
 function renderLibrary() {
   const lib = state.library || {};
-  const stats = [
-    ['Фото всего', lib.photos_total || 0],
-    ['Проверено', lib.photos_scanned || 0],
-    ['Не обработано', lib.photos_unscanned || 0],
-    ['Найдено лиц', lib.faces_total || 0],
-    ['Привязано', lib.faces_matched || 0],
-    ['Не опознано', lib.faces_unassigned || 0],
-    ['Есть кандидат', lib.faces_candidates || 0],
-    ['Эталонов', lib.refs_total || 0],
-  ];
-  document.getElementById('libraryStats').innerHTML = stats
-    .map(([label, n]) => `<span class="chip">${label}: <b>${n}</b></span>`)
-    .join('');
   document.getElementById('coverageHint').textContent = lib.photos_unscanned
     ? `Осталось проверить фото: ${lib.photos_unscanned}. Кнопка «Сканировать необработанные» поставит их в очередь (до 50 за раз).`
     : 'Все фото с изображением уже проверены.';
-  renderIcons();
 }
 
 function renderGroups() {
@@ -249,7 +252,10 @@ function renderErrors() {
   const rows = state.errors || [];
   const total = (state.totals && state.totals.error) || 0;
   document.getElementById('errorsCount').textContent = total;
-  document.getElementById('errorsCard').style.display = total ? 'flex' : 'none';
+  const card = document.getElementById('errorsCard');
+  card.style.display = total ? '' : 'none';
+  if (total > 0 && prevErrors === 0) card.open = true;
+  prevErrors = total;
   const tbody = document.querySelector('#errorsTable tbody');
   if (!rows.length) { tbody.innerHTML = ''; return; }
   tbody.innerHTML = rows.map(r => `
@@ -323,7 +329,6 @@ function renderActions() {
 function render() {
   renderState();
   renderCards();
-  renderCounts();
   renderLibrary();
   renderGroups();
   renderPending();
@@ -432,6 +437,10 @@ document.getElementById('recentFilter').addEventListener('change', () => {
   load();
 });
 document.getElementById('actionFilter').addEventListener('change', renderActions);
+document.getElementById('workerCards').addEventListener('click', e => {
+  const el = e.target.closest('[data-jump]');
+  if (el) jumpTo(el.dataset.jump);
+});
 
 document.getElementById('recentTable').addEventListener('click', e => {
   const btn = e.target.closest('[data-face-job]');

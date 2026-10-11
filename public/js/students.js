@@ -10,6 +10,7 @@ let faceRefs = [];
 let facePhotos = [];
 let faceSimilar = [];
 let faceProfilePhoto = '';
+const FACE_CANDIDATE_MIN = 0.5;
 
 async function loadGroupOptions(sel, selected) {
   if (!groupOptionsLoaded) {
@@ -53,7 +54,7 @@ function setStudentAvatar(el, path, name) {
     el.classList.remove('empty');
     el.dataset.studentPhoto = path;
     el.title = 'Увеличить фото';
-    el.innerHTML = `<img src="${esc(thumbSrc(path))}" alt="" loading="lazy">`;
+    el.innerHTML = `<img src="${esc(studentThumbSrc(path))}" alt="" loading="lazy">`;
     const img = el.querySelector('img');
     if (img) img.addEventListener('error', () => setStudentAvatar(el, '', name), { once: true });
   } else {
@@ -450,7 +451,7 @@ function pfMarkDirty() {
 function pfRenderHeadAvatar(photoPath, name) {
   const el = document.getElementById('pfHeadAvatar');
   if (!el) return;
-  if (photoPath) el.innerHTML = `<img src="${esc(thumbSrc(photoPath))}" alt="">`;
+  if (photoPath) el.innerHTML = `<img src="${esc(studentThumbSrc(photoPath))}" alt="">`;
   else el.textContent = studentInitials(name);
 }
 
@@ -565,7 +566,7 @@ async function loadFaceRefs(id) {
   }
 }
 
-function faceRefThumbSrc(p) {
+function studentThumbSrc(p) {
   if (typeof p === 'string' && p.startsWith('/uploads/')) return `${API}/uploads/thumb/${p.slice('/uploads/'.length)}`;
   return thumbSrc(p);
 }
@@ -579,7 +580,7 @@ function renderFaceRefs() {
   }
   wrap.innerHTML = faceRefs.map(r => `
     <div class="face-ref">
-      <img src="${esc(faceRefThumbSrc(r.photo_path))}" alt="" loading="lazy">
+      <img src="${esc(studentThumbSrc(r.photo_path))}" alt="" loading="lazy">
       <button type="button" class="pf-del" data-face-ref-del="${r.id}" title="Удалить эталон">✕</button>
     </div>
   `).join('');
@@ -690,7 +691,7 @@ function faceShotHTML(p, i, opts) {
   const cls = opts.similar ? 'face-score' : 'face-score ' + (opts.manual ? 'manual' : 'auto');
   return `
     <div class="face-shot${opts.similar ? ' is-similar' : ''}">
-      <img src="${esc(thumbSrc(p.path))}" data-face-shot="${i}" alt="" loading="lazy">
+      <img src="${esc(studentThumbSrc(p.path))}" data-face-shot="${i}" alt="" loading="lazy">
       <span class="${cls}">${esc(score)}</span>
       <a class="face-src" href="${facePhotoHref(p)}">${esc(p.group_name || (p.source_type === 'entry' ? 'Запись' : 'Группа'))}</a>
     </div>
@@ -722,7 +723,7 @@ function faceSimilarRowHTML(p, i) {
   return `
     <div class="face-similar-row">
       <div class="face-shot is-similar">
-        <img src="${esc(thumbSrc(p.path))}" data-face-shot="${i}" alt="" loading="lazy">
+        <img src="${esc(studentThumbSrc(p.path))}" data-face-shot="${i}" alt="" loading="lazy">
         <span class="face-score">${facePctOf(p.score)}</span>
         <a class="face-src" href="${facePhotoHref(p)}">${esc(p.group_name || (p.source_type === 'entry' ? 'Запись' : 'Группа'))}</a>
       </div>
@@ -750,6 +751,177 @@ function renderFaceSimilar() {
   wrap.innerHTML = faceSimilar.map((p, i) => faceSimilarRowHTML(p, i)).join('');
 }
 
+let faceViewer = { sourceType: 'group', photoId: null, photoPath: '', faces: [], layout: null, candidateMin: FACE_CANDIDATE_MIN };
+let faceAssignFaceId = null;
+
+const faceCandidateMin = () => (Number(faceViewer.candidateMin) > 0 ? Number(faceViewer.candidateMin) : FACE_CANDIDATE_MIN);
+
+async function loadFaceViewerFaces(sourceType, photoId) {
+  const res = await fetch(`${API}/api/photos/${sourceType}/${photoId}/faces`, { headers: hdr() });
+  if (!res.ok) {
+    const err = new Error(res.status === 404 ? 'Фото не найдено' : 'Не удалось загрузить лица');
+    err.status = res.status;
+    throw err;
+  }
+  const data = await res.json();
+  faceViewer.faces = data.faces || [];
+  faceViewer.candidateMin = Number(data.candidate_min) > 0 ? Number(data.candidate_min) : FACE_CANDIDATE_MIN;
+  faceViewer.imgWidth = Number(data.img_width) || 0;
+  faceViewer.imgHeight = Number(data.img_height) || 0;
+  return faceViewer;
+}
+
+function faceViewerWarn(msg) {
+  const el = document.getElementById('faceViewerWarn');
+  if (!el) return;
+  if (!msg) { el.hidden = true; el.textContent = ''; return; }
+  el.hidden = false;
+  el.textContent = msg;
+}
+
+function checkFaceViewerSync(nw, nh) {
+  if (!faceViewer.faces.length || !faceViewer.imgWidth || !faceViewer.imgHeight) { faceViewerWarn(''); return; }
+  if (faceViewer.imgWidth === nw && faceViewer.imgHeight === nh) { faceViewerWarn(''); return; }
+  faceViewerWarn(`Фото было заменено (было ${faceViewer.imgWidth}×${faceViewer.imgHeight}, стало ${nw}×${nh}) — рамки сохранены в старом масштабе.`);
+}
+
+function faceBoxesHTML(nw, nh) {
+  if (!nw || !nh) return '';
+  return faceViewer.faces.map(f => {
+    const matched = Boolean(f.student_id);
+    let cls = 'face-box face-box--unassigned';
+    let label = 'Не опознано';
+    if (matched) {
+      cls = 'face-box face-box--matched';
+      const name = f.student_name || 'Ученик';
+      label = f.manual ? name + ' · вручную' : name + ' · ' + facePctOf(f.confidence);
+    } else if (f.best_student_id && f.best_score >= faceCandidateMin()) {
+      cls = 'face-box face-box--candidate';
+      label = 'Похож: ' + (f.best_student_name || 'ученик') + ' · ' + facePctOf(f.best_score);
+    }
+    const px = v => (Number(v) || 0);
+    const left = (px(f.x) / nw) * 100, top = (px(f.y) / nh) * 100;
+    const width = (px(f.w) / nw) * 100, height = (px(f.h) / nh) * 100;
+    return `<button type="button" class="${cls}" data-face-box="${f.id}"
+      style="left:${left.toFixed(3)}%;top:${top.toFixed(3)}%;width:${width.toFixed(3)}%;height:${height.toFixed(3)}%"
+      title="${esc(label)}"><span class="face-box-label">${esc(label)}</span></button>`;
+  }).join('');
+}
+
+function renderFaceViewer(photoPath) {
+  if (faceViewer.layout) window.removeEventListener('resize', faceViewer.layout);
+  faceViewer.photoPath = photoPath;
+  const body = document.getElementById('faceViewerBody');
+  body.innerHTML = `
+    <div class="face-stage" id="faceStage">
+      <img src="${API}${photoPath}" alt="" id="faceStageImg">
+      <div class="face-overlay" id="faceOverlay"></div>
+    </div>`;
+  const img = document.getElementById('faceStageImg');
+  const ov = document.getElementById('faceOverlay');
+  ov.innerHTML = '<div class="empty">Загрузка...</div>';
+  const layout = () => {
+    const nw = img.naturalWidth;
+    const nh = img.naturalHeight;
+    if (!nw || !nh) return;
+    ov.style.width = img.clientWidth + 'px';
+    ov.style.height = img.clientHeight + 'px';
+    ov.style.left = img.offsetLeft + 'px';
+    ov.style.top = img.offsetTop + 'px';
+    ov.innerHTML = faceViewer.faces.length ? faceBoxesHTML(nw, nh) : '<div class="empty">Лиц не найдено</div>';
+    checkFaceViewerSync(nw, nh);
+  };
+  if (img.complete && img.naturalWidth) layout();
+  else img.addEventListener('load', layout, { once: true });
+  window.addEventListener('resize', layout);
+  faceViewer.layout = layout;
+}
+
+async function openFaceViewer(sourceType, photoId, photoPath) {
+  if (faceViewer.layout) window.removeEventListener('resize', faceViewer.layout);
+  faceViewer = { sourceType, photoId, photoPath, faces: [], layout: null, candidateMin: FACE_CANDIDATE_MIN };
+  const body = document.getElementById('faceViewerBody');
+  body.innerHTML = '<div class="empty">Загрузка...</div>';
+  document.getElementById('faceViewerModal').classList.add('open');
+  try {
+    await loadFaceViewerFaces(sourceType, photoId);
+    renderFaceViewer(photoPath);
+  } catch (e) {
+    body.innerHTML = `<div class="empty">${e.status === 404 ? 'Фото не найдено' : 'Не удалось загрузить лица'}</div>`;
+  }
+}
+
+async function refreshOpenFaceViewer() {
+  if (!faceViewer.photoId) return;
+  try {
+    await loadFaceViewerFaces(faceViewer.sourceType, faceViewer.photoId);
+    renderFaceViewer(faceViewer.photoPath);
+  } catch {}
+}
+
+function closeFaceViewer() {
+  if (faceViewer.layout) window.removeEventListener('resize', faceViewer.layout);
+  faceViewerWarn('');
+  document.getElementById('faceViewerModal').classList.remove('open');
+  faceViewer = { sourceType: 'group', photoId: null, photoPath: '', faces: [], layout: null, candidateMin: FACE_CANDIDATE_MIN };
+}
+
+function openFaceAssign(faceId) {
+  faceAssignFaceId = faceId;
+  const face = faceViewer.faces.find(f => String(f.id) === String(faceId));
+  const inp = document.getElementById('faceAssignSearch');
+  inp.value = face && !face.student_id && face.best_student_id && face.best_score >= faceCandidateMin()
+    ? (face.best_student_name || '')
+    : '';
+  renderFaceAssignList(inp.value);
+  document.getElementById('faceAssignModal').classList.add('open');
+}
+
+function renderFaceAssignList(q) {
+  const wrap = document.getElementById('faceAssignList');
+  const needle = q.trim().toLowerCase();
+  const cur = allStudents.find(s => String(s.id) === String(profileDataId)) || {};
+  const list = allStudents.filter(s =>
+    String(s.name || '').toLowerCase().includes(needle) || String(s.group_name || '').toLowerCase().includes(needle));
+  list.sort((a, b) => {
+    const own = x => (cur.group_id && String(x.group_id) === String(cur.group_id) ? 0 : 1);
+    if (own(a) !== own(b)) return own(a) - own(b);
+    return String(a.name || '').localeCompare(String(b.name || ''), 'ru');
+  });
+  if (!list.length) {
+    wrap.innerHTML = '<div class="empty">Ученики не найдены</div>';
+    return;
+  }
+  wrap.innerHTML = list.map(s => `
+    <button type="button" class="attach-item" data-face-pick="${s.id}">
+      <span class="attach-name">${esc(s.name)}</span>
+      <span class="attach-sub">${esc(s.group_name || 'Без группы')}</span>
+    </button>
+  `).join('');
+}
+
+async function assignFaceFromViewer(studentId) {
+  if (!faceAssignFaceId) return;
+  try {
+    const res = await fetch(`${API}/api/photo-faces/${faceAssignFaceId}/assign`, {
+      method: 'PUT',
+      headers: hdrJson(),
+      body: JSON.stringify({ student_id: studentId }),
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      showToast(d.error || 'Не удалось сохранить привязку', true);
+      return;
+    }
+    showToast(studentId ? 'Лицо привязано' : 'Привязка снята');
+    document.getElementById('faceAssignModal').classList.remove('open');
+    await refreshOpenFaceViewer();
+    if (profileDataId) await loadFacePhotos(profileDataId);
+  } catch {
+    showToast('Не удалось сохранить привязку', true);
+  }
+}
+
 async function loadStudentPhotos(id) {
   try {
     const res = await fetch(`${API}/api/students/${id}/photos`, { headers: hdr() });
@@ -774,7 +946,7 @@ function renderStudentPhotos() {
   }
   wrap.innerHTML = profilePhotos.map(p => `
     <div class="pf-photo${p.photo_path === main ? ' main' : ''}" data-pf-set="${p.id}" title="Сделать главным">
-      <img src="${esc(thumbSrc(p.photo_path))}" alt="" loading="lazy">
+      <img src="${esc(studentThumbSrc(p.photo_path))}" alt="" loading="lazy">
       ${p.photo_path === main ? '<span class="pf-badge">Главная</span>' : ''}
       <button type="button" class="pf-del" data-pf-del-photo="${p.id}" title="Удалить фото">✕</button>
     </div>
@@ -1320,7 +1492,29 @@ function openFaceShot(list, e) {
   m.classList.add('open');
 }
 document.getElementById('facePhotosList').addEventListener('click', e => openFaceShot(facePhotos, e));
-document.getElementById('faceSimilarList').addEventListener('click', e => openFaceShot(faceSimilar, e));
+document.getElementById('faceSimilarList').addEventListener('click', e => {
+  const img = e.target.closest('[data-face-shot]');
+  if (!img) return;
+  const p = faceSimilar[parseInt(img.dataset.faceShot, 10)];
+  if (!p || !p.photo_id) return;
+  openFaceViewer(p.source_type, p.photo_id, p.path);
+});
+document.getElementById('faceViewerCloseBtn').addEventListener('click', closeFaceViewer);
+document.getElementById('faceViewerModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeFaceViewer(); });
+document.getElementById('faceViewerBody').addEventListener('click', e => {
+  const box = e.target.closest('[data-face-box]');
+  if (!box) return;
+  openFaceAssign(parseInt(box.dataset.faceBox, 10));
+});
+document.getElementById('faceAssignCancelBtn').addEventListener('click', () => document.getElementById('faceAssignModal').classList.remove('open'));
+document.getElementById('faceAssignModal').addEventListener('click', e => { if (e.target === e.currentTarget) document.getElementById('faceAssignModal').classList.remove('open'); });
+document.getElementById('faceAssignList').addEventListener('click', e => {
+  const pick = e.target.closest('[data-face-pick]');
+  if (!pick) return;
+  assignFaceFromViewer(parseInt(pick.dataset.facePick, 10));
+});
+document.getElementById('faceUnassignBtn').addEventListener('click', () => assignFaceFromViewer(0));
+document.getElementById('faceAssignSearch').addEventListener('input', e => renderFaceAssignList(e.target.value));
 
 (async () => {
   if (await checkAuth()) {

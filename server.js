@@ -9785,7 +9785,7 @@ app.get('/api/dashboard', requireAuth, async (req, res) => {
       const whereGroupParams = isAdmin ? [] : branchIds;
       const whereEntry = isAdmin ? '' : (branchIds.length ? ` AND g.branch_id IN (${branchIds.map((_, i) => `$${i + 1}`).join(',')})` : ' AND 1 = 0');
 
-      const [stats, activity, active, recent, top, photos, latestPhotos, lessons] = await Promise.all([
+      const [stats, activity, active, recent, top, photos, latestPhotos, lessons, marks] = await Promise.all([
         (async () => {
           const ew = !!whereEntry;
           const entriesP = `SELECT count(*)::int AS n FROM entries e JOIN groups g ON g.id = e.group_id WHERE e.deleted_at IS NULL${ew ? whereEntry : ''}`;
@@ -9817,7 +9817,7 @@ app.get('/api/dashboard', requireAuth, async (req, res) => {
       `SELECT e.id, e.student_name, e.photo_path, e.created_at, g.name AS group_name
        FROM entries e JOIN groups g ON g.id = e.group_id
        WHERE e.deleted_at IS NULL${whereEntry}
-       ORDER BY e.created_at DESC LIMIT 7`,
+       ORDER BY e.created_at DESC LIMIT 10`,
       whereEntry ? whereGroupParams : []
     ),
     pool.query(
@@ -9839,9 +9839,37 @@ app.get('/api/dashboard', requireAuth, async (req, res) => {
     pool.query(
       `SELECT lr.id, lr.group_id, lr.lesson_date, lr.lesson_time, lr.text, g.name AS group_name
        FROM lesson_reports lr JOIN groups g ON g.id = lr.group_id${whereGroup}
-       ORDER BY lr.lesson_date DESC, lr.lesson_time DESC NULLS LAST, lr.id DESC LIMIT 5`,
+       ORDER BY lr.lesson_date DESC, lr.lesson_time DESC NULLS LAST, lr.id DESC LIMIT 6`,
       whereGroup ? whereGroupParams : []
     ),
+    (async () => {
+      const sql = `WITH swm AS (
+        SELECT student_id, COALESCE(SUM(delta), 0)::int AS total, count(*)::int AS marks
+        FROM student_work_marks
+        WHERE created_at >= ((${tzWall()})::date - interval '14 days') AT TIME ZONE $TZ$
+        GROUP BY student_id
+      ), ranked AS (
+        SELECT s.id, s.name, g.name AS group_name, w.total, w.marks,
+          CASE WHEN w.total < 0 THEN 0 WHEN w.total > 0 THEN 2 ELSE 1 END AS bucket,
+          ROW_NUMBER() OVER (
+            PARTITION BY CASE WHEN w.total < 0 THEN 0 WHEN w.total > 0 THEN 2 ELSE 1 END
+            ORDER BY abs(w.total) DESC, w.marks DESC, s.name
+          ) AS rn
+        FROM swm w
+        JOIN students s ON s.id = w.student_id
+        LEFT JOIN groups g ON g.id = s.group_id
+        WHERE s.deleted_at IS NULL${isAdmin ? '' : (branchIds.length ? ' AND (s.group_id IS NULL OR g.branch_id = ANY($1::int[]))' : ' AND 1 = 0')}
+      )
+      SELECT id, name, group_name, total, marks, bucket FROM ranked
+      WHERE rn <= 2
+      ORDER BY bucket ASC, abs(total) DESC, marks DESC, name
+      LIMIT 6`;
+      const p = [];
+      if (!isAdmin && branchIds.length) p.push(branchIds);
+      const bound = bindTz(sql, p, tz);
+      const { rows } = await pool.query(bound.sql, bound.params);
+      return { rows };
+    })(),
   ]);
       const activeGroups = active.rows.map(g => ({
         id: g.id,
@@ -9858,6 +9886,7 @@ app.get('/api/dashboard', requireAuth, async (req, res) => {
         top_students: top.rows,
         photos: photos.rows,
         recent_lessons: lessons.rows,
+        work_marks: marks.rows,
         latest_photo_taken: (latestPhotos.rows[0] || {}).taken_at || null,
         disk: getDiskInfo(),
       };

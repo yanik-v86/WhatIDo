@@ -90,6 +90,24 @@ function renderTop(rows) {
     </div>`).join('');
 }
 
+function renderWorkMarks(rows) {
+  const el = document.getElementById('marksList');
+  if (!el) return;
+  if (!rows.length) { el.innerHTML = '<div class="dash-empty">За 2 недели отметок нет</div>'; return; }
+  el.innerHTML = rows.map((x, i) => {
+    const total = Number(x.total) || 0;
+    const tone = total > 0 ? 'up' : total < 0 ? 'down' : 'flat';
+    const sign = total > 0 ? `+${total}` : `${total}`;
+    const marks = Number(x.marks) || 0;
+    return `
+    <div class="top-item" title="${esc(x.group_name || '')} · отметок: ${marks}">
+      <span class="top-rank ${i > 2 ? 'alt' : ''}">${i + 1}</span>
+      <span class="top-name">${esc(x.name)}<span class="marks-group">${esc(x.group_name || 'без группы')} · ${marks} ${plural(marks, 'отметка', 'отметки', 'отметок')}</span></span>
+      <span class="top-count marks-${tone}">${sign}</span>
+    </div>`;
+  }).join('');
+}
+
 function renderPhotos(rows) {
   const el = document.getElementById('dashPhotos');
   if (!rows.length) { el.innerHTML = '<div class="dash-empty">Фото групп пока нет</div>'; return; }
@@ -105,8 +123,8 @@ function renderLessons(rows) {
   if (!el) return;
   if (!rows.length) { el.innerHTML = '<div class="dash-empty">Отчётов пока нет</div>'; return; }
   el.innerHTML = rows.map(r => {
-    const date = String(r.lesson_date || '').slice(0, 10).split('-').reverse().join('.');
-    const time = r.lesson_time ? String(r.lesson_time).slice(0, 5) : '';
+    const date = fmtDateOnlyIso(r.lesson_date);
+    const time = r.lesson_time ? fmtHmStr(r.lesson_time) : '';
     return `
       <div class="lesson-dash-item" data-lesson="${r.id}">
         <div class="lesson-dash-head">
@@ -127,6 +145,7 @@ async function loadDashboard() {
   renderRecent(d.recent_entries);
   renderActive(d.active_groups);
   renderTop(d.top_students);
+  renderWorkMarks(d.work_marks || []);
   renderPhotos(d.photos);
   renderLessons(d.recent_lessons || []);
   renderIcons();

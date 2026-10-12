@@ -3321,6 +3321,43 @@ async function ensureShortMessagesTable() {
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_short_messages_deleted ON short_messages(deleted_at)`);
 }
 
+async function ensureStudentWorkMarksTable() {
+  await pool.query(`CREATE TABLE IF NOT EXISTS student_work_marks (
+    id SERIAL PRIMARY KEY,
+    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    group_id INTEGER REFERENCES groups(id) ON DELETE SET NULL,
+    author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE SET NULL,
+    short_message_id INTEGER NOT NULL REFERENCES short_messages(id) ON DELETE CASCADE,
+    delta SMALLINT NOT NULL CHECK (delta IN (-1, 0, 1)),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_swm_student_created ON student_work_marks(student_id, created_at DESC)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_swm_shortmsg ON student_work_marks(short_message_id)`);
+}
+
+async function shortMessageDelta(shortMessageId) {
+  const { rows } = await pool.query(
+    'SELECT COALESCE(MAX(delta), 0)::int AS d FROM student_work_marks WHERE short_message_id = $1',
+    [shortMessageId]
+  );
+  return rows[0]?.d || 0;
+}
+
+async function syncShortMessageMark(shortMessageId, resident, delta, authorId) {
+  await pool.query('DELETE FROM student_work_marks WHERE short_message_id = $1', [shortMessageId]);
+  if ((delta !== 1 && delta !== -1) || !authorId) return;
+  const { rows } = await pool.query(
+    'SELECT id, group_id FROM students WHERE TRIM(name) = $1 LIMIT 1',
+    [String(resident || '').trim()]
+  );
+  if (!rows.length) return;
+  await pool.query(
+    `INSERT INTO student_work_marks (student_id, group_id, author_id, short_message_id, delta)
+     VALUES ($1, $2, $3, $4, $5)`,
+    [rows[0].id, rows[0].group_id || null, authorId, shortMessageId, delta]
+  );
+}
+
 async function ensureFeedbacksTable() {
   await pool.query(`CREATE TABLE IF NOT EXISTS feedbacks (
     id SERIAL PRIMARY KEY,
@@ -3387,9 +3424,21 @@ async function parseShortMessagesFromLines(text) {
     if (!trimmed) continue;
     const match = trimmed.match(/^(.+?)\s*[-—]\s*(.+)$/);
     if (match) {
-      messages.push({ resident: match[1].trim(), message: match[2].trim() });
+      const resident = match[1].trim();
+      let rest = match[2].trim();
+      let delta = 0;
+      const m2 = rest.match(/\s*([-+]?[01])\s*$/);
+      if (m2 && (m2[1] === '+1' || m2[1] === '-1')) {
+        delta = m2[1] === '+1' ? 1 : -1;
+        rest = rest.slice(0, m2.index).replace(/[\s-—]+$/, '').trim();
+      }
+      if (rest) {
+        messages.push({ resident, message: rest, delta });
+      } else {
+        messages.push({ resident, message: trimmed, delta: 0 });
+      }
     } else {
-      messages.push({ resident: '', message: trimmed });
+      messages.push({ resident: '', message: trimmed, delta: 0 });
     }
   }
   return messages;
@@ -3400,7 +3449,9 @@ app.get('/api/shorts/:id', requireAuth, async (req, res) => {
     const id = parseInt(req.params.id, 10);
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid id' });
     const { rows } = await pool.query(
-      `SELECT sm.*, u.name AS author_name, u.username AS author_username FROM short_messages sm
+      `SELECT sm.*, u.name AS author_name, u.username AS author_username,
+              COALESCE((SELECT MAX(swm.delta) FROM student_work_marks swm WHERE swm.short_message_id = sm.id), 0) AS delta
+       FROM short_messages sm
        LEFT JOIN users u ON u.id = sm.author_id WHERE sm.id = $1`,
       [id]
     );
@@ -3427,9 +3478,23 @@ app.get('/api/shorts', requireAuth, async (req, res) => {
       where += ` AND (sm.resident ILIKE $${params.length} OR sm.topic ILIKE $${params.length} OR sm.message ILIKE $${params.length})`;
     }
     params.push(limit, offset);
+    const scope = branchScope(req.user);
+    let studentIdSql;
+    if (scope.admin) {
+      studentIdSql = `(SELECT s.id FROM students s WHERE TRIM(s.name) = TRIM(sm.resident) AND s.deleted_at IS NULL LIMIT 1)`;
+    } else if (scope.ids.length) {
+      params.push(scope.ids);
+      studentIdSql = `(SELECT s.id FROM students s LEFT JOIN groups g ON g.id = s.group_id
+                       WHERE TRIM(s.name) = TRIM(sm.resident) AND s.deleted_at IS NULL
+                         AND (s.group_id IS NULL OR g.branch_id = ANY($${params.length}::int[])) LIMIT 1)`;
+    } else {
+      studentIdSql = `(SELECT s.id FROM students s WHERE TRIM(s.name) = TRIM(sm.resident) AND s.deleted_at IS NULL AND s.group_id IS NULL LIMIT 1)`;
+    }
     const { rows } = await pool.query(
       `SELECT sm.id, sm.resident, sm.lesson_date, sm.topic, sm.message, sm.used, sm.used_at, sm.author_id,
-              u.name AS author_name, u.username AS author_username, sm.deleted_at, sm.created_at
+              u.name AS author_name, u.username AS author_username, sm.deleted_at, sm.created_at,
+              COALESCE((SELECT MAX(swm.delta) FROM student_work_marks swm WHERE swm.short_message_id = sm.id), 0) AS delta,
+              ${studentIdSql} AS student_id
        FROM short_messages sm LEFT JOIN users u ON u.id = sm.author_id
        ${where} ORDER BY sm.lesson_date DESC, sm.id DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
       params
@@ -3458,14 +3523,36 @@ app.post('/api/shorts', requireAuth, async (req, res) => {
     try {
       await client.query('BEGIN');
       const created = [];
+      const authorId = req.user.id || null;
       for (const m of messages) {
-        const resident = m.resident || req.body?.resident ? String(m.resident || req.body.resident).trim() : 'Не указан';
+        const residentRaw = m.resident || req.body?.resident || '';
+        const resident = String(residentRaw).trim() || 'Не указан';
         const { rows } = await client.query(
           `INSERT INTO short_messages (resident, lesson_date, topic, message, author_id)
            VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-          [resident, lessonDate, topic, m.message, req.user.id || null]
+          [resident, lessonDate, topic, m.message, authorId]
         );
-        created.push(rows[0]);
+        const sm = rows[0];
+        created.push(sm);
+        if (m.delta === -1 || m.delta === 1) {
+          try {
+            const st = await client.query(
+              `SELECT id, group_id FROM students WHERE TRIM(name) = $1 LIMIT 1`,
+              [resident]
+            );
+            if (st.rows.length) {
+              const sid = st.rows[0].id;
+              const gid = st.rows[0].group_id || null;
+              await client.query(
+                `INSERT INTO student_work_marks (student_id, group_id, author_id, short_message_id, delta)
+                 VALUES ($1, $2, $3, $4, $5)`,
+                [sid, gid, authorId, sm.id, m.delta]
+              );
+            }
+          } catch (e2) {
+            console.warn('student_work_marks insert skipped:', e2.message);
+          }
+        }
       }
       await client.query('COMMIT');
       await logAudit(req, 'shorts.create', { count: created.length, lesson_date: lessonDate, topic });
@@ -3508,13 +3595,20 @@ app.put('/api/shorts/:id', requireAuth, async (req, res) => {
     }
     if (!resident) return res.status(400).json({ error: 'Резидент обязателен' });
     if (!message) return res.status(400).json({ error: 'Сообщение обязательно' });
+    let delta;
+    if (req.body?.delta !== undefined && req.body.delta !== null && req.body.delta !== '') {
+      const d = parseInt(req.body.delta, 10);
+      if (![-1, 0, 1].includes(d)) return res.status(400).json({ error: 'delta должен быть -1, 0 или 1' });
+      delta = d;
+    }
     const { rows } = await pool.query(
       `UPDATE short_messages SET resident = $1, lesson_date = $2, topic = $3, message = $4, used = $5, used_at = $6, updated_at = now() WHERE id = $7 RETURNING *`,
       [resident, lessonDate, topic, message, used, usedAt, id]
     );
-    await logAudit(req, 'shorts.update', { id, resident, lesson_date: lessonDate, topic, used, used_at: usedAt });
+    if (delta !== undefined) await syncShortMessageMark(id, resident, delta, req.user.id);
+    await logAudit(req, 'shorts.update', { id, resident, lesson_date: lessonDate, topic, used, used_at: usedAt, ...(delta !== undefined ? { delta } : {}) });
     invalidateShorts();
-    res.json(rows[0]);
+    res.json({ ...rows[0], delta: delta !== undefined ? delta : await shortMessageDelta(id) });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
@@ -5204,7 +5298,7 @@ function sweepBackupStorage() {
 async function buildBackupArchive() {
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'wido-bk-'));
   try {
-    const [g, s, e, st, pf, br, us, ub, gp, ep, md, sp, sl, pj, lr, lrv, al, nt, nr, bi, ct, cm, ca, sm, fb, uss, un, bm, sfr, pfcs] = await Promise.all([
+    const [g, s, e, st, pf, br, us, ub, gp, ep, md, sp, sl, pj, lr, lrv, al, nt, nr, bi, ct, cm, ca, sm, fb, uss, un, bm, sfr, pfcs, swm] = await Promise.all([
       pool.query('SELECT * FROM groups ORDER BY id'),
       pool.query('SELECT * FROM students ORDER BY id'),
       pool.query('SELECT * FROM entries ORDER BY id'),
@@ -5235,6 +5329,7 @@ async function buildBackupArchive() {
       pool.query('SELECT * FROM bookmarks ORDER BY id'),
       pool.query('SELECT * FROM student_face_refs ORDER BY id'),
       pool.query('SELECT * FROM photo_faces ORDER BY id'),
+      pool.query('SELECT * FROM student_work_marks ORDER BY id'),
     ]);
     const settings = {};
     st.rows.forEach(r => { settings[r.key] = r.value; });
@@ -5252,9 +5347,9 @@ async function buildBackupArchive() {
         chat_threads: ct.rowCount, chat_messages: cm.rowCount, chat_attachments: ca.rowCount,
         short_messages: sm.rowCount, feedbacks: fb.rowCount, user_settings: uss.rowCount, user_notes: un.rowCount,
         bookmarks: bm.rowCount,
-        student_face_refs: sfr.rowCount, photo_faces: pfcs.rowCount,
+        student_face_refs: sfr.rowCount, photo_faces: pfcs.rowCount, student_work_marks: swm.rowCount,
       },
-      groups: g.rows, students: s.rows, entries: e.rows, settings, project_files: pf.rows, branches: br.rows, users: us.rows, user_branches: ub.rows, group_photos: gp.rows, entry_photos: ep.rows, modules: md.rows, student_photos: sp.rows, share_links: sl.rows, photo_jobs: pj.rows, lesson_reports: lr.rows, lesson_report_versions: lrv.rows, audit_log: al.rows, notifications: nt.rows, notification_reads: nr.rows, banned_ips: bi.rows, chat_threads: ct.rows, chat_messages: cm.rows, chat_attachments: ca.rows, short_messages: sm.rows, feedbacks: fb.rows, user_settings: uss.rows, user_notes: un.rows, bookmarks: bm.rows, student_face_refs: sfr.rows, photo_faces: pfcs.rows,
+      groups: g.rows, students: s.rows, entries: e.rows, settings, project_files: pf.rows, branches: br.rows, users: us.rows, user_branches: ub.rows, group_photos: gp.rows, entry_photos: ep.rows, modules: md.rows, student_photos: sp.rows, share_links: sl.rows, photo_jobs: pj.rows, lesson_reports: lr.rows, lesson_report_versions: lrv.rows, audit_log: al.rows, notifications: nt.rows, notification_reads: nr.rows, banned_ips: bi.rows, chat_threads: ct.rows, chat_messages: cm.rows, chat_attachments: ca.rows, short_messages: sm.rows, feedbacks: fb.rows, user_settings: uss.rows, user_notes: un.rows, bookmarks: bm.rows, student_face_refs: sfr.rows, photo_faces: pfcs.rows, student_work_marks: swm.rows,
     };
     fs.writeFileSync(path.join(staging, 'data.json'), JSON.stringify(payload));
     const files = await storage.downloadAll(path.join(staging, 'uploads'));
@@ -5421,6 +5516,7 @@ app.post('/api/restore', requireAdmin, uploadBackup.single('backup'), async (req
     await client.query('DELETE FROM chat_messages');
     await client.query('DELETE FROM chat_threads');
     await client.query('DELETE FROM short_messages');
+    await client.query('DELETE FROM student_work_marks');
     await client.query('DELETE FROM project_files');
     await client.query('DELETE FROM lesson_report_versions');
     await client.query('DELETE FROM lesson_reports');
@@ -5645,6 +5741,17 @@ app.post('/api/restore', requireAdmin, uploadBackup.single('backup'), async (req
       await client.query(
         'INSERT INTO short_messages (id, resident, lesson_date, topic, message, used, used_at, author_id, deleted_at, purge_at, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
         [x.id, x.resident, x.lesson_date, x.topic, x.message, x.used, x.used_at, okUser ? x.author_id : null, x.deleted_at, x.purge_at, x.created_at, x.updated_at]
+      );
+    }
+    for (const x of (ndata.student_work_marks || [])) {
+      const okStudent = (await client.query('SELECT 1 FROM students WHERE id = $1', [x.student_id])).rowCount;
+      const okShort = (await client.query('SELECT 1 FROM short_messages WHERE id = $1', [x.short_message_id])).rowCount;
+      const okUser = x.author_id == null ? 0 : (await client.query('SELECT 1 FROM users WHERE id = $1', [x.author_id])).rowCount;
+      if (!okStudent || !okShort || !okUser) continue;
+      const okGroup = x.group_id == null || (await client.query('SELECT 1 FROM groups WHERE id = $1', [x.group_id])).rowCount;
+      await client.query(
+        'INSERT INTO student_work_marks (id, student_id, group_id, author_id, short_message_id, delta, created_at) VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7, now()))',
+        [x.id, x.student_id, okGroup ? x.group_id : null, x.author_id, x.short_message_id, x.delta, x.created_at]
       );
     }
     for (const x of (ndata.feedbacks || [])) {
@@ -11852,6 +11959,7 @@ if (fs.existsSync(certPath) && fs.existsSync(keyPath)) {
   try { await ensureNotificationsTable(); } catch (err) { console.error('Notifications table:', err); }
   try { await ensureChatTables(); } catch (err) { console.error('Chat tables:', err); }
   try { await ensureShortMessagesTable(); } catch (err) { console.error('Short messages table:', err); }
+  try { await ensureStudentWorkMarksTable(); } catch (err) { console.error('Student work marks table:', err); }
 try { await ensureFeedbacksTable(); } catch (err) { console.error('Feedbacks table:', err); }
   try { await purgeOldNotifications(); } catch (err) { console.error('Notifications purge:', err); }
   setInterval(() => { purgeOldNotifications().catch(err => console.error('Notifications purge:', err)); }, 60 * 60 * 1000).unref();

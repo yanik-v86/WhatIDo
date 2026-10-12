@@ -12,6 +12,11 @@ async function init() {
     document.getElementById('shortsUsed').checked = !!e.target.value;
   });
   document.getElementById('shortsAiBtn').addEventListener('click', openShortsAi);
+  document.getElementById('shortsDelta').addEventListener('click', e => {
+    const btn = e.target.closest('[data-delta]');
+    if (!btn) return;
+    setShortsDelta(parseInt(btn.dataset.delta, 10));
+  });
   document.getElementById('aiImproveBtn').addEventListener('click', improveShortsAi);
   document.getElementById('aiAcceptBtn').addEventListener('click', acceptShortsAi);
   document.getElementById('aiRejectBtn').addEventListener('click', closeShortsAi);
@@ -69,6 +74,23 @@ let shortsTotal = 0;
 let shortsSearchTimer = null;
 let shortsReqSeq = 0;
 let editingId = null;
+let shortsDelta = 0;
+
+function setShortsDelta(value) {
+  shortsDelta = (value === -1 || value === 1) ? value : 0;
+  document.querySelectorAll('#shortsDelta [data-delta]').forEach(b => {
+    b.classList.toggle('on', parseInt(b.dataset.delta, 10) === shortsDelta);
+  });
+}
+
+function currentShortsUser() {
+  try { return (typeof currentUser !== 'undefined') ? currentUser : null; } catch (e) { return null; }
+}
+
+function isTutorOrAdmin() {
+  const u = currentShortsUser();
+  return !!(u && (u.role === 'admin' || u.role === 'tutor'));
+}
 
 async function loadShorts() {
   const tbody = document.querySelector('#shortsTable tbody');
@@ -102,12 +124,19 @@ async function loadShorts() {
         const dateStr = r.lesson_date ? fmtDateOnlyIso(r.lesson_date) : '';
         const usedDateStr = r.used_at ? fmtDateOnlyIso(r.used_at) : '—';
         const author = r.author_name || r.author_username || '—';
+        const delta = Number(r.delta || 0);
+        const deltaBadge = (delta === -1 || delta === 1)
+          ? `<span class="delta-badge ${delta === 1 ? 'plus' : 'minus'}">${delta === 1 ? '+1' : '−1'}</span>`
+          : '';
+        const residentCell = r.student_id
+          ? `<a href="student.html?id=${r.student_id}" style="color:var(--accent);text-decoration:none;font-weight:600">${esc(r.resident)}</a>`
+          : esc(r.resident);
         return `
           <tr data-edit-row>
-            <td>${esc(r.resident)}</td>
+            <td>${residentCell}</td>
             <td style="white-space:nowrap">${dateStr}</td>
             <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.topic || '')}">${esc(r.topic || '')}</td>
-            <td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.message || '')}">${esc(r.message || '')}</td>
+            <td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.message || '')}">${esc(r.message || '')}${deltaBadge}</td>
             <td style="white-space:nowrap">${esc(author)}</td>
             <td style="white-space:nowrap">
               <label class="toggle used-toggle" title="Использовано">
@@ -175,7 +204,7 @@ function goShortsPage(p) { shortsPage = p; loadShorts(); }
 function openShortsModal(row) {
   editingId = row ? row.id : null;
   document.getElementById('shortsModalTitle').textContent = row ? `Сообщение #${row.id}` : 'Новое сообщение';
-  document.getElementById('shortsLinesHint').textContent = row ? ' (только текст сообщения)' : ' (формат: ФИО - текст или ФИО — текст)';
+  document.getElementById('shortsLinesHint').textContent = row ? ' (только текст сообщения)' : ' (формат: ФИО - текст или ФИО — текст; опц. -1/+1)';
   document.getElementById('shortsDate').value = row ? row.lesson_date : todayIso();
   document.getElementById('shortsTopic').value = row ? (row.topic || '') : '';
   document.getElementById('shortsResident').value = row ? (row.resident || '') : '';
@@ -185,6 +214,14 @@ function openShortsModal(row) {
   const usedDisplay = row ? '' : 'none';
   document.getElementById('shortsUsedField').style.display = usedDisplay;
   document.getElementById('shortsUsedAtField').style.display = usedDisplay;
+  const deltaField = document.getElementById('shortsDeltaField');
+  if (row && isTutorOrAdmin()) {
+    deltaField.style.display = '';
+    setShortsDelta(Number(row.delta || 0));
+  } else {
+    deltaField.style.display = 'none';
+    setShortsDelta(0);
+  }
   if (row) {
     document.getElementById('shortsLines').value = row.message || '';
   } else {
@@ -237,7 +274,7 @@ async function saveShorts() {
       res = await fetch(`${API}/api/shorts/${editingId}`, {
         method: 'PUT',
         headers: hdrJson(),
-        body: JSON.stringify({ resident, lesson_date: date, topic, message, used, used_at: usedAt })
+        body: JSON.stringify({ resident, lesson_date: date, topic, message, used, used_at: usedAt, delta: shortsDelta })
       });
     } else {
       res = await fetch(`${API}/api/shorts`, {

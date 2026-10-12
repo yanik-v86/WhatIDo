@@ -53,17 +53,28 @@
   <div class="edit-modal" style="max-width:620px">
     <h3 id="shortsModalTitle">Новое сообщение</h3>
     <div class="settings-stack" style="gap:12px;max-width:none">
-      <div class="settings-field">
-        <label>Дата занятия <span style="color:#ef4444">*</span></label>
-        <input type="date" id="shortsDate" class="settings-input">
+      <div class="settings-row" style="gap:12px;align-items:flex-start">
+        <div class="settings-field" style="flex:0 0 175px">
+          <label>Дата занятия <span style="color:#ef4444">*</span></label>
+          <input type="date" id="shortsDate" class="settings-input">
+        </div>
+        <div class="settings-field" style="flex:1;min-width:0">
+          <label>Тема занятия</label>
+          <input type="text" id="shortsTopic" class="settings-input" placeholder="Например: Photoshop 3/5">
+        </div>
       </div>
-      <div class="settings-field">
-        <label>Тема занятия</label>
-        <input type="text" id="shortsTopic" class="settings-input" placeholder="Например: Photoshop 3/5">
+      <div class="settings-field" id="shortsDeltaField" style="display:none">
+        <label>Уровень работы на занятии</label>
+        <div class="delta-seg" id="shortsDelta">
+          <button type="button" class="delta-seg-btn" data-delta="-1" title="Отстаёт от темы">−1</button>
+          <button type="button" class="delta-seg-btn" data-delta="0" title="Без оценки">0</button>
+          <button type="button" class="delta-seg-btn" data-delta="1" title="Опережает тему">+1</button>
+        </div>
+        <span style="font-size:.72rem;color:var(--muted);font-weight:400">Видно только тьюторам и админам</span>
       </div>
       <div class="settings-field">
         <label>Список строк <span style="color:#ef4444">*</span>
-          <span id="shortsLinesHint" style="font-size:.7rem;color:var(--muted);font-weight:400"> (формат: ФИО - текст или ФИО — текст)</span>
+          <span id="shortsLinesHint" style="font-size:.7rem;color:var(--muted);font-weight:400"> (формат: ФИО - текст или ФИО — текст; опц. -1/+1)</span>
           <button type="button" id="shortsAiBtn" class="ai-btn" title="Улучшить текст ИИ"><i data-lucide="sparkles" style="width:14px;height:14px"></i></button>
         </label>
         <textarea id="shortsLines" class="settings-input" rows="5" placeholder="Иванов И.И. - Отличная работа на занятии&#10;Петров П.П. — Продолжили изучение Photoshop"></textarea>
@@ -125,6 +136,16 @@
 .used-toggle { padding:4px 6px;background:transparent;border-color:transparent }
 .used-toggle:hover { background:var(--bg);border-color:transparent }
 .ai-btn { background:none;border:1px solid var(--border);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:.8rem;color:var(--muted) }
+.delta-seg { display:inline-flex;align-self:flex-start;width:fit-content;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg) }
+.delta-seg-btn { background:transparent;border:none;color:var(--muted);font-size:.9rem;font-weight:600;font-family:inherit;padding:8px 20px;cursor:pointer;transition:background .15s,color .15s }
+.delta-seg-btn + .delta-seg-btn { border-left:1px solid var(--border) }
+.delta-seg-btn:hover { color:var(--text) }
+.delta-seg-btn.on { background:var(--accent);color:#fff }
+.delta-seg-btn.on[data-delta="-1"] { background:#ef4444 }
+.delta-seg-btn.on[data-delta="1"] { background:#16a34a }
+.delta-badge { display:inline-block;min-width:22px;margin-left:6px;padding:1px 6px;border-radius:6px;font-size:.72rem;font-weight:700;text-align:center;vertical-align:1px }
+.delta-badge.minus { background:rgba(239,68,68,.12);color:#ef4444 }
+.delta-badge.plus { background:rgba(22,163,74,.12);color:#16a34a }
 .ai-btn:hover { border-color:var(--accent);color:var(--accent) }
 .ai-btn:disabled { opacity:.5;cursor:not-allowed }
 .ai-status { font-size:.72rem;color:var(--muted);margin-top:4px }

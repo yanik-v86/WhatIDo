@@ -23,6 +23,12 @@ function photoLink(p) {
   return '';
 }
 
+function photoThumb(p) {
+  if (typeof p === 'string' && p.startsWith('/uploads/.originals/')) return `${API}${p}`;
+  if (typeof p === 'string' && p.startsWith('/uploads/')) return `${API}/uploads/thumb/${p.slice('/uploads/'.length)}`;
+  return thumbSrc(p);
+}
+
 function photoCardHTML(p) {
   const url = p.path;
   const meta = [];
@@ -31,7 +37,7 @@ function photoCardHTML(p) {
   const link = photoLink(p);
   return `
     <div class="ph-card">
-      <img src="${esc(thumbSrc(url))}" data-img="${esc(url)}" loading="lazy" decoding="async" alt="">
+      <img src="${esc(photoThumb(url))}" data-img="${esc(url)}" loading="lazy" decoding="async" alt="">
       <div class="ph-body">
         <span class="ph-badge">${esc(p.source_label)}</span>
         <div class="ph-title">${esc(p.title || 'Без описания')}</div>

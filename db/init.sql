@@ -549,6 +549,20 @@ CREATE TABLE IF NOT EXISTS short_messages (
 CREATE INDEX IF NOT EXISTS idx_short_messages_deleted ON short_messages(deleted_at);
 CREATE INDEX IF NOT EXISTS idx_short_messages_date ON short_messages(lesson_date DESC);
 
+-- Уровни работы на занятии: +1/-1 по каждому короткому сообщению (видны только тьюторам/админам)
+CREATE TABLE IF NOT EXISTS student_work_marks (
+  id SERIAL PRIMARY KEY,
+  student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  group_id INTEGER REFERENCES groups(id) ON DELETE SET NULL,
+  author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE SET NULL,
+  short_message_id INTEGER NOT NULL REFERENCES short_messages(id) ON DELETE CASCADE,
+  delta SMALLINT NOT NULL CHECK (delta IN (-1, 0, 1)),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_swm_student_created ON student_work_marks(student_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_swm_shortmsg ON student_work_marks(short_message_id);
+
 INSERT INTO settings (key, value) VALUES ('short_messages_retention_days', '365') ON CONFLICT (key) DO NOTHING;
 
 -- Обратная связь (отзывы тьютора)

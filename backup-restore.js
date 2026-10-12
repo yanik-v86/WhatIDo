@@ -10,12 +10,14 @@ const BACKUP_TABLES = [
   'lesson_reports', 'lesson_report_versions', 'audit_log', 'notifications',
   'notification_reads', 'banned_ips', 'chat_threads', 'chat_messages', 'chat_attachments',
   'short_messages', 'feedbacks', 'bookmarks', 'student_face_refs', 'photo_faces',
+  'student_work_marks',
 ];
 const BACKUP_SEQUENCE_TABLES = [
   'groups', 'students', 'entries', 'project_files', 'branches', 'users', 'user_notes', 'group_photos',
   'entry_photos', 'modules', 'student_photos', 'share_links', 'photo_jobs', 'lesson_reports',
   'lesson_report_versions', 'audit_log', 'notifications', 'chat_threads', 'chat_messages',
   'chat_attachments', 'short_messages', 'feedbacks', 'bookmarks', 'student_face_refs', 'photo_faces',
+  'student_work_marks',
 ];
 
 function isSupportedBackupVersion(data) {
@@ -542,6 +544,15 @@ function normalizeRestoreData(data) {
     created_at: optTs(x.created_at),
     updated_at: optTs(x.updated_at),
   }));
+  const student_work_marks = (data.student_work_marks || []).map(x => ({
+    id: reqInt(x.id),
+    student_id: reqInt(x.student_id),
+    group_id: optInt(x.group_id, 0, 2147483647),
+    author_id: optInt(x.author_id, 0, 2147483647),
+    short_message_id: reqInt(x.short_message_id),
+    delta: [-1, 0, 1].includes(Number(x.delta)) ? Number(x.delta) : null,
+    created_at: optTs(x.created_at),
+  })).filter(x => x.delta !== null);
   const feedbacks = (data.feedbacks || []).map(r => ({
     id: reqInt(r.id),
     feedback_date: optDate(r.feedback_date),
@@ -620,7 +631,7 @@ function normalizeRestoreData(data) {
     created_at: optTs(x.created_at),
     updated_at: optTs(x.updated_at),
   })).filter(x => x.source_id && x.photo_path);
-  return { groups, students, entries, project_files, settings, branches, users, user_branches, user_settings, user_notes, entry_photos, student_photos, group_photos, share_links, modules, photo_jobs, lesson_reports, lesson_report_versions, audit_log, notifications, notification_reads, banned_ips, chat_threads, chat_messages, chat_attachments, short_messages, feedbacks, bookmarks, student_face_refs: faceRefs, photo_faces: faceRows };
+  return { groups, students, entries, project_files, settings, branches, users, user_branches, user_settings, user_notes, entry_photos, student_photos, group_photos, share_links, modules, photo_jobs, lesson_reports, lesson_report_versions, audit_log, notifications, notification_reads, banned_ips, chat_threads, chat_messages, chat_attachments, short_messages, feedbacks, bookmarks, student_face_refs: faceRefs, photo_faces: faceRows, student_work_marks };
 }
 
 module.exports = {

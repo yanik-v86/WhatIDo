@@ -151,6 +151,35 @@ try {
 }
 ok('путь картинки закладки вне uploads отклоняется', bkmBadPath);
 
+ok('student_work_marks входят в бэкап и sequences', BACKUP_TABLES.includes('student_work_marks') && BACKUP_SEQUENCE_TABLES.includes('student_work_marks'));
+const swm = normalizeRestoreData({
+  ...base,
+  student_work_marks: [
+    { id: 1, student_id: 1, group_id: 1, author_id: 1, short_message_id: 1, delta: 1, created_at: '2026-01-02T03:04:05.000Z' },
+    { id: 2, student_id: 1, group_id: null, author_id: null, short_message_id: 2, delta: -1, created_at: null },
+    { id: 3, student_id: 1, short_message_id: 3, delta: 7, created_at: null },
+    { id: 4, student_id: 1, short_message_id: 3, delta: 0, created_at: null },
+  ],
+});
+ok('student_work_marks нормализуются и delta приводится к -1/0/1',
+  swm.student_work_marks.length === 3 &&
+  swm.student_work_marks[0].delta === 1 && swm.student_work_marks[1].delta === -1 &&
+  swm.student_work_marks[2].delta === 0 &&
+  swm.student_work_marks[1].group_id === null && swm.student_work_marks[1].author_id === null,
+  swm.student_work_marks);
+let swmBad = false;
+try {
+  normalizeRestoreData({ ...base, student_work_marks: [{ id: 5, student_id: 1, short_message_id: 3 }] });
+} catch (e) {
+  swmBad = true;
+}
+ok('student_work_marks без delta не восстанавливаются', !swmBad);
+const swmBadDelta = normalizeRestoreData({
+  ...base,
+  student_work_marks: [{ id: 6, student_id: 1, short_message_id: 3, delta: 7 }, { id: 7, student_id: 1, short_message_id: 3 }],
+});
+ok('некорректный delta отметки отбрасывается', swmBadDelta.student_work_marks.length === 0, swmBadDelta.student_work_marks);
+
 const faceGeo = normalizeRestoreData({
   ...base,
   group_photos: [{ id: 1, group_id: 1, photo_path: '/uploads/a.jpg', face_scanned_at: '2026-01-02T03:04:05.000Z', face_img_width: 4000, face_img_height: 3000 }],

@@ -640,11 +640,12 @@ CREATE TABLE IF NOT EXISTS student_work_marks (
   id SERIAL PRIMARY KEY,
   student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
   group_id INTEGER REFERENCES groups(id) ON DELETE SET NULL,
-  author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE SET NULL,
+  author_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
   short_message_id INTEGER NOT NULL REFERENCES short_messages(id) ON DELETE CASCADE,
   delta SMALLINT NOT NULL CHECK (delta IN (-1, 0, 1)),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE student_work_marks ALTER COLUMN author_id DROP NOT NULL;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname='public' AND indexname='idx_swm_student_created') THEN
@@ -720,6 +721,12 @@ WHERE sm.used = TRUE
   AND sm.deleted_at IS NULL
   AND EXISTS (SELECT 1 FROM feedbacks f WHERE f.deleted_at IS NULL AND f.sent_at IS NULL AND sm.id = ANY(f.short_message_ids))
   AND NOT EXISTS (SELECT 1 FROM feedbacks f WHERE f.deleted_at IS NULL AND f.sent_at IS NOT NULL AND sm.id = ANY(f.short_message_ids));
+
+UPDATE short_messages sm
+SET used = TRUE
+WHERE sm.used = FALSE
+  AND sm.deleted_at IS NULL
+  AND EXISTS (SELECT 1 FROM feedbacks f WHERE f.deleted_at IS NULL AND f.sent_at IS NOT NULL AND sm.id = ANY(f.short_message_ids));
 
 INSERT INTO settings (key, value) VALUES ('feedback_ai_enabled','true') ON CONFLICT (key) DO NOTHING;
 INSERT INTO settings (key, value) VALUES ('feedback_ai_prompt','Ты — помощник по написанию коротких деловых отзывов тьютора детской IT-школы.

@@ -3326,13 +3326,14 @@ async function ensureStudentWorkMarksTable() {
     id SERIAL PRIMARY KEY,
     student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
     group_id INTEGER REFERENCES groups(id) ON DELETE SET NULL,
-    author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE SET NULL,
+    author_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     short_message_id INTEGER NOT NULL REFERENCES short_messages(id) ON DELETE CASCADE,
     delta SMALLINT NOT NULL CHECK (delta IN (-1, 0, 1)),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_swm_student_created ON student_work_marks(student_id, created_at DESC)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_swm_shortmsg ON student_work_marks(short_message_id)`);
+  await pool.query(`ALTER TABLE student_work_marks ALTER COLUMN author_id DROP NOT NULL`);
 }
 
 async function shortMessageDelta(shortMessageId) {
@@ -3689,7 +3690,7 @@ async function feedbackById(user, id) {
   return row;
 }
 
-const SHORTS_MARK_USED_SQL = `UPDATE short_messages SET used = true, used_at = CURRENT_DATE WHERE id = ANY($1::int[]) AND deleted_at IS NULL`;
+const SHORTS_MARK_USED_SQL = `UPDATE short_messages SET used = true, used_at = ${tzWall()}::date WHERE id = ANY($1::int[]) AND deleted_at IS NULL`;
 const SHORTS_RELEASE_SQL = `UPDATE short_messages sm SET used = false, used_at = NULL
   WHERE sm.id = ANY($1::int[]) AND sm.deleted_at IS NULL
     AND NOT EXISTS (SELECT 1 FROM feedbacks f WHERE f.id <> $2 AND f.deleted_at IS NULL AND f.sent_at IS NOT NULL AND sm.id = ANY(f.short_message_ids))`;
@@ -3700,7 +3701,8 @@ function feedbackShortIds(fb) {
 
 async function shortsMarkUsed(q, ids) {
   if (!ids.length) return false;
-  await q.query(SHORTS_MARK_USED_SQL, [ids]);
+  const { sql, params } = bindTz(SHORTS_MARK_USED_SQL, [ids], await appTimezone());
+  await q.query(sql, params);
   return true;
 }
 
@@ -5746,12 +5748,12 @@ app.post('/api/restore', requireAdmin, uploadBackup.single('backup'), async (req
     for (const x of (ndata.student_work_marks || [])) {
       const okStudent = (await client.query('SELECT 1 FROM students WHERE id = $1', [x.student_id])).rowCount;
       const okShort = (await client.query('SELECT 1 FROM short_messages WHERE id = $1', [x.short_message_id])).rowCount;
-      const okUser = x.author_id == null ? 0 : (await client.query('SELECT 1 FROM users WHERE id = $1', [x.author_id])).rowCount;
+      const okUser = x.author_id == null || (await client.query('SELECT 1 FROM users WHERE id = $1', [x.author_id])).rowCount;
       if (!okStudent || !okShort || !okUser) continue;
       const okGroup = x.group_id == null || (await client.query('SELECT 1 FROM groups WHERE id = $1', [x.group_id])).rowCount;
       await client.query(
         'INSERT INTO student_work_marks (id, student_id, group_id, author_id, short_message_id, delta, created_at) VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7, now()))',
-        [x.id, x.student_id, okGroup ? x.group_id : null, x.author_id, x.short_message_id, x.delta, x.created_at]
+        [x.id, x.student_id, okGroup ? x.group_id : null, okUser ? x.author_id : null, x.short_message_id, x.delta, x.created_at]
       );
     }
     for (const x of (ndata.feedbacks || [])) {

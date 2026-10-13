@@ -45,8 +45,13 @@
           ${f.deleted_at ? `<button type="button" class="btn-link" data-restore="${f.id}">Восстановить</button>` : ''}
         </div>
       </div>
-      ${f.resident ? `<div class="lesson-group">${escapeHtml(f.resident)}</div>` : ''}
-      ${f.topic ? `<div class="lesson-topic">${escapeHtml(f.topic)}</div>` : ''}
+      ${(f.resident || f.topic) ? `<div class="fb-card-resident">
+        ${cardResidentPhoto(f.resident)}
+        <div class="fb-card-info">
+          ${f.resident ? `<div class="lesson-group">${escapeHtml(f.resident)}</div>` : ''}
+          ${f.topic ? `<div class="lesson-topic">${escapeHtml(f.topic)}</div>` : ''}
+        </div>
+      </div>` : ''}
       ${text ? `<div class="lesson-text">${escapeHtml(text)}</div>` : ''}
       <div class="fb-ai-pop" id="fbAiPop-${f.id}" hidden>${fbAiInfoHtml(f)}</div>
     </div>`;
@@ -382,6 +387,101 @@
     sel.value = String(gid);
   }
 
+  let studentPhotosLoaded = false;
+  const studentPhotos = new Map();
+  async function loadStudentPhotos() {
+    if (studentPhotosLoaded) return;
+    try {
+      const r = await fetch(`${API}/api/students`, { headers: hdr() });
+      if (!r.ok) return;
+      const rows = await r.json();
+      studentPhotos.clear();
+      (rows||[]).forEach(s => {
+        const parts = String(s.name || '').trim().split(/\s+/).filter(Boolean);
+        const k = normName(parts.join(' '));
+        if (!k || !s.photo_path) return;
+        if (!studentPhotos.has(k)) studentPhotos.set(k, s.photo_path);
+        const rk = normName(parts.slice().reverse().join(' '));
+        if (rk && !studentPhotos.has(rk)) studentPhotos.set(rk, s.photo_path);
+      });
+      studentPhotosLoaded = true;
+    } catch (e) {}
+  }
+
+  function fbStudentThumb(p) {
+    if (typeof p === 'string' && p.startsWith('/uploads/')) return `${API}/uploads/thumb/${p.slice('/uploads/'.length)}`;
+    return thumbSrc(p);
+  }
+
+  function fbPhotoFull(p) { return p ? (p.startsWith('/') ? `${API}${p}` : p) : ''; }
+
+  function cardResidentPhoto(name) {
+    const k = normName(name);
+    const p = k ? studentPhotos.get(k) : '';
+    if (!p) return '';
+    return `<button type="button" class="student-avatar fb-card-photo" data-img="${escapeHtml(fbPhotoFull(p))}" title="Увеличить фото"><img src="${escapeHtml(fbStudentThumb(p))}" alt="" loading="lazy"></button>`;
+  }
+
+  function applyResidentPhoto() {
+    const el = document.getElementById('fbResidentPhoto');
+    if (!el) return;
+    const k = normName(document.getElementById('fbResident').value);
+    const p = k ? studentPhotos.get(k) : '';
+    if (!p) {
+      el.hidden = true;
+      el.removeAttribute('data-img');
+      delete el.dataset.photoPath;
+      el.innerHTML = '';
+      return;
+    }
+    if (el.dataset.photoPath !== p) {
+      el.dataset.photoPath = p;
+      el.dataset.img = fbPhotoFull(p);
+      el.title = 'Увеличить фото';
+      el.innerHTML = `<img src="${escapeHtml(fbStudentThumb(p))}" alt="" loading="lazy">`;
+      const img = el.querySelector('img');
+      if (img) img.addEventListener('error', () => { el.hidden = true; el.removeAttribute('data-img'); delete el.dataset.photoPath; el.innerHTML = ''; }, { once: true });
+    }
+    el.hidden = false;
+  }
+
+  let workMarksLoaded = false;
+  const workMarks = new Map();
+  async function loadWorkMarks() {
+    if (workMarksLoaded) return;
+    try {
+      const r = await fetch(`${API}/api/feedbacks/work-marks`, { headers: hdr() });
+      if (!r.ok) return;
+      const d = await r.json();
+      workMarks.clear();
+      (d.items || []).forEach(x => {
+        const k = normName(x.name);
+        if (k && !workMarks.has(k)) workMarks.set(k, x);
+      });
+      workMarksLoaded = true;
+    } catch (e) {}
+  }
+
+  function applyMarkStripe() {
+    const el = document.getElementById('fbMarkStripe');
+    if (!el) return;
+    const k = normName(document.getElementById('fbResident').value);
+    const m = k ? workMarks.get(k) : null;
+    if (!m) {
+      el.hidden = true;
+      el.style.background = '';
+      el.style.boxShadow = '';
+      el.removeAttribute('title');
+      return;
+    }
+    const t = Math.max(-4, Math.min(4, m.total));
+    const hue = Math.round(120 * (t + 4) / 8);
+    el.hidden = false;
+    el.style.background = `hsl(${hue}, 72%, 45%)`;
+    el.style.boxShadow = `0 0 8px hsla(${hue}, 72%, 45%, .35)`;
+    el.title = `Отметки работы: ${m.total > 0 ? '+' : ''}${m.total} (отметок: ${m.marks})`;
+  }
+
   let topicsLoaded = false;
   async function loadTopics() {
     if (topicsLoaded) return;
@@ -522,6 +622,8 @@
     document.getElementById('fbDate').value = todayIso();
     document.getElementById('fbGroup').value = '';
     document.getElementById('fbResident').value = '';
+    applyMarkStripe();
+    applyResidentPhoto();
     document.getElementById('fbTopic').value = '';
     document.getElementById('fbPastCheck').checked = false;
     document.getElementById('fbPastReviewWrap').style.display = 'none';
@@ -551,6 +653,8 @@
         document.getElementById('fbDate').value = f.feedback_date || todayIso();
         document.getElementById('fbGroup').value = f.group_id || '';
         document.getElementById('fbResident').value = f.resident || '';
+        applyMarkStripe();
+        applyResidentPhoto();
         document.getElementById('fbTopic').value = f.topic || '';
         if (f.past_review) {
           document.getElementById('fbPastCheck').checked = true;
@@ -626,6 +730,8 @@
     await loadUserSettings();
     await loadAiProfiles();
     await loadResidentNames();
+    await loadWorkMarks();
+    await loadStudentPhotos();
     loadTopics();
     loadFeedbacks();
     connectFeedbackLive();
@@ -634,6 +740,8 @@
     document.getElementById('fbPromptBtn').addEventListener('click', openPromptModal);
     document.getElementById('fbPromptClose').addEventListener('click', closePromptModal);
     document.getElementById('fbPromptModal').addEventListener('click', e => { if (e.target.id === 'fbPromptModal') closePromptModal(); });
+    document.getElementById('imgModal').addEventListener('click', e => e.currentTarget.classList.remove('open'));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') document.getElementById('imgModal').classList.remove('open'); });
     document.getElementById('fbPromptText').addEventListener('input', promptTextSync);
     document.getElementById('fbPromptTpl').addEventListener('change', e => {
       if (!promptTpls) return;
@@ -726,9 +834,15 @@
       clearTimeout(shortsFetchTimer);
       const v = document.getElementById('fbResident').value.trim();
       applyResidentGroup();
+      applyMarkStripe();
+      applyResidentPhoto();
       shortsFetchTimer = setTimeout(() => fetchShorts(v), 400);
     });
-    document.getElementById('fbResident').addEventListener('change', applyResidentGroup);
+    document.getElementById('fbResident').addEventListener('change', () => {
+      applyResidentGroup();
+      applyMarkStripe();
+      applyResidentPhoto();
+    });
     document.getElementById('fbPastCheck').addEventListener('change', e => {
       document.getElementById('fbPastReviewWrap').style.display = e.target.checked ? '' : 'none';
       if (e.target.checked) loadLastPastReview();

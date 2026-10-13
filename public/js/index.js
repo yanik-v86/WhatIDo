@@ -8,6 +8,7 @@ const moduleInput = document.getElementById('moduleInput');
 const moduleInputList = document.getElementById('moduleInputList');
 const moduleField = document.getElementById('moduleField');
 const moduleNames = new Map();
+const moduleAttachments = new Map();
 let moduleSearchTimer = null;
 const toast = document.getElementById('toast');
 const camVideo = document.getElementById('camVideo');
@@ -20,6 +21,7 @@ const descInput = document.getElementById('descInput');
 const filesInput = document.getElementById('filesInput');
 const filesList = document.getElementById('filesList');
 const filesClearBtn = document.getElementById('filesClearBtn');
+const filesAttachHint = document.getElementById('filesAttachHint');
 let selectedFiles = [];
 const sentPanel = document.getElementById('sentPanel');
 const sentTitle = document.getElementById('sentTitle');
@@ -247,13 +249,18 @@ if (params.get('nameInput')) {
 }
 
 function renderModuleOptions(list) {
-  list.forEach(m => moduleNames.set(m.name, m.id));
+  list.forEach(m => { moduleNames.set(m.name, m.id); moduleAttachments.set(m.name.toLowerCase(), m.has_attachments === true); });
   moduleInputList.innerHTML = '';
   list.forEach(m => {
     const opt = document.createElement('option');
     opt.value = m.name;
     moduleInputList.appendChild(opt);
   });
+}
+
+function updateAttachHint() {
+  const name = (moduleInput.value || '').trim().toLowerCase();
+  filesAttachHint.style.display = name && moduleAttachments.get(name) === true ? '' : 'none';
 }
 
 async function fetchModules(q, limit) {
@@ -442,6 +449,7 @@ form.addEventListener('submit', async (e) => {
     form.reset();
     removePhoto();
     clearFiles();
+    updateAttachHint();
     localStorage.setItem(SENT_KEY, String(Date.now()));
     showSent('Запись отправлена!', 'Спасибо! Твоя запись уже передана преподавателю.', Date.now() + cooldownMs());
   } catch (err) {
@@ -463,10 +471,12 @@ document.getElementById('filesBtn').addEventListener('click', () => document.get
 document.getElementById('cancelCamBtn').addEventListener('click', closeCam);
 document.getElementById('captureBtn').addEventListener('click', capture);
 moduleInput.addEventListener('input', () => {
+  updateAttachHint();
   clearTimeout(moduleSearchTimer);
   const q = moduleInput.value.trim();
   moduleSearchTimer = setTimeout(async () => {
     renderModuleOptions(await fetchModules(q, 20));
+    updateAttachHint();
   }, 250);
 });
 moduleInput.addEventListener('focus', async () => {

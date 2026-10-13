@@ -489,6 +489,36 @@ function showToast(msg, isError) {
   setTimeout(() => t.classList.remove('show'), 3000);
 }
 
+function photoImgError(el) {
+  const tile = el.closest('.ph-card') || el.closest('.photo-item');
+  if (!tile || tile.classList.contains('ph-broken')) return;
+  tile.classList.add('ph-broken');
+  const tag = tile.querySelector('.ph-broken-tag');
+  if (tag) tag.hidden = false;
+  const btn = tile.querySelector('.ph-broken-btn');
+  if (btn) btn.hidden = false;
+}
+
+async function quarantineBrokenPhoto(sourceKey, sourceId) {
+  if (!sourceKey || sourceId == null) { alert('Нельзя определить источник фото'); return false; }
+  if (!confirm('Файл отсутствует в хранилище. Переместить запись в «Битые изображения»? Оттуда её можно восстановить или удалить безвозвратно.')) return false;
+  try {
+    const res = await fetch(`${API}/api/broken-images`, {
+      method: 'POST',
+      headers: hdrJson(),
+      body: JSON.stringify({ items: [{ source_key: sourceKey, source_id: sourceId }] })
+    });
+    if (!res.ok) { const e = await res.json(); alert(e.error || 'Ошибка'); return false; }
+    const data = await res.json();
+    if (!data.quarantined) { showToast('Не перемещено: файл найден в хранилище', true); return false; }
+    showToast('Перемещено в «Битые изображения»');
+    return true;
+  } catch (err) {
+    alert('Ошибка сети: ' + err.message);
+    return false;
+  }
+}
+
 function showImg(src) {
   const img = document.getElementById('imgModalSrc');
   const m = document.getElementById('imgModal');

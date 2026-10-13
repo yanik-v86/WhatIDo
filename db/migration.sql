@@ -321,6 +321,7 @@ CREATE TABLE IF NOT EXISTS modules (
 );
 
 ALTER TABLE modules ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE modules ADD COLUMN IF NOT EXISTS has_attachments BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE modules ADD COLUMN IF NOT EXISTS photo_path VARCHAR(255);
 ALTER TABLE entries ADD COLUMN IF NOT EXISTS module_id INT REFERENCES modules(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS idx_entries_module_id ON entries(module_id);
@@ -839,3 +840,21 @@ INSERT INTO settings (key, value) VALUES ('face_scan_on_upload', 'true') ON CONF
 INSERT INTO settings (key, value) VALUES ('notify_face_scan_done', 'false') ON CONFLICT (key) DO NOTHING;
 INSERT INTO settings (key, value) VALUES ('notify_face_recognized', 'true') ON CONFLICT (key) DO NOTHING;
 INSERT INTO settings (key, value) VALUES ('notify_face_scan_error', 'true') ON CONFLICT (key) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS broken_images (
+  id SERIAL PRIMARY KEY,
+  source_key VARCHAR(80) NOT NULL,
+  source_table VARCHAR(64) NOT NULL,
+  source_column VARCHAR(64) NOT NULL,
+  source_id INT,
+  photo_path VARCHAR(255) NOT NULL,
+  label VARCHAR(200),
+  row_snapshot JSONB,
+  column_value VARCHAR(255),
+  reason VARCHAR(200),
+  deleted_by INT REFERENCES users(id) ON DELETE SET NULL,
+  deleted_at TIMESTAMPTZ DEFAULT now(),
+  purge_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_broken_images_purge ON broken_images(purge_at);

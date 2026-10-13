@@ -36,6 +36,22 @@
     .fb-tpl-row #fbPromptTplName { flex:1 1 180px; min-width:150px; }
     .fb-tpl-row button { flex:none; }
     .fb-tpl-row button:disabled { opacity:.5; cursor:default; }
+    .fb-mark-wrap { position:relative; }
+    .fb-mark-stripe { position:absolute; left:2px; right:2px; bottom:-6px; height:3px; border-radius:999px; z-index:0; transition:background .25s ease, box-shadow .25s ease; }
+    .fb-mark-stripe[hidden] { display:none; }
+    .fb-card-resident { display:flex; align-items:center; gap:10px; min-width:0; }
+    .fb-card-info { display:flex; flex-direction:column; gap:3px; min-width:0; }
+    .fb-card-info .lesson-group, .fb-card-info .lesson-topic { min-width:0; overflow-wrap:anywhere; }
+    .fb-card-photo { position:relative; width:63px; height:63px; flex:none; }
+    .fb-card-photo img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+    .settings-field.fb-resident-field { flex-direction:row; align-items:stretch; gap:10px; }
+    .fb-resident-main { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:8px; }
+    .fb-resident-row { display:flex; align-items:center; min-width:0; }
+    .fb-resident-row .fb-mark-wrap { flex:1 1 auto; min-width:0; display:flex; align-items:center; }
+    .fb-resident-row .fb-mark-wrap input { width:100%; min-width:0; }
+    #fbResidentPhoto { position:relative; flex:none; width:auto; height:auto; aspect-ratio:1 / 1; align-self:stretch; min-height:0; }
+    #fbResidentPhoto[hidden] { display:none; }
+    #fbResidentPhoto img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
     #fbPromptModal { overflow:auto; align-items:flex-start; padding:4vh 16px; }
     #fbPromptModal > .edit-modal { margin:auto; }
     .feedback-item { position:relative; }
@@ -110,10 +126,18 @@
           </div>
         </div>
         <div class="settings-stack-grid">
-          <div class="settings-field">
-            <label>Фамилия/Имя резидента <span style="color:#ef4444">*</span></label>
-            <input type="text" id="fbResident" class="settings-input" required maxlength="200" placeholder="Иванов Иван" list="fbResidentList" autocomplete="off">
-            <datalist id="fbResidentList"></datalist>
+          <div class="settings-field fb-resident-field">
+            <div class="fb-resident-main">
+              <label>Фамилия/Имя резидента <span style="color:#ef4444">*</span></label>
+              <div class="fb-resident-row">
+                <div class="fb-mark-wrap">
+                  <span class="fb-mark-stripe" id="fbMarkStripe" hidden></span>
+                  <input type="text" id="fbResident" class="settings-input" required maxlength="200" placeholder="Иванов Иван" list="fbResidentList" autocomplete="off">
+                </div>
+              </div>
+              <datalist id="fbResidentList"></datalist>
+            </div>
+            <button type="button" class="student-avatar fb-resident-photo" id="fbResidentPhoto" hidden title="Увеличить фото"></button>
           </div>
           <div class="settings-field">
             <label>Тема занятия</label>
@@ -254,6 +278,8 @@
       </div>
     </div>
   </div>
+
+  <div class="modal-overlay" id="imgModal"><img id="imgModalSrc" alt=""></div>
 
   <script src="vendor/lucide.min.js"></script>
   <script src="js/datetime.js"></script>

@@ -39,9 +39,18 @@
         <label>Название <span style="color:#ef4444">*</span></label>
         <input type="text" name="name" class="settings-input" required placeholder="Например: Основы Python" autocomplete="off">
       </div>
-      <div class="settings-field">
-        <label>Количество занятий</label>
-        <input type="number" name="lessons_count" id="moduleLessons" class="settings-input" min="0" max="10000" step="1" value="0">
+      <div class="module-lessons-row">
+        <div class="settings-field module-attach-field">
+          <label>Вложения</label>
+          <label class="toggle used-toggle" title="Есть ли у темы вложения (есть/нет)">
+            <input type="checkbox" id="moduleHasAttachments" name="has_attachments">
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          </label>
+        </div>
+        <div class="settings-field" style="flex:1">
+          <label>Количество занятий</label>
+          <input type="number" name="lessons_count" id="moduleLessons" class="settings-input" min="0" max="10000" step="1" value="0">
+        </div>
       </div>
       <div class="settings-field">
         <label>Картинка модуля</label>
@@ -95,6 +104,11 @@
 .module-meta{font-size:.78rem;color:var(--muted)}
 .module-item.module-off .module-name{color:var(--muted)}
 .module-badge{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;font-size:.7rem;font-weight:600;background:rgba(239,68,68,.12);color:#ef4444;vertical-align:middle}
+.module-badge-attach{background:rgba(37,99,235,.12);color:#2563eb}
+.module-lessons-row{display:flex;gap:16px;align-items:flex-start}
+.module-attach-field{flex:0 0 auto}
+.used-toggle{padding:4px 6px;background:transparent;border-color:transparent;gap:8px}
+.used-toggle:hover{background:var(--bg);border-color:transparent}
 .module-item .btn-link.danger{color:#ef4444}
 .module-item .btn-link.danger:hover{border-color:#ef4444}
 #batchModuleModal .hint{font-size:.78rem;color:var(--muted);line-height:1.5;display:block}

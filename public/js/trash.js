@@ -5,14 +5,20 @@ let currentStudents = [];
 let pendingEntries = [];
 let pendingGroups = [];
 let pendingStudents = [];
+let currentImages = [];
+let pendingImages = [];
 let page = 1;
 let totalEntries = 0;
 let totalGroups = 0;
 let totalStudents = 0;
+let totalImages = 0;
 let pendingTotalEntries = 0;
 let pendingTotalGroups = 0;
 let pendingTotalStudents = 0;
+let pendingTotalImages = 0;
 let purgeDays = 30;
+let scanItems = [];
+let scanDone = false;
 
 function isImageFile(name) {
   return /\.(jpe?g|jfif|png|gif|webp|bmp|avif|svg|ico)$/i.test(name || '');
@@ -118,6 +124,164 @@ function pendingStudentHTML(s) {
   `;
 }
 
+function imageHTML(img) {
+  return `
+    <div class="card">
+      <img src="${API}${img.photo_path}" data-img="${API}${img.photo_path}" loading="lazy" decoding="async" alt="" onerror="this.style.display='none'">
+      <div class="info">
+        <div class="name">${esc(img.label || img.source_key)}</div>
+        <div class="group">${esc(img.source_table)}.${esc(img.source_column)}${img.source_id != null ? ` #${img.source_id}` : ''}</div>
+        <div class="desc">${esc(img.photo_path)}</div>
+        <div class="trash-time">Удалено: ${fmtFull(img.deleted_at)}</div>
+      </div>
+      <button class="restore-btn" data-restore-image="${img.id}" title="Восстановить">Восстановить</button>
+      <button class="del-btn" data-hard-image="${img.id}" title="Пометить на удаление (через ${purgeDays} дней будет удалена безвозвратно)">&times;</button>
+    </div>
+  `;
+}
+
+function pendingImageHTML(img) {
+  return `
+    <div class="card pending">
+      <img src="${API}${img.photo_path}" data-img="${API}${img.photo_path}" loading="lazy" decoding="async" alt="" onerror="this.style.display='none'">
+      <div class="info">
+        <div class="name">${esc(img.label || img.source_key)}</div>
+        <div class="group">${esc(img.source_table)}.${esc(img.source_column)}${img.source_id != null ? ` #${img.source_id}` : ''}</div>
+        <div class="desc">${esc(img.photo_path)}</div>
+        <div class="trash-time warn">Удаление через ${purgeDays} дн.: ${fmtFull(img.purge_at)}</div>
+      </div>
+      <button class="restore-btn" data-unschedule-image="${img.id}" title="Вернуть в корзину">В корзину</button>
+    </div>
+  `;
+}
+
+function renderImages() {
+  const grid = document.getElementById('imagesGrid');
+  grid.className = 'grid';
+  grid.innerHTML = currentImages.length
+    ? currentImages.map(imageHTML).join('')
+    : '<div class="empty">Битых изображений в корзине нет</div>';
+  document.getElementById('imagesInfo').textContent =
+    totalImages > 0 ? `— изображений в корзине: ${totalImages}` : '';
+}
+
+function renderPendingImages() {
+  const grid = document.getElementById('pendingImagesGrid');
+  grid.className = 'grid';
+  grid.innerHTML = pendingImages.length
+    ? pendingImages.map(pendingImageHTML).join('')
+    : '<div class="empty">Нет изображений, помеченных на удаление</div>';
+  document.getElementById('pendingImagesInfo').textContent =
+    pendingTotalImages > 0 ? `— ${pendingTotalImages}` : '';
+}
+
+function renderBrokenScan() {
+  const list = document.getElementById('brokenScanList');
+  const hint = document.getElementById('brokenScanHint');
+  const qBtn = document.getElementById('brokenQuarantineBtn');
+  const selBtn = document.getElementById('brokenSelectAllBtn');
+  const qHint = document.getElementById('brokenQuarantineHint');
+  if (!scanDone) {
+    list.className = 'grid';
+    list.innerHTML = '<div class="empty">Нажмите «Проверить изображения», чтобы найти битые ссылки</div>';
+    qBtn.hidden = true;
+    selBtn.hidden = true;
+    qHint.textContent = '';
+    hint.textContent = '';
+    return;
+  }
+  if (!scanItems.length) {
+    list.className = 'grid';
+    list.innerHTML = '<div class="empty">Битых изображений не найдено</div>';
+    qBtn.hidden = true;
+    selBtn.hidden = true;
+    qHint.textContent = '';
+    hint.textContent = '';
+    return;
+  }
+  list.className = 'grid';
+  list.innerHTML = scanItems.map((it, i) => `
+    <label class="card" style="align-items:center;cursor:pointer">
+      <input type="checkbox" class="broken-check" data-scan-idx="${i}" checked>
+      <div class="info" style="display:flex;flex-direction:column;gap:2px">
+        <div class="name">${esc(it.label)}</div>
+        <div class="group">${esc(it.source_table)}.${esc(it.source_column)}${it.source_id != null ? ` #${it.source_id}` : ''}</div>
+        <div class="desc">${esc(it.path)}</div>
+      </div>
+    </label>`).join('');
+  qBtn.hidden = false;
+  selBtn.hidden = false;
+  hint.textContent = `— найдено: ${scanItems.length}`;
+  qHint.textContent = 'Будут отправлены в корзину — ссылки исчезнут из интерфейса, записи останутся в корзине для восстановления';
+  renderIcons();
+}
+
+async function scanBroken() {
+  const btn = document.getElementById('brokenScanBtn');
+  const hint = document.getElementById('brokenScanHint');
+  btn.disabled = true;
+  hint.textContent = 'проверка...';
+  try {
+    const res = await fetch(`${API}/api/broken-images/scan`, { headers: hdr() });
+    if (!res.ok) { const e = await res.json(); alert(e.error || 'Ошибка проверки'); scanItems = []; }
+    else {
+      const data = await res.json();
+      scanItems = data.items || [];
+    }
+  } catch (err) {
+    alert('Ошибка проверки изображений');
+    scanItems = [];
+  }
+  btn.disabled = false;
+  scanDone = true;
+  renderBrokenScan();
+}
+
+function selectedScanItems() {
+  const checked = document.querySelectorAll('#brokenScanList .broken-check:checked');
+  return scanItems.filter((_, i) => checked.some(c => Number(c.dataset.scanIdx) === i));
+}
+
+async function quarantineScanItems() {
+  const items = selectedScanItems();
+  if (!items.length) return;
+  if (!confirm(`Отправить ${items.length} битых изображений в корзину? Ссылки исчезнут из интерфейса, записи можно будет восстановить в этой корзине.`)) return;
+  const res = await fetch(`${API}/api/broken-images`, {
+    method: 'POST',
+    headers: Object.assign({ 'Content-Type': 'application/json' }, hdr()),
+    body: JSON.stringify({ items: items.map(it => ({ source_key: it.source_key, source_id: it.source_id })) }),
+  });
+  if (res.ok) {
+    const data = await res.json();
+    showToast(`В корзину: ${data.quarantined}, пропущено: ${data.skipped}`);
+    loadTrash();
+    scanDone = false;
+    scanBroken();
+  } else {
+    const e = await res.json();
+    alert(e.error || 'Ошибка');
+  }
+}
+
+async function restoreImage(id) {
+  const res = await fetch(`${API}/api/broken-images/${id}/restore`, { method: 'PUT', headers: hdr() });
+  if (res.ok) { showToast('Изображение восстановлено'); loadTrash(); }
+  else { const err = await res.json(); showToast(err.error || 'Ошибка восстановления'); }
+}
+
+async function hardDeleteImage(id) {
+  if (!confirm(`Пометить битое изображение на удаление? Запись будет безвозвратно удалена через ${purgeDays} дней.`)) return;
+  const res = await fetch(`${API}/api/broken-images/${id}/permanent`, { method: 'DELETE', headers: hdr() });
+  if (res.ok) { showToast(`Изображение помечено на удаление через ${purgeDays} дн.`); loadTrash(); }
+  else { const err = await res.json(); showToast(err.error || 'Ошибка'); }
+}
+
+async function unscheduleImage(id) {
+  const res = await fetch(`${API}/api/broken-images/${id}/unschedule`, { method: 'PUT', headers: hdr() });
+  if (res.ok) { showToast('Изображение возвращено в корзину'); loadTrash(); }
+  else { const err = await res.json(); showToast(err.error || 'Ошибка'); }
+}
+
 function renderGroups() {
   const grid = document.getElementById('groupsGrid');
   grid.className = 'grid';
@@ -147,10 +311,10 @@ function renderGrid() {
   document.getElementById('entriesInfo').textContent =
     totalEntries > 0 ? `— записей в корзине: ${totalEntries}` : '';
   document.getElementById('trashInfo').textContent =
-    totalEntries + totalGroups + totalStudents > 0
-      ? `В корзине: записей ${totalEntries}, групп ${totalGroups}, учеников ${totalStudents}`
+    totalEntries + totalGroups + totalStudents + totalImages > 0
+      ? `В корзине: записей ${totalEntries}, групп ${totalGroups}, учеников ${totalStudents}, изображений ${totalImages}`
       : 'Корзина пуста';
-  document.getElementById('emptyBtn').disabled = totalEntries + totalGroups + totalStudents === 0;
+  document.getElementById('emptyBtn').disabled = totalEntries + totalGroups + totalStudents + totalImages === 0;
   renderPager(document.getElementById('pager'), page, Math.max(1, Math.ceil(totalEntries / PAGE_SIZE)), goPage);
 }
 
@@ -173,13 +337,13 @@ function renderPending() {
     pendingTotalStudents > 0 ? `— ${pendingTotalStudents}` : '';
   document.getElementById('pendingEntriesInfo').textContent =
     pendingTotalEntries > 0 ? `— ${pendingTotalEntries}` : '';
-  const n = pendingTotalEntries + pendingTotalGroups + pendingTotalStudents;
+  const n = pendingTotalEntries + pendingTotalGroups + pendingTotalStudents + pendingTotalImages;
   document.getElementById('pendingInfo').textContent =
     n > 0 ? `— будет удалено: ${n}` : '';
   const hint = document.getElementById('pendingToggleHint');
   if (hint) {
     hint.textContent = n > 0
-      ? `Помечено: записей ${pendingTotalEntries}, групп ${pendingTotalGroups}, учеников ${pendingTotalStudents} — безвозвратно удалятся через ${purgeDays} дней`
+      ? `Помечено: записей ${pendingTotalEntries}, групп ${pendingTotalGroups}, учеников ${pendingTotalStudents}, изображений ${pendingTotalImages} — безвозвратно удалятся через ${purgeDays} дней`
       : 'Данных, помеченных на удаление, нет';
   }
   document.getElementById('pendingSection').hidden = !document.getElementById('pendingToggle').checked;
@@ -201,16 +365,22 @@ async function loadTrash() {
   totalGroups = data.total_groups;
   currentStudents = data.students ? data.students.rows : [];
   totalStudents = data.students ? data.students.total : 0;
+  currentImages = data.images || [];
+  totalImages = data.total_images || 0;
   pendingEntries = pend.entries;
   pendingTotalEntries = pend.total;
   pendingGroups = pend.groups;
   pendingTotalGroups = pend.total_groups;
   pendingStudents = pend.students ? pend.students.rows : [];
   pendingTotalStudents = pend.students ? pend.students.total : 0;
+  pendingImages = pend.images || [];
+  pendingTotalImages = pend.total_images || 0;
   if (pend.purge_days > 0) purgeDays = pend.purge_days;
   renderGroups();
   renderStudents();
+  renderImages();
   renderGrid();
+  renderPendingImages();
   renderPending();
 }
 
@@ -278,6 +448,7 @@ async function emptyTrash() {
   if (totalEntries) parts.push(`записей: ${totalEntries}`);
   if (totalGroups) parts.push(`групп: ${totalGroups}`);
   if (totalStudents) parts.push(`студентов: ${totalStudents}`);
+  if (totalImages) parts.push(`изображений: ${totalImages}`);
   if (!parts.length) return;
   if (!confirm(`Пометить всё из корзины (${parts.join(', ')}) на удаление? Данные будут безвозвратно удалены через ${purgeDays} дней.`)) return;
   const res = await fetch(`${API}/api/trash`, { method: 'DELETE', headers: hdr() });
@@ -349,9 +520,40 @@ document.getElementById('pendingStudentsGrid').addEventListener('click', e => {
   if (us && (e.target === us || us.contains(e.target))) { unscheduleStudent(parseInt(us.dataset.unschedule, 10)); }
 });
 
+document.getElementById('brokenScanBtn').addEventListener('click', scanBroken);
+document.getElementById('brokenQuarantineBtn').addEventListener('click', quarantineScanItems);
+document.getElementById('brokenSelectAllBtn').addEventListener('click', () => {
+  const boxes = document.querySelectorAll('#brokenScanList .broken-check');
+  const all = boxes.length && [...boxes].every(b => b.checked);
+  boxes.forEach(b => { b.checked = !all; });
+  document.getElementById('brokenSelectAllBtn').textContent = all ? 'Выбрать все' : 'Снять выбор';
+});
+document.getElementById('brokenScanList').addEventListener('click', () => {
+  const boxes = document.querySelectorAll('#brokenScanList .broken-check');
+  const all = boxes.length && [...boxes].every(b => b.checked);
+  document.getElementById('brokenSelectAllBtn').textContent = all ? 'Снять выбор' : 'Выбрать все';
+});
+
+document.getElementById('imagesGrid').addEventListener('click', e => {
+  const card = e.target.closest('.card');
+  if (!card) return;
+  const rs = card.querySelector('[data-restore-image]');
+  if (rs && (e.target === rs || rs.contains(e.target))) { restoreImage(parseInt(rs.dataset.restoreImage, 10)); return; }
+  const hd = card.querySelector('[data-hard-image]');
+  if (hd && (e.target === hd || hd.contains(e.target))) { hardDeleteImage(parseInt(hd.dataset.hardImage, 10)); }
+});
+
+document.getElementById('pendingImagesGrid').addEventListener('click', e => {
+  const card = e.target.closest('.card');
+  if (!card) return;
+  const us = card.querySelector('[data-unschedule-image]');
+  if (us && (e.target === us || us.contains(e.target))) { unscheduleImage(parseInt(us.dataset.unscheduleImage, 10)); }
+});
+
 (async () => {
   if (await requireAdminPage()) {
     buildSidebar(document.body.dataset.page);
+    renderBrokenScan();
     loadTrash();
   }
 })();

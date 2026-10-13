@@ -34,11 +34,13 @@ CREATE TABLE IF NOT EXISTS modules (
   name VARCHAR(200) NOT NULL UNIQUE,
   lessons_count INT NOT NULL DEFAULT 0,
   is_active BOOLEAN NOT NULL DEFAULT true,
+  has_attachments BOOLEAN NOT NULL DEFAULT false,
   photo_path VARCHAR(255),
   created_at TIMESTAMPTZ DEFAULT now()
 );
 
 ALTER TABLE modules ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE modules ADD COLUMN IF NOT EXISTS has_attachments BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE modules ADD COLUMN IF NOT EXISTS photo_path VARCHAR(255);
 
 CREATE TABLE IF NOT EXISTS students (
@@ -648,6 +650,24 @@ ALTER TABLE group_photos ADD COLUMN IF NOT EXISTS face_img_width INT;
 ALTER TABLE group_photos ADD COLUMN IF NOT EXISTS face_img_height INT;
 ALTER TABLE entry_photos ADD COLUMN IF NOT EXISTS face_img_width INT;
 ALTER TABLE entry_photos ADD COLUMN IF NOT EXISTS face_img_height INT;
+
+CREATE TABLE IF NOT EXISTS broken_images (
+  id SERIAL PRIMARY KEY,
+  source_key VARCHAR(80) NOT NULL,
+  source_table VARCHAR(64) NOT NULL,
+  source_column VARCHAR(64) NOT NULL,
+  source_id INT,
+  photo_path VARCHAR(255) NOT NULL,
+  label VARCHAR(200),
+  row_snapshot JSONB,
+  column_value VARCHAR(255),
+  reason VARCHAR(200),
+  deleted_by INT REFERENCES users(id) ON DELETE SET NULL,
+  deleted_at TIMESTAMPTZ DEFAULT now(),
+  purge_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_broken_images_purge ON broken_images(purge_at);
 
 INSERT INTO settings (key, value) VALUES ('face_id_enabled', 'false') ON CONFLICT (key) DO NOTHING;
 INSERT INTO settings (key, value) VALUES ('face_id_threshold', '0.6') ON CONFLICT (key) DO NOTHING;

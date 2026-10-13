@@ -35,14 +35,17 @@ function photoCardHTML(p) {
   if (p.student_name) meta.push(esc(p.student_name));
   if (p.group_name) meta.push(esc(p.group_name));
   const link = photoLink(p);
+  const canFix = isAdmin() && p.photo_key && p.photo_id != null;
   return `
     <div class="ph-card">
-      <img src="${esc(photoThumb(url))}" data-img="${esc(url)}" loading="lazy" decoding="async" alt="">
+      <img src="${esc(photoThumb(url))}" data-img="${esc(url)}" loading="lazy" decoding="async" alt="" onerror="photoImgError(this)">
       <div class="ph-body">
         <span class="ph-badge">${esc(p.source_label)}</span>
         <div class="ph-title">${esc(p.title || 'Без описания')}</div>
         ${meta.length ? `<div class="ph-meta">${meta.join(' · ')}</div>` : ''}
         <div class="ph-time">${fmtFull(p.created_at)}</div>
+        <span class="ph-broken-tag" hidden>Файл не найден</span>
+        ${canFix ? `<button type="button" class="btn-link danger ph-broken-btn" data-quarantine="${esc(p.photo_key)}" data-quarantine-id="${esc(p.photo_id)}" hidden>В корзину</button>` : ''}
         ${link ? `<a class="ph-link" href="${link}">Открыть источник →</a>` : ''}
       </div>
     </div>
@@ -157,6 +160,12 @@ document.getElementById('searchInput').addEventListener('input', () => {
 });
 
 document.getElementById('imgModal').addEventListener('click', e => e.currentTarget.classList.remove('open'));
+
+document.getElementById('grid').addEventListener('click', async e => {
+  const btn = e.target.closest('[data-quarantine]');
+  if (!btn) return;
+  if (await quarantineBrokenPhoto(btn.dataset.quarantine, btn.dataset.quarantineId)) loadPhotos();
+});
 
 (async () => {
   if (await checkAuth()) {

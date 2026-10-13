@@ -481,8 +481,9 @@ function photoHTML(p) {
   return `
     <div class="photo-item" data-photo-id="${p.id}" data-photo-path="${esc(p.photo_path)}" draggable="true">
       <div class="drag-hint" title="Перетащите, чтобы изменить порядок">⠿</div>
-      <img src="${thumbSrc(p.photo_path)}" data-img="${API}${p.photo_path}" loading="lazy" decoding="async" alt="">
+      <img src="${thumbSrc(p.photo_path)}" data-img="${API}${p.photo_path}" loading="lazy" decoding="async" alt="" onerror="photoImgError(this)">
       ${faceBadge}
+      <span class="p-broken-tag" hidden>Файл не найден</span>
       <div class="p-cap">${esc(p.caption || '')}</div>
       <div class="p-date">${taken ? taken + ' · ' : ''}${uploaded}</div>
       <div class="p-actions">
@@ -490,6 +491,7 @@ function photoHTML(p) {
         <button class="p-edit" data-edit-photo="${p.id}" title="Редактировать"><i data-lucide="pencil"></i></button>
         <button class="p-faces-btn" data-faces-photo="${p.id}" title="Лица на фото"><i data-lucide="scan-face"></i></button>
         <button class="p-enhance" data-enhance-photo="${p.id}" title="Улучшить фото"><i data-lucide="sparkles"></i></button>
+        ${isAdmin() ? `<button class="p-quarantine ph-broken-btn" data-quarantine="group_photos.photo_path" data-quarantine-id="${p.id}" title="Файл не найден — переместить в корзину" hidden><i data-lucide="archive"></i></button>` : ''}
         <button class="p-del" data-del-photo="${p.id}" title="Удалить"><i data-lucide="trash-2"></i></button>
       </div>
     </div>
@@ -807,6 +809,11 @@ document.getElementById('photoGrid').addEventListener('dragend', e => {
 document.getElementById('photoGrid').addEventListener('drop', e => e.preventDefault());
 
 document.getElementById('photoGrid').addEventListener('click', async e => {
+  const bq = e.target.closest('[data-quarantine]');
+  if (bq) {
+    if (await quarantineBrokenPhoto(bq.dataset.quarantine, bq.dataset.quarantineId)) loadGroupPhotos();
+    return;
+  }
   const facesBtn = e.target.closest('[data-faces-photo]');
   if (facesBtn) {
     openFaceViewer(parseInt(facesBtn.dataset.facesPhoto, 10));

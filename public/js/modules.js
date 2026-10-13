@@ -41,7 +41,7 @@ function renderModules(total) {
       <div class="item module-item${m.is_active ? '' : ' module-off'}" data-id="${m.id}">
         ${m.photo_path ? `<img class="module-thumb" src="${thumbSrc(m.photo_path)}" alt="" data-img="${esc(API + m.photo_path)}">` : ''}
         <div class="module-info">
-          <div class="module-name">${esc(m.name)}${m.is_active ? '' : ' <span class="module-badge">Отключён</span>'}</div>
+          <div class="module-name">${esc(m.name)}${m.has_attachments ? ' <span class="module-badge module-badge-attach">Вложения</span>' : ''}${m.is_active ? '' : ' <span class="module-badge">Отключён</span>'}</div>
           <div class="module-meta">${m.lessons_count} ${mPlural(m.lessons_count, 'занятие', 'занятия', 'занятий')} · ${m.entries_count} ${mPlural(m.entries_count, 'запись', 'записи', 'записей')}</div>
         </div>
         <div class="student-actions">
@@ -92,6 +92,7 @@ function openModuleModal(id = null) {
     submitBtn.textContent = 'Сохранить';
     form.name.value = m.name;
     document.getElementById('moduleLessons').value = String(m.lessons_count);
+    document.getElementById('moduleHasAttachments').checked = !!m.has_attachments;
     document.getElementById('moduleId').value = m.id;
     resetModulePhoto(m);
   } else {
@@ -186,12 +187,13 @@ document.getElementById('moduleForm').addEventListener('submit', async (e) => {
   const id = document.getElementById('moduleId').value;
   const name = form.name.value.trim();
   const lessons_count = parseInt(form.lessons_count.value, 10);
+  const has_attachments = document.getElementById('moduleHasAttachments').checked;
   if (!name) { alert('Название обязательно'); return; }
   if (!Number.isInteger(lessons_count) || lessons_count < 0) { alert('Количество занятий — целое неотрицательное число'); return; }
   const res = await fetch(id ? `${API}/api/modules/${id}` : `${API}/api/modules`, {
     method: id ? 'PUT' : 'POST',
     headers: hdrJson(),
-    body: JSON.stringify({ name, lessons_count })
+    body: JSON.stringify({ name, lessons_count, has_attachments })
   });
   if (!res.ok) { const err = await res.json().catch(() => ({})); alert(err.error || 'Ошибка'); return; }
   const moduleRow = await res.json();

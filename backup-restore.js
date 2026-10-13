@@ -372,6 +372,7 @@ function normalizeRestoreData(data) {
     name: reqStr(x.name, 200),
     lessons_count: optInt(x.lessons_count, 0, 10000) ?? 0,
     is_active: x.is_active !== false,
+    has_attachments: x.has_attachments === true,
     photo_path: optUploadPath(x.photo_path, 255),
     created_at: optTs(x.created_at),
   }));

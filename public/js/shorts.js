@@ -266,7 +266,7 @@ function renderShortsList(items, deletedMode) {
     return `<div class="lesson-item shorts-item" data-short-id="${s.id}">
       <div class="lesson-item-head">
         <span class="lesson-group">${highlight(s.resident || '', term)}</span>
-        <span class="lesson-when"><i data-lucide="calendar"></i>${esc(String(s.lesson_date || '').slice(0, 10))}</span>
+        <span class="lesson-when"><i data-lucide="calendar" style="width:16px;height:16px;vertical-align:-3px"></i>${esc(String(s.lesson_date || '').slice(0, 10))}</span>
         ${deltaBadge}
         <span class="shorts-actions">${actions}</span>
       </div>

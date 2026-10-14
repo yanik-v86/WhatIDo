@@ -65,7 +65,36 @@ const REPORT_CARD_FIELDS = [
 ];
 const REPORT_CARD_FIELDS_KEY = 'reportCardFields';
 const reportCardFields = loadReportCardFields();
+const REPORT_CARD_EMBED_KEY = 'reportCardEmbedImages';
+let reportCardEmbed = loadReportCardEmbed();
 let reportCardEntryId = null;
+let galleryList = [];
+let galleryIndex = -1;
+
+function loadReportCardEmbed() {
+  try {
+    return localStorage.getItem(REPORT_CARD_EMBED_KEY) === '1';
+  } catch (err) {
+    return false;
+  }
+}
+
+function saveReportCardEmbed() {
+  try {
+    localStorage.setItem(REPORT_CARD_EMBED_KEY, reportCardEmbed ? '1' : '0');
+  } catch (err) {
+    showToast('Не удалось сохранить настройку галереи', true);
+  }
+}
+
+function isEmbeddableImage(name) {
+  return /\.(jpe?g|jfif|png|gif|webp|bmp|avif)$/i.test(name || '');
+}
+
+function reportCardImages(e) {
+  if (!reportCardEmbed || !e.files) return [];
+  return e.files.filter(f => isEmbeddableImage(f.name));
+}
 
 function loadReportCardFields() {
   const all = REPORT_CARD_FIELDS.map(f => f.key);
@@ -98,14 +127,49 @@ function splitStudentName(full) {
 }
 
 function reportCardFilesHTML(e) {
-  if (!e.files || !e.files.length) return '';
-  return `<div class="student-card__meta-files">${e.files.map(f => {
+  const files = (e.files || []).filter(f => !(reportCardEmbed && isEmbeddableImage(f.name)));
+  if (!files.length) return '';
+  return `<div class="student-card__meta-files">${files.map(f => {
     const url = `${API}/api/files/${f.token}`;
-    if (isImageFile(f.name)) return `<a href="#" data-img="${esc(thumbSrc(url))}" title="Открыть">${esc(f.name)}</a>`;
+    if (isImageFile(f.name)) return `<a href="#" data-img="${url}" title="Открыть">${esc(f.name)}</a>`;
     if (isPlayableVideoFile(f.name)) return `<a href="${url}?play=1" data-video="${url}?play=1" data-video-name="${esc(f.name)}" data-video-token="${f.token}" title="Смотреть">${esc(f.name)}</a>`;
     const note = isVideoFile(f.name) ? 'Скачать (браузер не умеет играть этот формат)' : 'Скачать';
     return `<a href="${url}" download title="${note}">${esc(f.name)}</a>`;
   }).join('')}</div>`;
+}
+
+function reportCardGalleryHTML(e) {
+  const imgs = reportCardImages(e);
+  if (!imgs.length) return '';
+  return `<div class="student-card__gallery-grid">${imgs.map((f, i) => {
+    const url = `${API}/api/files/${f.token}`;
+    return `<button type="button" class="sc-gal__shot" data-img="${url}" data-gal-index="${i}" title="${esc(f.name)}" aria-label="${esc(f.name)}">
+        <img class="sc-gal__img" src="${thumbSrc(url)}" alt="${esc(f.name)}" loading="lazy" decoding="async">
+        <span class="sc-gal__spin" aria-hidden="true"></span>
+        <span class="sc-gal__zoom" aria-hidden="true"><i data-lucide="maximize-2"></i></span>
+      </button>`;
+  }).join('')}</div>`;
+}
+
+function settleReportGallery(root) {
+  if (!root) return;
+  root.querySelectorAll('.sc-gal__img').forEach(img => {
+    const shot = img.closest('.sc-gal__shot');
+    const ready = () => {
+      img.classList.add('is-loaded');
+      if (shot) shot.classList.add('is-ready');
+    };
+    const failed = () => {
+      img.classList.add('is-error');
+      if (shot) shot.classList.add('is-error');
+    };
+    if (img.complete) {
+      if (img.naturalWidth > 0) ready(); else failed();
+      return;
+    }
+    img.addEventListener('load', ready, { once: true });
+    img.addEventListener('error', failed, { once: true });
+  });
 }
 
 function reportCardMetaHTML(e) {
@@ -114,6 +178,7 @@ function reportCardMetaHTML(e) {
     html += `<div class="student-card__meta-val">${esc(fmtFull(e.created_at))}</div>`;
   }
   if (reportCardFieldOn('files')) html += reportCardFilesHTML(e);
+  html += reportCardGalleryHTML(e);
   return html;
 }
 
@@ -160,7 +225,11 @@ function renderReportCard(e) {
   document.getElementById('reportCardModule').textContent = tool;
   document.getElementById('reportCardModuleIcon').textContent = moduleIconText(tool);
   toolBadge.hidden = !reportCardFieldOn('module') || !tool;
-  document.getElementById('reportCardMeta').innerHTML = reportCardMetaHTML(e);
+  const meta = document.getElementById('reportCardMeta');
+  meta.innerHTML = reportCardMetaHTML(e);
+  galleryList = reportCardImages(e).map(f => `${API}/api/files/${f.token}`);
+  settleReportGallery(meta);
+  renderIcons();
 }
 
 function refreshReportCard() {
@@ -180,6 +249,9 @@ function openReportCard(id) {
 
 function closeReportCard() {
   reportCardEntryId = null;
+  galleryList = [];
+  galleryIndex = -1;
+  closeImgModal();
   document.getElementById('reportCardModal').classList.remove('open');
   document.body.classList.remove('report-card-open');
   setReportFieldsOpen(false);
@@ -1796,12 +1868,74 @@ async function createLink() {
 
 function copyLink() { copyText(createdLinkUrl); }
 
-document.getElementById('imgModal').addEventListener('click', e => e.currentTarget.classList.remove('open'));
+function closeImgModal() {
+  const m = document.getElementById('imgModal');
+  if (!m) return;
+  m.classList.remove('open');
+  document.getElementById('imgModalSrc').removeAttribute('src');
+  galleryIndex = -1;
+}
+
+function syncImgModalNav() {
+  const nav = document.getElementById('imgModalNav');
+  const count = document.getElementById('imgModalCount');
+  if (!nav || !count) return;
+  const multi = galleryList.length > 1 && galleryIndex >= 0;
+  nav.hidden = !multi;
+  if (multi) count.textContent = `${galleryIndex + 1} / ${galleryList.length}`;
+}
+
+function showGalleryImage(i) {
+  if (!galleryList.length) return;
+  const n = galleryList.length;
+  galleryIndex = ((i % n) + n) % n;
+  showImg(galleryList[galleryIndex]);
+  syncImgModalNav();
+}
+
+function bindReportGalleryLightbox() {
+  const modal = document.getElementById('imgModal');
+  const prev = document.getElementById('imgModalPrev');
+  const next = document.getElementById('imgModalNext');
+  const card = document.getElementById('reportCardModal');
+  if (prev) prev.addEventListener('click', e => { e.stopPropagation(); showGalleryImage(galleryIndex - 1); });
+  if (next) next.addEventListener('click', e => { e.stopPropagation(); showGalleryImage(galleryIndex + 1); });
+  if (modal) {
+    modal.addEventListener('click', e => {
+      if (e.target.closest('.img-modal-nav')) return;
+      closeImgModal();
+    });
+  }
+  if (!card) return;
+  card.addEventListener('click', e => {
+    const shot = e.target.closest('[data-gal-index]');
+    if (!shot) return;
+    e.preventDefault();
+    e.stopPropagation();
+    showGalleryImage(parseInt(shot.dataset.galIndex, 10));
+  });
+  card.addEventListener('wheel', e => {
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || galleryList.length < 2) return;
+    e.preventDefault();
+    showGalleryImage(galleryIndex + (e.deltaX > 0 ? 1 : -1));
+  }, { passive: false });
+}
+
+bindReportGalleryLightbox();
+
 document.getElementById('editModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeEdit(); });
 document.getElementById('linkModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeLinkCreate(); });
 document.getElementById('reportCardModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeReportCard(); });
 document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    if (!document.getElementById('imgModal').classList.contains('open')) return;
+    if (galleryList.length < 2 || galleryIndex < 0) return;
+    e.preventDefault();
+    showGalleryImage(galleryIndex + (e.key === 'ArrowRight' ? 1 : -1));
+    return;
+  }
   if (e.key !== 'Escape') return;
+  if (document.getElementById('imgModal').classList.contains('open')) { closeImgModal(); return; }
   if (document.getElementById('reportFields').classList.contains('open')) { setReportFieldsOpen(false); return; }
   if (document.getElementById('reportCardModal').classList.contains('open')) closeReportCard();
 });
@@ -1811,6 +1945,7 @@ function setReportCardFields(keys) {
   REPORT_CARD_FIELDS.map(f => f.key).filter(k => keys.includes(k)).forEach(k => reportCardFields.push(k));
   saveReportCardFields();
   renderReportFieldsList();
+  renderReportEmbedToggle();
   refreshReportCard();
 }
 
@@ -1827,6 +1962,26 @@ function renderReportFieldsList() {
 const reportFieldsRoot = document.getElementById('reportFields');
 const reportFieldsBtn = document.getElementById('reportFieldsBtn');
 const reportFieldsPanel = document.getElementById('reportFieldsPanel');
+const reportEmbedToggle = document.getElementById('reportEmbedToggle');
+const reportEmbedHint = document.getElementById('reportEmbedHint');
+const REPORT_EMBED_HINT = 'Показывать превью картинок из вложений прямо в карточке';
+
+function renderReportEmbedToggle() {
+  if (!reportEmbedToggle) return;
+  reportEmbedToggle.checked = reportCardEmbed;
+  if (reportEmbedHint) reportEmbedHint.textContent = REPORT_EMBED_HINT;
+}
+
+function setReportCardEmbed(on) {
+  reportCardEmbed = !!on;
+  saveReportCardEmbed();
+  renderReportEmbedToggle();
+  refreshReportCard();
+}
+
+if (reportEmbedToggle) {
+  reportEmbedToggle.addEventListener('change', e => setReportCardEmbed(e.target.checked));
+}
 
 function setReportFieldsOpen(open) {
   reportFieldsRoot.classList.toggle('open', open);
@@ -1834,6 +1989,7 @@ function setReportFieldsOpen(open) {
 }
 
 renderReportFieldsList();
+renderReportEmbedToggle();
 reportFieldsBtn.addEventListener('click', () => setReportFieldsOpen(!reportFieldsRoot.classList.contains('open')));
 reportFieldsPanel.addEventListener('change', e => {
   const cb = e.target.closest('[data-report-field]');

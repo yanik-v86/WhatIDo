@@ -78,6 +78,11 @@
 
 <div class="modal-overlay" id="imgModal">
   <img id="imgModalSrc">
+  <div class="img-modal-nav" id="imgModalNav" hidden>
+    <button type="button" class="img-modal-arrow" id="imgModalPrev" title="Предыдущая картинка" aria-label="Предыдущая картинка"><i data-lucide="chevron-left"></i></button>
+    <span class="img-modal-count" id="imgModalCount"></span>
+    <button type="button" class="img-modal-arrow" id="imgModalNext" title="Следующая картинка" aria-label="Следующая картинка"><i data-lucide="chevron-right"></i></button>
+  </div>
 </div>
 
 <div class="modal-overlay" id="videoModal">
@@ -366,6 +371,14 @@
       </div>
     </div>
     <div class="report-fields__list" id="reportFieldsList"></div>
+    <div class="report-fields__row">
+      <label class="report-fields__toggle">
+        <input type="checkbox" id="reportEmbedToggle">
+        <span class="report-fields__track" aria-hidden="true"></span>
+        <span class="report-fields__toggle-label">Встроить картинки</span>
+      </label>
+      <p class="report-fields__hint" id="reportEmbedHint">Показывать превью картинок из вложений прямо в карточке</p>
+    </div>
   </div>
 </div>
 

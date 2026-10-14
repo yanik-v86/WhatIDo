@@ -11,6 +11,15 @@ let facePhotos = [];
 let faceSimilar = [];
 let faceProfilePhoto = '';
 const FACE_CANDIDATE_MIN = 0.5;
+const stuBaseline = new Map();
+
+function stuPlural(n, one, few, many) {
+  const m10 = Math.abs(n) % 10;
+  const m100 = Math.abs(n) % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few;
+  return many;
+}
 
 async function loadGroupOptions(sel, selected) {
   if (!groupOptionsLoaded) {
@@ -91,33 +100,107 @@ function renderStudents() {
   if (sPage > totalPages) sPage = 1;
   const slice = filtered.slice((sPage - 1) * S_PAGE_SIZE, sPage * S_PAGE_SIZE);
   const list = document.getElementById('studentList');
-  if (!slice.length) { list.innerHTML = '<div style="color:var(--muted);text-align:center;padding:32px">Ничего не найдено</div>'; }
-  else {
+  stuBaseline.clear();
+  if (!slice.length) {
+    const filtering = !!(q || gid);
+    list.innerHTML = `
+      <div class="stu-empty">
+        <div class="stu-empty-ic"><i data-lucide="${filtering ? 'search' : 'users'}"></i></div>
+        <b>${filtering ? 'Ничего не найдено' : 'Список учеников пуст'}</b>
+        <p>${filtering
+          ? 'Измените поисковый запрос или выберите другую группу.'
+          : 'Добавьте первого ученика полем выше — или загрузите список целиком через «Пакетное добавление».'}</p>
+        ${filtering ? '<button type="button" class="btn-link" data-stu-reset="1"><i data-lucide="filter-x"></i>Сбросить фильтры</button>' : ''}
+      </div>`;
+  } else {
     list.innerHTML = slice.map(s => `
-      <div class="item">
-        <div class="student-main">
-          <button type="button" class="student-avatar" id="savatar-${s.id}" data-avatar-student="${s.id}"></button>
-          <input class="name-input student-name-input" id="sname-${s.id}" value="${esc(s.name)}">
+      <div class="item stu-item" data-student-id="${s.id}">
+        <button type="button" class="student-avatar" id="savatar-${s.id}" data-avatar-student="${s.id}" aria-label="Фото ученика"></button>
+        <div class="stu-body">
+          <div class="stu-name-row">
+            <input class="name-input student-name-input" id="sname-${s.id}" value="${pfE(s.name)}" aria-label="Имя ученика">
+            <span class="stu-flag"><i data-lucide="alert-circle"></i>Не сохранено</span>
+          </div>
+          <div class="stu-meta">
+            <span class="stu-meta-label" aria-hidden="true"><i data-lucide="users"></i></span>
+            <select class="group-select" id="sgroup-${s.id}" aria-label="Группа ученика"></select>
+          </div>
         </div>
-        <select class="group-select" id="sgroup-${s.id}"></select>
-        <div class="student-actions">
-          <button class="btn-save" data-save-student="${s.id}">Сохранить</button>
-          <button class="btn-link" data-open-student="${s.id}" title="Страница ученика: профиль, журнал, короткие сообщения и обратная связь">Страница</button>
-          <button class="btn-link" data-profile-student="${s.id}" title="Скачать профиль ученика (ZIP: фото и работы)">Профиль</button>
-          <button class="btn-link" data-profile-data="${s.id}" title="Данные профиля: заполняют разделы страницы профиля в архиве">Данные</button>
-          <button class="btn-link" data-faces-student="${s.id}" data-faces-name="${esc(s.name)}" title="Эталоны лиц и фото, где ученик распознан">Лица</button>
-          <button class="btn-link" data-export-student="${esc(s.name)}" title="Сформировать ZIP-отчёт: фотографии и файлы">Отчёт</button>
-          <button class="btn-link" data-copy-student="${esc(s.name)}" title="Скопировать ссылку с подстановкой имени">Ссылка</button>
-          <button class="btn-del" data-del-student="${s.id}" title="Удалить">&times;</button>
+        <div class="student-actions stu-actions">
+          <button class="btn-save" data-save-student="${s.id}" title="Сохранить изменения (Enter)"><i data-lucide="check"></i>Сохранить</button>
+          <button class="btn-link stu-open" data-open-student="${s.id}" title="Страница ученика: профиль, журнал, короткие сообщения и обратная связь"><i data-lucide="graduation-cap"></i>Страница</button>
+          <button class="btn-link stu-soft" data-profile-data="${s.id}" title="Данные профиля: заполняют разделы страницы профиля в архиве"><i data-lucide="user-cog"></i>Профиль</button>
+          <button class="icon-btn" type="button" data-more-student="${s.id}" title="Ещё действия" aria-label="Ещё действия" aria-expanded="false"><i data-lucide="more-horizontal"></i></button>
+          <div class="stu-menu" role="menu">
+            <button type="button" class="stu-menu-item" data-profile-student="${s.id}" role="menuitem"><i data-lucide="download"></i><span class="stu-menu-label">Скачать архив (ZIP)</span></button>
+            <button type="button" class="stu-menu-item" data-faces-student="${s.id}" data-faces-name="${pfE(s.name)}" role="menuitem"><i data-lucide="scan-face"></i>Лица и эталоны</button>
+            <button type="button" class="stu-menu-item" data-export-student="${pfE(s.name)}" role="menuitem"><i data-lucide="file-archive"></i>ZIP-отчёт по работам</button>
+            <button type="button" class="stu-menu-item" data-copy-student="${pfE(s.name)}" role="menuitem"><i data-lucide="link"></i>Скопировать ссылку</button>
+            <div class="stu-menu-sep"></div>
+            <button type="button" class="stu-menu-item stu-menu-danger" data-del-student="${s.id}" role="menuitem"><i data-lucide="trash-2"></i>Удалить ученика</button>
+          </div>
         </div>
       </div>
     `).join('');
     slice.forEach(s => {
       setStudentAvatar(document.getElementById(`savatar-${s.id}`), s.photo_path, s.name);
       loadGroupOptions(document.getElementById(`sgroup-${s.id}`), s.group_id);
+      stuBaseline.set(s.id, { name: s.name, group: String(s.group_id || '') });
     });
   }
+  if (list.querySelector('[data-lucide]')) renderIcons();
+  syncStudentFilters();
+  renderStuCount(filtered.length);
   renderPager(document.getElementById('pager'), sPage, totalPages, goStudentPage);
+}
+
+function renderStuCount(shown) {
+  const el = document.getElementById('studentsCount');
+  if (!el) return;
+  const total = allStudents.length;
+  if (!shown) {
+    el.textContent = `Не найдено из ${total}`;
+    return;
+  }
+  if (shown !== total) {
+    el.textContent = `Показано ${shown} из ${total}`;
+    return;
+  }
+  const groups = new Set(allStudents.map(s => s.group_id).filter(v => v !== null && v !== undefined && v !== '')).size;
+  el.textContent = `${total} ${stuPlural(total, 'ученик', 'ученика', 'учеников')} · ${groups} ${stuPlural(groups, 'группа', 'группы', 'групп')}`;
+}
+
+function syncStudentFilters() {
+  const q = document.getElementById('studentSearch').value.trim();
+  const gid = document.getElementById('studentGroupFilter').value;
+  document.getElementById('studentSearchClear').hidden = !q;
+  document.getElementById('studentFilterReset').hidden = !q && !gid;
+}
+
+function resetStudentFilters() {
+  document.getElementById('studentSearch').value = '';
+  document.getElementById('studentGroupFilter').value = '';
+  sPage = 1;
+  syncStudentFilters();
+  renderStudents();
+}
+
+function closeStuMenus() {
+  document.querySelectorAll('.stu-item.is-open').forEach(row => {
+    row.classList.remove('is-open');
+    const btn = row.querySelector('[data-more-student]');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  });
+}
+
+function syncStudentDirty(id) {
+  const row = document.querySelector(`.stu-item[data-student-id="${id}"]`);
+  const nameEl = document.getElementById(`sname-${id}`);
+  const groupEl = document.getElementById(`sgroup-${id}`);
+  if (!row || !nameEl || !groupEl) return;
+  const base = stuBaseline.get(id);
+  const dirty = !!base && (nameEl.value.trim() !== base.name || String(groupEl.value) !== base.group);
+  row.classList.toggle('is-dirty', dirty);
 }
 
 function goStudentPage(p) {
@@ -136,7 +219,7 @@ async function addStudent() {
 
 async function saveStudent(id) {
   const name = document.getElementById(`sname-${id}`).value.trim();
-  if (!name) return;
+  if (!name) { showToast('Имя ученика не может быть пустым', true); return; }
   const group_id = document.getElementById(`sgroup-${id}`).value;
   const res = await fetch(`${API}/api/students/${id}`, { method: 'PUT', headers: hdrJson(), body: JSON.stringify({ name, group_id }) });
   if (res.ok) { loadStudents(); fillAutocomplete(); showToast(`Сохранено: ${name}`); }
@@ -225,8 +308,9 @@ async function exportStudentProfile(id) {
   const s = allStudents.find(x => x.id === id);
   if (!s) return;
   const btn = document.querySelector(`[data-profile-student="${id}"]`);
-  const label = btn ? btn.textContent : '';
-  if (btn) { btn.disabled = true; btn.textContent = 'Готовим...'; }
+  const label = btn ? btn.querySelector('.stu-menu-label') : null;
+  const prev = label ? label.textContent : '';
+  if (btn && label) { btn.disabled = true; label.textContent = 'Готовим...'; }
   showToast(`Формируем профиль: ${s.name}...`);
   try {
     const res = await fetch(`${API}/api/export/student?name=${encodeURIComponent(s.name)}`, { headers: hdr() });
@@ -241,7 +325,7 @@ async function exportStudentProfile(id) {
   } catch (err) {
     showToast('Ошибка при формировании профиля');
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = label; }
+    if (btn && label) { btn.disabled = false; label.textContent = prev; }
   }
 }
 
@@ -575,6 +659,8 @@ function studentThumbSrc(p) {
 function renderFaceRefs() {
   const wrap = document.getElementById('faceRefsList');
   if (!wrap) return;
+  const cnt = document.getElementById('faceRefsCount');
+  if (cnt) cnt.textContent = String(faceRefs.length);
   if (!faceRefs.length) {
     wrap.innerHTML = '<span class="face-empty">Эталонов пока нет — распознавание по этому ученику работать не будет</span>';
     return;
@@ -703,7 +789,7 @@ function renderFacePhotos() {
   const wrap = document.getElementById('facePhotosList');
   if (!wrap) return;
   const cnt = document.getElementById('faceFoundCount');
-  if (cnt) cnt.textContent = facePhotos.length ? `— ${facePhotos.length}` : '';
+  if (cnt) cnt.textContent = facePhotos.length ? String(facePhotos.length) : '0';
   if (!facePhotos.length) {
     wrap.innerHTML = '<span class="face-empty">Пока нет фото, где лицо ученика привязано</span>';
     return;
@@ -744,7 +830,7 @@ function renderFaceSimilar() {
   const wrap = document.getElementById('faceSimilarList');
   if (!wrap) return;
   const cnt = document.getElementById('faceSimilarCount');
-  if (cnt) cnt.textContent = faceSimilar.length ? `— ${faceSimilar.length}` : '';
+  if (cnt) cnt.textContent = faceSimilar.length ? String(faceSimilar.length) : '0';
   if (!faceSimilar.length) {
     wrap.innerHTML = '<span class="face-empty">Похожих непривязанных лиц не найдено</span>';
     return;
@@ -1290,6 +1376,18 @@ document.getElementById('batchAddBtn').addEventListener('click', openBatchAdd);
 document.getElementById('batchAttachBtn').addEventListener('click', openBatchAttach);
 document.getElementById('exportStudentsCsvBtn').addEventListener('click', exportStudentsCSV);
 document.getElementById('exportStudentsUrlsBtn').addEventListener('click', exportStudentsUrls);
+document.getElementById('studentFilterReset').addEventListener('click', resetStudentFilters);
+document.getElementById('studentSearchClear').addEventListener('click', () => {
+  const s = document.getElementById('studentSearch');
+  s.value = '';
+  sPage = 1;
+  syncStudentFilters();
+  renderStudents();
+  s.focus();
+});
+document.querySelectorAll('[data-close-modal]').forEach(btn => {
+  btn.addEventListener('click', () => document.getElementById(btn.dataset.closeModal).classList.remove('open'));
+});
 document.getElementById('batchModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeBatchAdd(); });
 document.getElementById('attachModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeBatchAttach(); });
 document.getElementById('batchCancelBtn').addEventListener('click', closeBatchAdd);
@@ -1300,7 +1398,63 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') document.getElementById('imgModal').classList.remove('open');
 });
 
-document.getElementById('studentList').addEventListener('click', e => {
+const stuList = document.getElementById('studentList');
+
+stuList.addEventListener('input', e => {
+  const nameEl = e.target.closest('.student-name-input');
+  if (nameEl) syncStudentDirty(parseInt(nameEl.id.replace('sname-', ''), 10));
+});
+
+stuList.addEventListener('change', e => {
+  const g = e.target.closest('.group-select');
+  if (g) syncStudentDirty(parseInt(g.id.replace('sgroup-', ''), 10));
+});
+
+stuList.addEventListener('keydown', e => {
+  if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') return;
+  const el = e.target.closest('.student-name-input, .group-select');
+  if (!el) return;
+  const id = parseInt(el.id.replace(/^s(name|group)-/, ''), 10);
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    saveStudent(id);
+    return;
+  }
+  if (e.key === 'Escape') {
+    const base = stuBaseline.get(id);
+    if (base && el.classList.contains('student-name-input')) {
+      el.value = base.name;
+      syncStudentDirty(id);
+    }
+    el.blur();
+  }
+});
+
+stuList.addEventListener('click', e => {
+  const more = e.target.closest('[data-more-student]');
+  if (more) {
+    const row = more.closest('.stu-item');
+    const wasOpen = row.classList.contains('is-open');
+    closeStuMenus();
+    if (!wasOpen) {
+      row.classList.add('is-open');
+      more.setAttribute('aria-expanded', 'true');
+    }
+    return;
+  }
+  if (e.target.closest('[data-stu-reset]')) { resetStudentFilters(); return; }
+  if (e.target.closest('.stu-actions')) closeStuMenus();
+});
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('.stu-actions')) closeStuMenus();
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeStuMenus();
+});
+
+stuList.addEventListener('click', e => {
   const op = e.target.closest('[data-open-student]');
   if (op) { location.href = `student.html?id=${op.dataset.openStudent}`; return; }
   const av = e.target.closest('[data-avatar-student]');

@@ -10,127 +10,138 @@
 <div class="layout">
   <div class="sidebar" id="sidebar"></div>
   <div class="main">
-    <h2>Ученики</h2>
-    <div class="add-row">
-      <input type="text" id="newStudent" placeholder="Фамилия Имя" list="studentAddList">
-      <datalist id="studentAddList"></datalist>
-      <button type="button" id="addStudentBtn">Добавить</button>
-      <button class="btn-ghost" type="button" id="batchAddBtn">Пакетное добавление</button>
-      <button class="btn-ghost" type="button" id="batchAttachBtn">Прикрепить к группе</button>
+    <div class="page-head">
+      <h2>Ученики</h2>
+      <span class="page-sub" id="studentsCount"></span>
     </div>
-    <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
-      <input type="text" id="studentSearch" class="search-input" placeholder="Поиск по имени..." style="flex:1;min-width:200px;max-width:340px;padding:10px 14px;font-size:.9rem">
-      <select id="studentGroupFilter" class="search-input" style="padding:10px 14px"><option value="">Все группы</option></select>
-      <button class="btn-link" type="button" id="exportStudentsCsvBtn">Экспорт CSV</button>
-      <button class="btn-link" type="button" id="exportStudentsUrlsBtn">Экспорт URL</button>
+
+    <div class="stu-tool">
+      <div class="stu-add">
+        <input type="text" id="newStudent" placeholder="Фамилия Имя — добавить ученика" list="studentAddList" autocomplete="off" aria-label="Имя нового ученика">
+        <datalist id="studentAddList"></datalist>
+        <button type="button" class="btn-primary" id="addStudentBtn"><i data-lucide="user-plus"></i>Добавить</button>
+      </div>
+      <div class="stu-tool-acts">
+        <button class="btn-link" type="button" id="batchAddBtn"><i data-lucide="list-plus"></i>Пакетное добавление</button>
+        <button class="btn-link" type="button" id="batchAttachBtn"><i data-lucide="user-check"></i>Прикрепить к группе</button>
+      </div>
     </div>
+
+    <div class="filters stu-filters">
+      <div class="stu-field stu-field-grow">
+        <label for="studentSearch">Поиск</label>
+        <div class="stu-search">
+          <i data-lucide="search"></i>
+          <input type="text" id="studentSearch" class="search-input" placeholder="Имя ученика..." autocomplete="off">
+          <button type="button" class="stu-clear" id="studentSearchClear" hidden aria-label="Очистить поиск" title="Очистить поиск"><i data-lucide="x"></i></button>
+        </div>
+      </div>
+      <div class="stu-field">
+        <label for="studentGroupFilter">Группа</label>
+        <select id="studentGroupFilter" class="search-input"></select>
+      </div>
+      <div class="stu-field stu-field-side">
+        <button class="btn-link" type="button" id="exportStudentsCsvBtn" title="Скачать список учеников текущей группы в CSV"><i data-lucide="download"></i>CSV</button>
+        <button class="btn-link" type="button" id="exportStudentsUrlsBtn" title="Скачать ярлыки страниц учеников"><i data-lucide="link"></i>URL-ярлыки</button>
+        <button class="btn-link stu-reset" type="button" id="studentFilterReset" hidden><i data-lucide="filter-x"></i>Сбросить</button>
+      </div>
+    </div>
+
     <div class="list" id="studentList"></div>
     <div class="pager" id="pager"></div>
   </div>
 </div>
 
 <div class="modal-overlay" id="batchModal">
-  <div class="edit-modal" style="max-width:480px">
-    <h3>Пакетное добавление учеников</h3>
-    <form id="batchForm" class="settings-stack" style="gap:12px">
-      <div class="settings-row">
-        <div class="settings-field" style="flex:1">
-          <label>Имена — каждое с новой строки <span style="color:#ef4444">*</span></label>
-          <textarea id="batchText" class="settings-input" style="min-height:120px" required placeholder="Иванов Иван&#10;Петров Пётр&#10;Сидоров Сидор"></textarea>
-        </div>
+  <div class="edit-modal stu-modal">
+    <div class="stu-modal-head">
+      <span class="stu-modal-ic"><i data-lucide="users"></i></span>
+      <div class="stu-modal-title">
+        <h3>Пакетное добавление</h3>
+        <p class="hint">Каждое имя — с новой строки. Дубликаты пропускаются.</p>
       </div>
-      <div class="settings-row">
-        <div class="settings-field" style="flex:1">
-          <label>Группа (необязательно)</label>
-          <select id="batchGroup" class="settings-input"><option value="">— без группы —</option></select>
-        </div>
+      <button type="button" class="icon-btn" data-close-modal="batchModal" title="Закрыть (Esc)"><i data-lucide="x"></i></button>
+    </div>
+    <form id="batchForm" class="settings-stack">
+      <div class="stu-field">
+        <label for="batchText">Имена <span class="stu-req">*</span></label>
+        <textarea id="batchText" class="settings-input stu-mono" required placeholder="Иванов Иван&#10;Петров Пётр&#10;Сидоров Сидор"></textarea>
       </div>
-      <div class="card-foot" style="justify-content:flex-end;gap:8px">
+      <div class="stu-field">
+        <label for="batchGroup">Группа (необязательно)</label>
+        <select id="batchGroup" class="settings-input"><option value="">— без группы —</option></select>
+      </div>
+      <div class="card-foot stu-foot">
         <button type="button" class="btn-primary ghost" id="batchCancelBtn">Отмена</button>
-        <button type="submit" class="btn-primary">Добавить</button>
+        <button type="submit" class="btn-primary"><i data-lucide="check"></i>Добавить</button>
       </div>
     </form>
   </div>
 </div>
 
 <div class="modal-overlay" id="exportModal">
-  <div class="edit-modal" style="max-width:480px">
-    <h3>Экспорт отчёта: <span id="exportName" style="color:var(--accent)"></span></h3>
-    <form id="exportForm" class="settings-stack" style="gap:12px">
-      <div class="settings-row">
-        <div class="settings-field" style="flex:1">
-          <label>Период (необязательно)</label>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <input type="date" id="exportDateFrom" class="settings-input" style="min-width:0;flex:1">
-            <input type="date" id="exportDateTo" class="settings-input" style="min-width:0;flex:1">
-          </div>
-          <span class="hint">Ограничить записи/фото/файлы датами</span>
+  <div class="edit-modal stu-modal">
+    <div class="stu-modal-head">
+      <span class="stu-modal-ic"><i data-lucide="file-archive"></i></span>
+      <div class="stu-modal-title">
+        <h3>Экспорт отчёта</h3>
+        <p class="hint">ZIP-архив с работами и файлами ученика <span id="exportName" class="stu-modal-name"></span></p>
+      </div>
+      <button type="button" class="icon-btn" data-close-modal="exportModal" title="Закрыть (Esc)"><i data-lucide="x"></i></button>
+    </div>
+    <form id="exportForm" class="settings-stack">
+      <div class="stu-field">
+        <label>Период</label>
+        <div class="stu-dates">
+          <input type="date" id="exportDateFrom" class="settings-input" aria-label="Дата начала периода">
+          <span class="stu-dates-sep">—</span>
+          <input type="date" id="exportDateTo" class="settings-input" aria-label="Дата окончания периода">
+        </div>
+        <span class="hint">Ограничить записи, фото и файлы датами. Пусто — за всё время.</span>
+      </div>
+      <div class="stu-field">
+        <label>Что включить</label>
+        <div class="stu-checks">
+          <label class="stu-check"><input type="checkbox" id="expEntries" checked><span class="stu-check-box"><i data-lucide="check"></i></span><span class="stu-check-text"><b>Записи занятий</b><em>Тексты из журнала</em></span></label>
+          <label class="stu-check"><input type="checkbox" id="expReports" checked><span class="stu-check-box"><i data-lucide="check"></i></span><span class="stu-check-text"><b>Отчёты о занятиях</b><em>Конспекты преподавателя</em></span></label>
+          <label class="stu-check"><input type="checkbox" id="expPhotos" checked><span class="stu-check-box"><i data-lucide="check"></i></span><span class="stu-check-text"><b>Фотографии</b><em>Все фото ученика</em></span></label>
+          <label class="stu-check"><input type="checkbox" id="expCaptions" checked><span class="stu-check-box"><i data-lucide="check"></i></span><span class="stu-check-text"><b>Подписи к фото</b><em>Дата и описание</em></span></label>
+          <label class="stu-check"><input type="checkbox" id="expFiles" checked><span class="stu-check-box"><i data-lucide="check"></i></span><span class="stu-check-text"><b>Файлы</b><em>Прикреплённые документы</em></span></label>
+          <label class="stu-check"><input type="checkbox" id="expDates" checked><span class="stu-check-box"><i data-lucide="check"></i></span><span class="stu-check-text"><b>Показывать даты</b><em>Даты в названиях файлов</em></span></label>
         </div>
       </div>
-      <div class="settings-field full">
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
-          <input type="checkbox" id="expEntries" checked>
-          Записи занятий (текст)
-        </label>
-      </div>
-      <div class="settings-field full">
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
-          <input type="checkbox" id="expReports" checked>
-          Отчёты о занятиях (конспекты преподавателя)
-        </label>
-      </div>
-      <div class="settings-field full">
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
-          <input type="checkbox" id="expPhotos" checked>
-          Фотографии
-        </label>
-      </div>
-      <div class="settings-field full">
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
-          <input type="checkbox" id="expCaptions" checked>
-          Подписи к фотографиям
-        </label>
-      </div>
-      <div class="settings-field full">
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
-          <input type="checkbox" id="expFiles" checked>
-          Файлы
-        </label>
-      </div>
-      <div class="settings-field full">
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
-          <input type="checkbox" id="expDates" checked>
-          Показывать даты
-        </label>
-      </div>
-      <div class="card-foot" style="justify-content:flex-end;gap:8px">
+      <div class="card-foot stu-foot">
         <button type="button" class="btn-primary ghost" id="exportCancelBtn">Отмена</button>
-        <button type="submit" class="btn-primary">Скачать ZIP</button>
+        <button type="submit" class="btn-primary"><i data-lucide="download"></i>Скачать ZIP</button>
       </div>
     </form>
   </div>
 </div>
 
 <div class="modal-overlay" id="attachModal">
-  <div class="edit-modal" style="max-width:480px">
-    <h3>Прикрепить к группе</h3>
-    <form id="attachForm" class="settings-stack" style="gap:12px">
-      <div class="settings-row">
-        <div class="settings-field" style="flex:1">
-          <label>Группа <span style="color:#ef4444">*</span></label>
-          <select id="attachGroup" class="settings-input" required><option value="">— выберите группу —</option></select>
-        </div>
+  <div class="edit-modal stu-modal">
+    <div class="stu-modal-head">
+      <span class="stu-modal-ic"><i data-lucide="user-check"></i></span>
+      <div class="stu-modal-title">
+        <h3>Прикрепить к группе</h3>
+        <p class="hint">Отметьте учеников — они будут добавлены в выбранную группу.</p>
       </div>
-      <div class="settings-row">
-        <div class="settings-field" style="flex:1">
-          <label>Ученики</label>
-          <input type="text" id="attachSearch" class="settings-input" placeholder="Поиск по имени..." style="margin-bottom:8px">
-          <div class="attach-list" id="attachList"></div>
-        </div>
+      <button type="button" class="icon-btn" data-close-modal="attachModal" title="Закрыть (Esc)"><i data-lucide="x"></i></button>
+    </div>
+    <form id="attachForm" class="settings-stack">
+      <div class="stu-field">
+        <label for="attachGroup">Группа <span class="stu-req">*</span></label>
+        <select id="attachGroup" class="settings-input" required><option value="">— выберите группу —</option></select>
       </div>
-      <div class="card-foot" style="justify-content:flex-end;gap:8px">
+      <div class="stu-field">
+        <label for="attachSearch">Ученики</label>
+        <input type="text" id="attachSearch" class="settings-input" placeholder="Поиск по имени...">
+        <div class="attach-list" id="attachList"></div>
+        <span class="hint">Текущая группа видна в правой части строки.</span>
+      </div>
+      <div class="card-foot stu-foot">
         <button type="button" class="btn-primary ghost" id="attachCancelBtn">Отмена</button>
-        <button type="submit" class="btn-primary">Прикрепить</button>
+        <button type="submit" class="btn-primary"><i data-lucide="check"></i>Прикрепить</button>
       </div>
     </form>
   </div>
@@ -158,50 +169,71 @@
 
       <div class="pf-body">
         <section class="pf-pane is-active" data-pf-pane="general">
+          <div class="pf-pane-head">
+            <div>
+              <h4>Основное</h4>
+              <p class="hint">Показывается в шапке страницы ученика и в шаблоне отчёта.</p>
+            </div>
+          </div>
           <div class="pf-grid">
             <div class="settings-field">
-              <label>Роль / направление</label>
+              <label for="pfRole">Роль / направление</label>
               <input type="text" id="pfRole" class="settings-input" maxlength="200" placeholder="Ученик направления «Frontend-разработка»">
             </div>
             <div class="settings-field">
-              <label>Статус</label>
+              <label for="pfStatus">Статус</label>
               <input type="text" id="pfStatus" class="settings-input" maxlength="60" placeholder="Активно учится">
             </div>
             <div class="settings-field">
-              <label>Примечание к статусу</label>
+              <label for="pfStatusNote">Примечание к статусу</label>
               <input type="text" id="pfStatusNote" class="settings-input" maxlength="120" placeholder="учится с сентября 2022">
             </div>
             <div class="settings-field">
-              <label>Город</label>
+              <label for="pfCity">Город</label>
               <input type="text" id="pfCity" class="settings-input" maxlength="120">
             </div>
             <div class="settings-field">
-              <label>Наставник</label>
+              <label for="pfMentor">Наставник</label>
               <input type="text" id="pfMentor" class="settings-input" maxlength="150">
             </div>
             <div class="settings-field">
-              <label>В академии с</label>
+              <label for="pfJoined">В академии с</label>
               <input type="text" id="pfJoined" class="settings-input" maxlength="120" placeholder="сентябрь 2022">
             </div>
+          </div>
+
+          <div class="pf-pane-head">
+            <div>
+              <h4>О ученике</h4>
+              <p class="hint">Цитата, теги и рассказ — блок «Профиль» на странице ученика.</p>
+            </div>
+          </div>
+          <div class="pf-grid">
             <div class="settings-field pf-full">
-              <label>Цитата<span class="pf-count" id="pfQuoteCount"></span></label>
+              <label for="pfQuote">Цитата<span class="pf-count" id="pfQuoteCount"></span></label>
               <input type="text" id="pfQuote" class="settings-input" maxlength="300" placeholder="«Мой принцип: сначала понять, потом написать»">
             </div>
             <div class="settings-field pf-full">
-              <label>Теги</label>
+              <label for="pfTagsInput">Теги</label>
               <div class="pf-chips" id="pfTags"></div>
               <input type="text" id="pfTagsInput" class="settings-input" maxlength="40" placeholder="Добавьте тег и нажмите Enter">
             </div>
             <div class="settings-field pf-full">
-              <label>О себе<span class="pf-count" id="pfBioCount"></span></label>
+              <label for="pfBio">О себе<span class="pf-count" id="pfBioCount"></span></label>
               <textarea id="pfBio" class="settings-input" maxlength="2000" rows="4" placeholder="Короткий рассказ ученика о себе"></textarea>
             </div>
           </div>
         </section>
 
         <section class="pf-pane" data-pf-pane="skills">
+          <div class="pf-pane-head">
+            <div>
+              <h4>Навыки</h4>
+              <p class="hint">Название, группа и уровень — полоска заполняется автоматически.</p>
+            </div>
+            <button type="button" class="pf-add" id="pfSkillsAdd"><i data-lucide="plus"></i>Добавить навык</button>
+          </div>
           <div class="pf-list" id="pfSkills"></div>
-          <button type="button" class="pf-add" id="pfSkillsAdd"><i data-lucide="plus"></i>Добавить навык</button>
         </section>
 
         <section class="pf-pane" data-pf-pane="about">
@@ -225,24 +257,44 @@
         </section>
 
         <section class="pf-pane" data-pf-pane="contacts">
+          <div class="pf-pane-head">
+            <div>
+              <h4>Контакты</h4>
+              <p class="hint">Иконка, подпись и ссылка. Почта распознаётся автоматически.</p>
+            </div>
+            <button type="button" class="pf-add" id="pfContactsAdd"><i data-lucide="plus"></i>Добавить контакт</button>
+          </div>
           <div class="pf-list" id="pfContacts"></div>
-          <button type="button" class="pf-add" id="pfContactsAdd"><i data-lucide="plus"></i>Добавить контакт</button>
         </section>
 
         <section class="pf-pane" data-pf-pane="media">
-          <div class="pf-block-head"><h4>Фотографии ученика</h4></div>
-          <input type="hidden" id="pfPhoto">
-          <div class="pf-photos" id="pfPhotos"></div>
-          <div class="pf-actions">
-            <input type="file" id="pfPhotoFile" accept="image/*" hidden>
-            <button type="button" class="btn-primary ghost" id="pfPhotoUploadBtn"><i data-lucide="upload"></i>Загрузить фото</button>
-            <span class="hint">Клик по фото — сделать главным. Можно вставить из буфера обмена (Ctrl+V)</span>
+          <div class="pf-tile">
+            <div class="pf-tile-head">
+              <span class="stu-modal-ic"><i data-lucide="image"></i></span>
+              <div>
+                <h4>Фотографии ученика</h4>
+                <p class="hint">Клик по фото — сделать главным. Можно вставить из буфера обмена (Ctrl+V).</p>
+              </div>
+            </div>
+            <input type="hidden" id="pfPhoto">
+            <div class="pf-photos" id="pfPhotos"></div>
+            <div class="pf-actions">
+              <input type="file" id="pfPhotoFile" accept="image/*" hidden>
+              <button type="button" class="btn-primary ghost" id="pfPhotoUploadBtn"><i data-lucide="upload"></i>Загрузить фото</button>
+            </div>
           </div>
 
-          <div class="pf-block-head"><h4>Распознавание лиц</h4></div>
-          <div class="pf-actions">
-            <button type="button" class="btn-primary ghost" id="pfFacesBtn"><i data-lucide="scan-face"></i>Эталоны и фото с учеником</button>
-            <span class="hint">Задать эталонные фото для распознавания и посмотреть, где ученик уже найден на фото.</span>
+          <div class="pf-tile">
+            <div class="pf-tile-head">
+              <span class="stu-modal-ic"><i data-lucide="scan-face"></i></span>
+              <div>
+                <h4>Распознавание лиц</h4>
+                <p class="hint">Задайте эталонные фото — система найдёт ученика на снимках групп и записей.</p>
+              </div>
+            </div>
+            <div class="pf-actions">
+              <button type="button" class="btn-primary ghost" id="pfFacesBtn"><i data-lucide="scan-face"></i>Эталоны и фото с учеником</button>
+            </div>
           </div>
         </section>
       </div>
@@ -259,55 +311,95 @@
 </div>
 
 <div class="modal-overlay" id="studentFacesModal">
-  <div class="edit-modal" style="max-width:900px;width:96%;max-height:92dvh;overflow-y:auto">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px">
-      <h3 style="font-size:1.05rem;font-weight:600">Лица: <span id="studentFacesName"></span></h3>
-      <button type="button" class="btn-primary ghost" id="studentFacesCloseBtn">Закрыть</button>
-    </div>
-
-    <div class="settings-field">
-      <label>Эталоны лиц</label>
-      <div class="face-refs" id="faceRefsList"></div>
-      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px">
-        <input type="file" id="faceRefFile" accept="image/*" hidden>
-        <button type="button" class="btn-primary ghost" id="faceRefAddBtn">Добавить эталон</button>
-        <button type="button" class="btn-primary ghost face-ref-profile-btn" id="faceRefProfileBtn" hidden>Взять из фото профиля</button>
-        <span class="hint">1–2 фото анфас при хорошем свете. После добавления система пересчитает лица на всех фото.</span>
+  <div class="edit-modal stu-modal stu-faces-modal">
+    <div class="stu-modal-head">
+      <span class="stu-modal-ic"><i data-lucide="scan-face"></i></span>
+      <div class="stu-modal-title">
+        <h3>Лица: <span id="studentFacesName"></span></h3>
+        <p class="hint">Эталоны для распознавания и фото, где ученик уже найден.</p>
       </div>
+      <button type="button" class="icon-btn" id="studentFacesCloseBtn" title="Закрыть (Esc)"><i data-lucide="x"></i></button>
     </div>
 
-    <div class="settings-field">
-      <label>Фото, где лицо ученика найдено <span id="faceFoundCount" class="hint"></span></label>
+    <div class="stu-face-stats">
+      <span class="stu-face-stat">Эталоны: <b id="faceRefsCount">0</b></span>
+      <span class="stu-face-stat">Найдено: <b id="faceFoundCount"></b></span>
+      <span class="stu-face-stat">Похожих: <b id="faceSimilarCount"></b></span>
+    </div>
+
+    <div class="stu-face-block">
+      <div class="stu-face-head">
+        <div>
+          <h4>Эталоны лиц</h4>
+          <p class="hint">1–2 фото анфас при хорошем свете. После добавления система пересчитает лица на всех фото.</p>
+        </div>
+        <div class="stu-face-acts">
+          <input type="file" id="faceRefFile" accept="image/*" hidden>
+          <button type="button" class="btn-primary ghost" id="faceRefAddBtn"><i data-lucide="upload"></i>Добавить эталон</button>
+          <button type="button" class="btn-primary ghost face-ref-profile-btn" id="faceRefProfileBtn" hidden><i data-lucide="image-plus"></i>Взять из фото профиля</button>
+        </div>
+      </div>
+      <div class="face-refs" id="faceRefsList"></div>
+    </div>
+
+    <div class="stu-face-block">
+      <div class="stu-face-head">
+        <div>
+          <h4>Фото, где лицо ученика найдено</h4>
+          <p class="hint">Клик по фото — открыть с рамкой распознанного лица.</p>
+        </div>
+      </div>
       <div class="face-refs" id="facePhotosList"></div>
     </div>
 
-    <div class="settings-field">
-      <label>Похожие лица — ещё не привязаны <span id="faceSimilarCount" class="hint"></span></label>
+    <div class="stu-face-block">
+      <div class="stu-face-head">
+        <div>
+          <h4>Похожие лица — ещё не привязаны</h4>
+          <p class="hint">Сходство ниже порога автопривязки. Этот ученик выбран по умолчанию — проверьте имя и нажмите «Привязать». Если на фото другой ученик, выберите его в списке.</p>
+        </div>
+      </div>
       <div class="face-refs" id="faceSimilarList"></div>
-      <span class="hint">Фото, где есть лицо, похожее на этого ученика, но сходство ниже порога автопривязки. Этот ученик выбран по умолчанию — проверьте имя и нажмите «Привязать». Если на фото другой ученик, выберите его в списке.</span>
     </div>
   </div>
 </div>
 
 <div class="modal-overlay" id="faceViewerModal">
-  <div class="edit-modal" style="max-width:1000px;width:96%;max-height:94dvh">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px">
-      <h3 style="font-size:1.05rem;font-weight:600">Распознанные лица</h3>
-      <button type="button" class="btn-primary ghost" id="faceViewerCloseBtn">Закрыть</button>
+  <div class="edit-modal stu-modal stu-viewer-modal">
+    <div class="stu-modal-head">
+      <span class="stu-modal-ic"><i data-lucide="scan-face"></i></span>
+      <div class="stu-modal-title">
+        <h3>Распознанные лица</h3>
+        <p class="hint">Клик по рамке — привязать или сменить ученика.</p>
+      </div>
+      <button type="button" class="icon-btn" id="faceViewerCloseBtn" title="Закрыть (Esc)"><i data-lucide="x"></i></button>
     </div>
-    <div id="faceViewerWarn" hidden style="margin-bottom:10px;padding:8px 10px;border-radius:8px;background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.5);font-size:.84rem;color:#f59e0b"></div>
-    <div id="faceViewerBody" style="display:flex;justify-content:center"></div>
-    <p class="hint" style="margin-top:10px">Синяя рамка — лицо привязано автоматически, в подписи процент сходства; «вручную» — привязано вами. Оранжевая пунктирная — похоже на известного ученика, но сходство ниже порога. Серая — не опознано. Клик по любой рамке — привязать или сменить ученика.</p>
+    <div id="faceViewerWarn" hidden class="stu-warn"></div>
+    <div id="faceViewerBody" class="stu-viewer-body"></div>
+    <div class="stu-legend">
+      <span><i class="dot dot--matched"></i>Привязано: в подписи процент сходства или «вручную»</span>
+      <span><i class="dot dot--candidate"></i>Похоже на известного ученика, но сходство ниже порога</span>
+      <span><i class="dot dot--unassigned"></i>Не опознано</span>
+    </div>
   </div>
 </div>
 
 <div class="modal-overlay" id="faceAssignModal">
-  <div class="edit-modal" style="max-width:460px">
-    <h3 style="font-size:1.05rem;font-weight:600;margin-bottom:12px">Привязать лицо к ученику</h3>
-    <input type="text" id="faceAssignSearch" class="settings-input" placeholder="Поиск ученика или группы..." autocomplete="off">
-    <p class="hint" style="margin:6px 0 0">Поиск по всем группам — на фото может быть ученик из другой группы. Сначала идут ученики группы этого ученика.</p>
-    <div class="attach-list" id="faceAssignList" style="margin-top:10px;max-height:44vh;overflow:auto"></div>
-    <div class="card-foot" style="justify-content:flex-end;gap:8px;margin-top:12px">
+  <div class="edit-modal stu-modal stu-assign-modal">
+    <div class="stu-modal-head">
+      <span class="stu-modal-ic"><i data-lucide="user-round"></i></span>
+      <div class="stu-modal-title">
+        <h3>Привязать лицо к ученику</h3>
+        <p class="hint">Поиск по всем группам — на фото может быть ученик из другой группы.</p>
+      </div>
+      <button type="button" class="icon-btn" data-close-modal="faceAssignModal" title="Закрыть (Esc)"><i data-lucide="x"></i></button>
+    </div>
+    <div class="stu-field">
+      <label for="faceAssignSearch">Ученик или группа</label>
+      <input type="text" id="faceAssignSearch" class="settings-input" placeholder="Начните вводить имя..." autocomplete="off">
+    </div>
+    <div class="attach-list" id="faceAssignList"></div>
+    <div class="card-foot stu-foot">
       <button type="button" class="btn-primary ghost" id="faceUnassignBtn">Снять привязку</button>
       <button type="button" class="btn-primary ghost" id="faceAssignCancelBtn">Отмена</button>
     </div>

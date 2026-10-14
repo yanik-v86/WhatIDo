@@ -23,7 +23,20 @@
 .enhance-badge { position: absolute; top: 10px; padding: 3px 10px; border-radius: 999px; background: rgba(0,0,0,.55); color: #fff; font-size: .72rem; pointer-events: none; }
 .enhance-badge.left { left: 10px; }
 .enhance-badge.right { right: 10px; }
-.enhance-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: .85rem; background: var(--bg); }
+.enhance-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: .85rem; background: rgba(255,255,255,.8); }
+.enhance-loading::backdrop-filter { backdrop-filter: blur(2px); }
+.enhance-thinking { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.enhance-thinking-text { font-size: .9rem; }
+.enhance-thinking-dots { display: flex; gap: 6px; }
+.enhance-thinking-dot { width: 8px; height: 8px; background: var(--accent); border-radius: 50%; animation: thinking-pulse 1.4s ease-in-out infinite; }
+.enhance-thinking-dot:nth-child(1) { animation-delay: 0s; }
+.enhance-thinking-dot:nth-child(2) { animation-delay: 0.2s; }
+.enhance-thinking-dot:nth-child(3) { animation-delay: 0.4s; }
+@keyframes thinking-pulse { 0%, 80%, 100% { opacity: .4; transform: scale(.8); } 40% { opacity: 1; transform: scale(1); } }
+.enhance-progress { width: 180px; height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+.enhance-progress-bar { height: 100%; width: 0%; background: var(--accent); border-radius: 2px; transition: width .3s ease; }
+.enhance-compare.enhance-flash::after { content: ''; position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: enhance-flash 1.2s ease-out; z-index: 5; }
+@keyframes enhance-flash { 0% { opacity: .9; } 30% { opacity: 0; } 45% { opacity: .5; } 100% { opacity: 0; } }
 .enhance-sliders { flex: 0 0 240px; display: flex; flex-direction: column; gap: 14px; }
 .enhance-sliders .settings-field input[type=range] { width: 100%; }
 .enhance-foot { justify-content: flex-end; gap: 8px; margin-top: 14px; }
@@ -222,10 +235,22 @@
             <canvas id="enhanceCanvas"></canvas>
           </div>
         </div>
-        <div class="enhance-divider" id="enhanceDivider"><div class="enhance-handle">⇔</div></div>
+        <div class="enhance-divider" id="enhanceDivider"><div class="enhance-handle"><i data-lucide="move-horizontal" style="width:18px;height:18px"></i></div></div>
         <div class="enhance-badge left">Оригинал</div>
         <div class="enhance-badge right">Результат</div>
-        <div class="enhance-loading" id="enhanceLoading">Загрузка...</div>
+        <div class="enhance-loading" id="enhanceLoading">
+  <div class="enhance-thinking">
+    <div class="enhance-thinking-text" id="enhanceThinkingText">Загрузка...</div>
+    <div class="enhance-thinking-dots">
+      <div class="enhance-thinking-dot"></div>
+      <div class="enhance-thinking-dot"></div>
+      <div class="enhance-thinking-dot"></div>
+    </div>
+    <div class="enhance-progress" id="enhanceProgress" style="display:none">
+      <div class="enhance-progress-bar" id="enhanceProgressBar"></div>
+    </div>
+  </div>
+</div>
       </div>
       <div class="enhance-sliders">
         <div class="settings-field"><label>Яркость <span id="enhanceBrightnessVal">100%</span></label><input type="range" id="enhanceBrightness" min="50" max="150" value="100"></div>
@@ -236,8 +261,8 @@
       </div>
     </div>
     <div class="card-foot enhance-foot">
-      <button type="button" class="btn-primary ghost" id="enhanceHistoryBtn" title="История изменений фотографии">🕘 История</button>
-      <button type="button" class="btn-primary ghost" id="enhanceRestoreBtn" style="display:none" title="Вернуть исходную фотографию">↩ Вернуть оригинал</button>
+      <button type="button" class="btn-primary ghost" id="enhanceHistoryBtn" title="История изменений фотографии"><i data-lucide="history"></i> История</button>
+      <button type="button" class="btn-primary ghost" id="enhanceRestoreBtn" style="display:none" title="Вернуть исходную фотографию"><i data-lucide="undo-2"></i> Вернуть оригинал</button>
       <select id="enhanceAiMode" class="settings-input enhance-ai-mode" style="display:none" title="Режим ИИ-обработки фото">
         <option value="x2">Универсально (x2)</option>
         <option value="x4">Быстро (x4)</option>
@@ -245,8 +270,8 @@
         <option value="facesbg">Лица + фон</option>
       </select>
       <span class="enhance-ai-hint" id="enhanceAiHint" style="display:none"></span>
-      <button type="button" class="btn-primary ghost" id="enhanceAiBtn" style="display:none" title="ИИ-восстановление (Real-ESRGAN)">🤖 ИИ</button>
-      <button type="button" class="btn-primary ghost" id="enhanceAutoBtn" title="Подобрать настройки автоматически">✨ Авто</button>
+      <button type="button" class="btn-primary ghost" id="enhanceAiBtn" style="display:none" title="ИИ-восстановление (Real-ESRGAN)"><i data-lucide="sparkles"></i> ИИ</button>
+      <button type="button" class="btn-primary ghost" id="enhanceAutoBtn" title="Подобрать настройки автоматически"><i data-lucide="wand-sparkles"></i> Авто</button>
       <button type="button" class="btn-primary ghost" id="enhanceCancelBtn">Оставить как есть</button>
       <button type="button" class="btn-primary" id="enhanceSaveBtn">Применить</button>
     </div>

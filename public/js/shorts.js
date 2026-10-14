@@ -326,7 +326,20 @@ async function toggleUsed(id) {
       body: JSON.stringify({ used: next, used_at: next ? todayIso() : null })
     });
     if (!res.ok) { const err = await res.json().catch(() => ({})); showToast(err.error || 'Ошибка'); return; }
-    await loadShorts();
+    // Update only the current element's UI instead of reloading entire page
+    const chip = row.querySelector('[data-toggle-used]');
+    if (chip) {
+      if (next) {
+        chip.classList.add('on');
+        chip.innerHTML = '<i data-lucide="check-circle-2"></i> Использовано';
+        chip.title = 'Снять отметку об использовании';
+      } else {
+        chip.classList.remove('on');
+        chip.innerHTML = '<i data-lucide="circle"></i> Не использовано';
+        chip.title = 'Отметить как использованное';
+      }
+      renderIcons();
+    }
     showToast(next ? 'Отмечено как использованное' : 'Отметка снята');
   } catch (e) { showToast('Ошибка: ' + e.message); }
 }

@@ -328,6 +328,8 @@ This document defines how AI agents should work with the WhatIDo codebase. Follo
 - Each page = single HTML file + shared `admin.js` / `admin.css`
 - API calls via `fetch` with `X-Auth-Token` (токен из `localStorage`); `X-Admin-Token` больше не используется и не работает
 - Share pages (`share.html`, `links.html`) work without auth
+- **Миниатюры фото — только `thumbSrc(p)`** из `public/admin.js` (`/uploads/...` → `/uploads/thumb/<name>`, `/api/files/...` → `?thumb=1`, `.originals/...` отдаёт `/uploads/.originals/<name>` — серверный роут уже уменьшает). В карточках, сетках и списках `<img src>` **обязан** идти через него; сервер кэширует результат в `uploads/.thumbs/` и отдаёт `immutable`. Ручной `${API}/uploads/thumb/...` в страничных хелперах (`photoThumb`, `sThumb`, `dashThumb`, `fbStudentThumb`, `studentThumbSrc`) — историческое дублирование, новому коду оно не нужно
+- **`data-img` — это лайтбокс, а не миниатюра**: в него кладут полный путь (`${API}${p}`), иначе клик по фото открывает 480px вместо оригинала. `thumbSrc` в `data-img` — баг: `.journal-cards`/`.journal-card` (`public/js/journal.js`), `.group-cover` (`public/js/groups.js`) уже на этом падали
 
 ### 6. Docker / Compose
 - **Dockerfile**: Node 22 Alpine, installs deps; self-signed TLS cert генерируется **в entrypoint** (`entrypoint.sh`) только если его нет в `certs/`

@@ -12,39 +12,80 @@
   <div class="main">
     <div class="page-head">
       <h2>Короткие сообщения</h2>
-      <p class="page-sub">Создание и редактирование сообщений</p>
-    </div>
-
-    <div class="actions-row" style="margin-bottom:16px">
-      <button class="btn-primary" id="addShortsBtn" type="button">
-        <span style="font-size:1.2rem">+</span> Новое сообщение
-      </button>
+      <p class="page-sub">Создание, поиск и редактирование коротких сообщений тьюторов</p>
     </div>
 
     <div class="actions-row" style="margin-bottom:12px">
-      <input type="text" id="shortsSearch" class="settings-input" placeholder="Поиск по резиденту, теме, сообщению..." style="max-width:360px">
-      <button class="btn-primary ghost" id="shortsSearchBtn">Найти</button>
-      <button class="btn-primary ghost" id="shortsClearBtn">Сброс</button>
+      <button class="btn-primary" id="addShortsBtn" type="button">
+        <i data-lucide="plus" style="width:17px;height:17px;vertical-align:-3px"></i> Новое сообщение
+      </button>
     </div>
 
-    <div class="audit-wrap">
-      <table class="audit-table" id="shortsTable">
-        <thead>
-          <tr>
-            <th>Резидент</th>
-            <th>Дата занятия</th>
-            <th>Тема</th>
-            <th>Сообщение</th>
-            <th>Автор</th>
-            <th>Использовано</th>
-            <th>Действия</th>
-          </tr>
-        </thead>
-        <tbody></tbody>
-      </table>
-      <div class="empty" id="shortsEmpty" style="display:none">Сообщения не найдены</div>
+    <div class="filters" id="shortsFilters">
+      <div class="shorts-search-wrap">
+        <label for="shortsSearch">Поиск</label>
+        <input type="text" id="shortsSearch" class="search-input" placeholder="ФИО, тема, текст сообщения" autocomplete="off">
+      </div>
+      <div>
+        <label for="shortsGroup">Группа</label>
+        <select id="shortsGroup" class="search-input">
+          <option value="">Все группы</option>
+        </select>
+      </div>
+      <div>
+        <label for="shortsDateFrom">С даты</label>
+        <input type="date" id="shortsDateFrom">
+      </div>
+      <div>
+        <label for="shortsDateTo">По дату</label>
+        <input type="date" id="shortsDateTo">
+      </div>
+      <div>
+        <label for="shortsUsedFilter">Использовано</label>
+        <select id="shortsUsedFilter" class="search-input">
+          <option value="">Все</option>
+          <option value="0">Не использовано</option>
+          <option value="1">Использовано</option>
+        </select>
+      </div>
+      <div>
+        <label for="shortsDeltaFilter">Оценка</label>
+        <select id="shortsDeltaFilter" class="search-input">
+          <option value="">Все</option>
+          <option value="1">+1 (опережает)</option>
+          <option value="0">0 (без оценки)</option>
+          <option value="-1">−1 (отстаёт)</option>
+        </select>
+      </div>
+      <div>
+        <label for="shortsOrder">Сортировка</label>
+        <select id="shortsOrder" class="search-input">
+          <option value="desc">Сначала новые</option>
+          <option value="asc">Сначала старые</option>
+        </select>
+      </div>
+      <div>
+        <label for="shortsDeleted">Удалённые</label>
+        <label class="toggle" style="padding:4px 6px">
+          <input type="checkbox" id="shortsDeleted">
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          <span class="toggle-text"><small>Показать корзину</small></span>
+        </label>
+      </div>
+      <div class="shorts-clear-wrap">
+        <button class="btn-primary ghost" id="shortsClearBtn" type="button">
+          <i data-lucide="filter-x" style="width:15px;height:15px;vertical-align:-3px"></i> Сбросить
+        </button>
+      </div>
     </div>
 
+    <div class="shorts-state-row">
+      <span class="hint" id="shortsState">Загрузка…</span>
+      <span class="hint" id="shortsHint"></span>
+    </div>
+
+    <div class="lesson-list" id="shortsList"></div>
+    <div class="empty" id="shortsEmpty" style="display:none"></div>
     <div id="shortsPager" class="pager"></div>
   </div>
 </div>
@@ -55,40 +96,46 @@
     <div class="settings-stack" style="gap:12px;max-width:none">
       <div class="settings-row" style="gap:12px;align-items:flex-start">
         <div class="settings-field" style="flex:0 0 175px">
-          <label>Дата занятия <span style="color:#ef4444">*</span></label>
+          <label>Дата занятия <span class="req">*</span></label>
           <input type="date" id="shortsDate" class="settings-input">
         </div>
         <div class="settings-field" style="flex:1;min-width:0">
           <label>Тема занятия</label>
-          <input type="text" id="shortsTopic" class="settings-input" placeholder="Например: Photoshop 3/5">
+          <input type="text" id="shortsTopic" class="settings-input" maxlength="500" placeholder="Например: Photoshop 3/5">
         </div>
       </div>
       <div class="settings-field" id="shortsDeltaField" style="display:none">
         <label>Уровень работы на занятии</label>
-        <div class="delta-seg" id="shortsDelta">
+        <div class="delta-seg" id="shortsDeltaSeg">
           <button type="button" class="delta-seg-btn" data-delta="-1" title="Отстаёт от темы">−1</button>
           <button type="button" class="delta-seg-btn" data-delta="0" title="Без оценки">0</button>
           <button type="button" class="delta-seg-btn" data-delta="1" title="Опережает тему">+1</button>
         </div>
-        <span style="font-size:.72rem;color:var(--muted);font-weight:400">Видно только тьюторам и админам</span>
+        <span class="field-note">Видно только тьюторам и админам</span>
       </div>
       <div class="settings-field">
-        <label>Список строк <span style="color:#ef4444">*</span>
-          <span id="shortsLinesHint" style="font-size:.7rem;color:var(--muted);font-weight:400"> (формат: ФИО - текст или ФИО — текст; опц. -1/+1)</span>
-          <button type="button" id="shortsAiBtn" class="ai-btn" title="Улучшить текст ИИ"><i data-lucide="sparkles" style="width:14px;height:14px"></i></button>
+        <label for="shortsLines">Список строк <span class="req">*</span>
+          <button type="button" id="shortsAiBtn" class="ai-btn" title="Улучшить текст ИИ"><i data-lucide="sparkles" style="width:14px;height:14px"></i> ИИ</button>
         </label>
         <textarea id="shortsLines" class="settings-input" rows="5" placeholder="Иванов И.И. - Отличная работа на занятии&#10;Петров П.П. — Продолжили изучение Photoshop"></textarea>
+        <div class="shorts-lines-foot">
+          <span class="field-note" id="shortsLinesHint">Формат: ФИО - текст или ФИО — текст; опц. −1/+1</span>
+          <span class="field-note" id="shortsLinesCount"></span>
+        </div>
       </div>
       <div class="settings-field" id="shortsResidentField" style="display:none">
-        <label>Резидент (для добавления без разбора строк)</label>
-        <input type="text" id="shortsResident" class="settings-input" placeholder="Иванов И.И.">
+        <label for="shortsResident">Резидент</label>
+        <input type="text" id="shortsResident" class="settings-input" maxlength="200" placeholder="Иванов И.И.">
       </div>
       <div class="settings-field" id="shortsUsedField" style="flex-direction:row;align-items:center;gap:8px;display:none">
-        <input type="checkbox" id="shortsUsed">
-        <label style="margin:0">Использовано</label>
+        <label class="toggle" style="padding:6px 10px">
+          <input type="checkbox" id="shortsModalUsed">
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          <span class="toggle-text"><b>Использовано</b></span>
+        </label>
       </div>
       <div class="settings-field" id="shortsUsedAtField" style="display:none">
-        <label>Дата использования</label>
+        <label for="shortsUsedAt">Дата использования</label>
         <input type="date" id="shortsUsedAt" class="settings-input">
       </div>
       <div class="card-foot" style="justify-content:flex-end;border-top:none;padding-top:0">
@@ -102,22 +149,21 @@
 <div class="modal-overlay" id="aiCorrectModal">
   <div class="edit-modal" style="max-width:560px">
     <h3><i data-lucide="sparkles" style="width:18px;height:18px;vertical-align:-3px"></i> Улучшение текста ИИ</h3>
-    <div style="font-size:.85rem;color:var(--muted);margin-bottom:8px">Выберите профиль и нажмите «Улучшить»</div>
+    <div class="page-sub" style="margin-bottom:8px">Выберите профиль и нажмите «Улучшить»</div>
     <div class="settings-field">
-      <label>Профиль</label>
-      <select id="aiModelSelect" class="settings-input">
-      </select>
+      <label for="aiModelSelect">Профиль</label>
+      <select id="aiModelSelect" class="settings-input"></select>
     </div>
     <div class="settings-field">
-      <label>Текст</label>
+      <label for="aiSourceText">Текст</label>
       <textarea id="aiSourceText" class="settings-input" rows="4" placeholder="Текст для улучшения..."></textarea>
     </div>
     <div class="settings-field">
-      <button type="button" class="btn-primary ghost" id="aiImproveBtn">Улучшить</button>
+      <button type="button" class="btn-primary ghost" id="aiImproveBtn"><i data-lucide="sparkles" style="width:15px;height:15px;vertical-align:-3px"></i> Улучшить</button>
     </div>
     <div class="settings-field">
       <label>Результат</label>
-      <div id="aiSuggestion" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px;min-height:60px;max-height:250px;overflow:auto;white-space:pre-wrap;font-family:inherit"></div>
+      <div id="aiSuggestion" class="ai-suggestion"></div>
     </div>
     <div class="card-foot" style="justify-content:flex-end;gap:8px;margin-top:12px">
       <button type="button" class="btn-primary ghost" id="aiRejectBtn">Отклонить</button>
@@ -132,10 +178,35 @@
 <script src="admin.js"></script>
 <script src="js/shorts.js"></script>
 <style>
-#shortsModal .settings-field label { font-weight:600 }
-.used-toggle { padding:4px 6px;background:transparent;border-color:transparent }
-.used-toggle:hover { background:var(--bg);border-color:transparent }
-.ai-btn { background:none;border:1px solid var(--border);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:.8rem;color:var(--muted) }
+#shortsModal .settings-field > label { font-weight:600 }
+.req { color:#ef4444 }
+.field-note { font-size:.72rem;color:var(--muted);font-weight:400 }
+
+.shorts-search-wrap { flex:1 1 240px }
+.shorts-search-wrap input { width:100% }
+.shorts-clear-wrap { margin-left:auto;display:flex;align-items:flex-end }
+.shorts-state-row { display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:-6px 0 10px }
+.shorts-state-row .hint { margin:0 }
+
+.usage-chip { display:inline-flex;align-items:center;gap:5px;border:1px solid var(--border);background:var(--bg);color:var(--muted);border-radius:999px;padding:3px 10px;font-size:.72rem;font-weight:600;cursor:pointer;font-family:inherit;transition:all .15s }
+.usage-chip:hover { border-color:var(--accent);color:var(--accent) }
+.usage-chip.on { background:rgba(22,163,74,.12);border-color:rgba(22,163,74,.4);color:#16a34a }
+.usage-chip i { width:13px;height:13px }
+.shorts-hit { background:rgba(245,158,11,.28);color:inherit;border-radius:3px;padding:0 1px }
+.shorts-actions { display:flex;gap:8px;flex-wrap:wrap;margin-left:auto }
+.shorts-actions .btn-link { padding:5px 11px;font-size:.76rem }
+.shorts-actions .btn-link.danger { color:#ef4444;border-color:rgba(239,68,68,.35) }
+.shorts-actions .btn-link.danger:hover { border-color:#ef4444 }
+.shorts-item .lesson-text { overflow-wrap:anywhere }
+.shorts-skeleton { min-height:96px; background:linear-gradient(90deg,var(--bg) 25%,var(--card) 50%,var(--bg) 75%); background-size:200% 100%; animation:shorts-skeleton 1.2s ease-in-out infinite; border:1px solid var(--border) }
+@keyframes shorts-skeleton { from { background-position:200% 0 } to { background-position:-200% 0 } }
+.shorts-author { display:flex;align-items:center;gap:6px;flex-wrap:wrap }
+.shorts-author .icon-btn { width:26px;height:26px;border-radius:7px }
+
+.ai-btn { background:none;border:1px solid var(--border);border-radius:6px;padding:3px 9px;cursor:pointer;font-size:.76rem;color:var(--muted);display:inline-flex;align-items:center;gap:4px;margin-left:8px;vertical-align:1px }
+.ai-btn:hover { border-color:var(--accent);color:var(--accent) }
+.ai-btn:disabled { opacity:.5;cursor:not-allowed }
+
 .delta-seg { display:inline-flex;align-self:flex-start;width:fit-content;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg) }
 .delta-seg-btn { background:transparent;border:none;color:var(--muted);font-size:.9rem;font-weight:600;font-family:inherit;padding:8px 20px;cursor:pointer;transition:background .15s,color .15s }
 .delta-seg-btn + .delta-seg-btn { border-left:1px solid var(--border) }
@@ -143,15 +214,19 @@
 .delta-seg-btn.on { background:var(--accent);color:#fff }
 .delta-seg-btn.on[data-delta="-1"] { background:#ef4444 }
 .delta-seg-btn.on[data-delta="1"] { background:#16a34a }
-.delta-badge { display:inline-block;min-width:22px;margin-left:6px;padding:1px 6px;border-radius:6px;font-size:.72rem;font-weight:700;text-align:center;vertical-align:1px }
+
+.delta-badge { display:inline-block;min-width:24px;padding:1px 7px;border-radius:999px;font-size:.72rem;font-weight:700;text-align:center;vertical-align:1px }
 .delta-badge.minus { background:rgba(239,68,68,.12);color:#ef4444 }
 .delta-badge.plus { background:rgba(22,163,74,.12);color:#16a34a }
-.ai-btn:hover { border-color:var(--accent);color:var(--accent) }
-.ai-btn:disabled { opacity:.5;cursor:not-allowed }
-.ai-status { font-size:.72rem;color:var(--muted);margin-top:4px }
-.row-btn { background:none;border:none;color:var(--muted);cursor:pointer;font-size:.95rem;padding:4px 8px;border-radius:6px;margin-left:4px }
-.row-btn:hover { background:var(--bg);color:var(--accent) }
-.row-btn.del:hover { color:#ef4444 }
+
+.shorts-lines-foot { display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap }
+
+.ai-suggestion { background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px;min-height:60px;max-height:250px;overflow:auto;white-space:pre-wrap;font-family:inherit;font-size:.88rem }
+@media(max-width:640px){
+  .shorts-actions { margin-left:0;width:100% }
+  .shorts-clear-wrap { margin-left:0;width:100% }
+  .shorts-clear-wrap .btn-primary { width:100% }
+}
 </style>
 </body>
 </html>

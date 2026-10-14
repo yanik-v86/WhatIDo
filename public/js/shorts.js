@@ -1,46 +1,60 @@
 async function init() {
   if (!(await checkAuth())) return;
   buildSidebar('shorts');
+
   document.getElementById('addShortsBtn').addEventListener('click', () => openShortsModal(null));
   document.getElementById('shortsCancel').addEventListener('click', closeModal);
-  document.getElementById('shortsUsed').addEventListener('change', e => {
+  document.getElementById('shortsSave').addEventListener('click', saveShorts);
+  document.getElementById('shortsClearBtn').addEventListener('click', resetShortsFilters);
+
+  document.getElementById('shortsModalUsed').addEventListener('change', e => {
     const at = document.getElementById('shortsUsedAt');
     if (e.target.checked && !at.value) at.value = todayIso();
     if (!e.target.checked) at.value = '';
   });
   document.getElementById('shortsUsedAt').addEventListener('change', e => {
-    document.getElementById('shortsUsed').checked = !!e.target.value;
+    document.getElementById('shortsModalUsed').checked = !!e.target.value;
   });
+
   document.getElementById('shortsAiBtn').addEventListener('click', openShortsAi);
-  document.getElementById('shortsDelta').addEventListener('click', e => {
+  document.getElementById('aiImproveBtn').addEventListener('click', improveShortsAi);
+  document.getElementById('aiAcceptBtn').addEventListener('click', acceptShortsAi);
+  document.getElementById('aiRejectBtn').addEventListener('click', closeShortsAi);
+
+  document.getElementById('shortsDeltaSeg').addEventListener('click', e => {
     const btn = e.target.closest('[data-delta]');
     if (!btn) return;
     setShortsDelta(parseInt(btn.dataset.delta, 10));
   });
-  document.getElementById('aiImproveBtn').addEventListener('click', improveShortsAi);
-  document.getElementById('aiAcceptBtn').addEventListener('click', acceptShortsAi);
-  document.getElementById('aiRejectBtn').addEventListener('click', closeShortsAi);
-  document.getElementById('shortsSave').addEventListener('click', saveShorts);
-  document.getElementById('shortsSearchBtn').addEventListener('click', () => { shortsPage = 1; loadShorts(); });
-  document.getElementById('shortsClearBtn').addEventListener('click', () => {
-    document.getElementById('shortsSearch').value = '';
+
+  ['shortsGroup', 'shortsDateFrom', 'shortsDateTo', 'shortsUsedFilter', 'shortsDeltaFilter', 'shortsOrder'].forEach(id => {
+    document.getElementById(id).addEventListener('change', () => { shortsPage = 1; loadShorts(); });
+  });
+  document.getElementById('shortsDeleted').addEventListener('change', () => { shortsPage = 1; loadShorts(); });
+  document.getElementById('shortsSearch').addEventListener('input', () => {
     clearTimeout(shortsSearchTimer);
-    shortsPage = 1;
-    loadShorts();
+    shortsSearchTimer = setTimeout(() => { shortsSearchTimer = null; shortsPage = 1; loadShorts(); }, 300);
   });
   document.getElementById('shortsSearch').addEventListener('keydown', e => {
     if (e.key === 'Enter') { clearTimeout(shortsSearchTimer); shortsPage = 1; loadShorts(); }
   });
-  document.getElementById('shortsSearch').addEventListener('input', () => {
-    clearTimeout(shortsSearchTimer);
-    shortsSearchTimer = setTimeout(() => {
-      shortsSearchTimer = null;
-      shortsPage = 1;
-      loadShorts();
-    }, 300);
+  document.getElementById('shortsLines').addEventListener('input', updateShortsLinesCount);
+  document.getElementById('shortsLines').addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); saveShorts(); }
   });
+
+  document.getElementById('shortsModal').addEventListener('click', e => { if (e.target.id === 'shortsModal') closeModal(); });
+  document.getElementById('aiCorrectModal').addEventListener('click', e => { if (e.target.id === 'aiCorrectModal') closeShortsAi(); });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (document.getElementById('aiCorrectModal').classList.contains('open')) { closeShortsAi(); return; }
+    if (document.getElementById('shortsModal').classList.contains('open')) closeModal();
+  });
+
+  await loadShortsGroups();
   connectShortsLive();
   await loadShorts();
+  renderIcons();
 }
 
 let shortsLiveSource = null;
@@ -75,10 +89,12 @@ let shortsSearchTimer = null;
 let shortsReqSeq = 0;
 let editingId = null;
 let shortsDelta = 0;
+let shortsGroups = [];
+const shortsRowsById = new Map();
 
 function setShortsDelta(value) {
   shortsDelta = (value === -1 || value === 1) ? value : 0;
-  document.querySelectorAll('#shortsDelta [data-delta]').forEach(b => {
+  document.querySelectorAll('#shortsDeltaSeg [data-delta]').forEach(b => {
     b.classList.toggle('on', parseInt(b.dataset.delta, 10) === shortsDelta);
   });
 }
@@ -92,124 +108,240 @@ function isTutorOrAdmin() {
   return !!(u && (u.role === 'admin' || u.role === 'tutor'));
 }
 
+function isAdmin() {
+  const u = currentShortsUser();
+  return !!(u && u.role === 'admin');
+}
+
+async function loadShortsGroups() {
+  try {
+    const res = await fetch(`${API}/api/groups`, { headers: hdr() });
+    if (!res.ok) return;
+    const data = await res.json();
+    shortsGroups = Array.isArray(data) ? data : (data.groups || data.items || []);
+    const sel = document.getElementById('shortsGroup');
+    sel.innerHTML = '<option value="">Все группы</option>' +
+      shortsGroups.map(g => `<option value="${esc(String(g.id))}">${esc(g.branch_name ? `${g.name} (${g.branch_name})` : g.name)}</option>`).join('');
+  } catch (e) {}
+}
+
+function activeFilters() {
+  const list = [];
+  if (document.getElementById('shortsSearch').value.trim()) list.push(document.getElementById('shortsSearch').value.trim());
+  if (document.getElementById('shortsGroup').value) {
+    const sel = document.getElementById('shortsGroup');
+    list.push(sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent : 'группа');
+  }
+  const from = document.getElementById('shortsDateFrom').value;
+  const to = document.getElementById('shortsDateTo').value;
+  if (from) list.push(`с ${from}`);
+  if (to) list.push(`по ${to}`);
+  if (document.getElementById('shortsUsedFilter').value !== '') {
+    list.push(document.getElementById('shortsUsedFilter').value === '1' ? 'использованные' : 'не использованные');
+  }
+  if (document.getElementById('shortsDeltaFilter').value !== '') {
+    const v = document.getElementById('shortsDeltaFilter').value;
+    list.push(v === '1' ? 'оценка +1' : v === '-1' ? 'оценка −1' : 'без оценки');
+  }
+  return list;
+}
+
+function resetShortsFilters() {
+  document.getElementById('shortsSearch').value = '';
+  document.getElementById('shortsGroup').value = '';
+  document.getElementById('shortsDateFrom').value = '';
+  document.getElementById('shortsDateTo').value = '';
+  document.getElementById('shortsUsedFilter').value = '';
+  document.getElementById('shortsDeltaFilter').value = '';
+  document.getElementById('shortsOrder').value = 'desc';
+  document.getElementById('shortsDeleted').checked = false;
+  clearTimeout(shortsSearchTimer);
+  shortsPage = 1;
+  loadShorts();
+}
+
 async function loadShorts() {
-  const tbody = document.querySelector('#shortsTable tbody');
+  const list = document.getElementById('shortsList');
   const reqSeq = ++shortsReqSeq;
   const page = shortsPage;
-  tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted)">…</td></tr>';
+  list.innerHTML = '<div class="lesson-item shorts-skeleton"></div><div class="lesson-item shorts-skeleton"></div><div class="lesson-item shorts-skeleton"></div>';
+  document.getElementById('shortsEmpty').style.display = 'none';
+  document.getElementById('shortsState').textContent = 'Загрузка…';
+
   const p = new URLSearchParams();
   p.set('limit', SHORTS_PAGE_SIZE);
   p.set('offset', (page - 1) * SHORTS_PAGE_SIZE);
   const search = document.getElementById('shortsSearch').value.trim();
   if (search) p.set('search', search);
+  const group = document.getElementById('shortsGroup').value;
+  if (group) p.set('group_id', group);
+  const from = document.getElementById('shortsDateFrom').value;
+  if (from) p.set('date_from', from);
+  const to = document.getElementById('shortsDateTo').value;
+  if (to) p.set('date_to', to);
+  const used = document.getElementById('shortsUsedFilter').value;
+  if (used !== '') p.set('used', used);
+  const delta = document.getElementById('shortsDeltaFilter').value;
+  if (delta !== '') p.set('delta', delta);
+  const order = document.getElementById('shortsOrder').value;
+  if (order) p.set('order', order);
+  if (document.getElementById('shortsDeleted').checked) p.set('deleted', '1');
+
   try {
-    const res = await fetch(`${API}/api/shorts?${p}`, { headers: hdr() });
+    const res = await fetch(`${API}/api/shorts?${p.toString()}`, { headers: hdr() });
+    const data = await res.json().catch(() => ({}));
     if (reqSeq !== shortsReqSeq) return;
-    if (!res.ok) { tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted)">Ошибка загрузки</td></tr>'; return; }
-    const data = await res.json();
+    if (!res.ok) { showToast(data.error || 'Не удалось загрузить сообщения'); return; }
+    const items = data.items || [];
     shortsTotal = data.total || 0;
-    const rows = data.items || [];
     const totalPages = Math.max(1, Math.ceil(shortsTotal / SHORTS_PAGE_SIZE));
-    if (!rows.length && page > 1) {
-      shortsPage = totalPages < page ? totalPages : page;
-      if (page !== shortsPage) return loadShorts();
-    }
-    const empty = document.getElementById('shortsEmpty');
-    if (!rows.length) {
-      empty.style.display = 'block';
-      tbody.innerHTML = '';
-    } else {
-      empty.style.display = 'none';
-      tbody.innerHTML = rows.map(r => {
-        const dateStr = r.lesson_date ? fmtDateOnlyIso(r.lesson_date) : '';
-        const usedDateStr = r.used_at ? fmtDateOnlyIso(r.used_at) : '—';
-        const author = r.author_name || r.author_username || '—';
-        const delta = Number(r.delta || 0);
-        const deltaBadge = (delta === -1 || delta === 1)
-          ? `<span class="delta-badge ${delta === 1 ? 'plus' : 'minus'}">${delta === 1 ? '+1' : '−1'}</span>`
-          : '';
-        const residentCell = r.student_id
-          ? `<a href="student.html?id=${r.student_id}" style="color:var(--accent);text-decoration:none;font-weight:600">${esc(r.resident)}</a>`
-          : esc(r.resident);
-        return `
-          <tr data-edit-row>
-            <td>${residentCell}</td>
-            <td style="white-space:nowrap">${dateStr}</td>
-            <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.topic || '')}">${esc(r.topic || '')}</td>
-            <td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.message || '')}">${esc(r.message || '')}${deltaBadge}</td>
-            <td style="white-space:nowrap">${esc(author)}</td>
-            <td style="white-space:nowrap">
-              <label class="toggle used-toggle" title="Использовано">
-                <input type="checkbox" class="used-check" data-id="${r.id}" ${r.used ? 'checked' : ''}>
-                <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              </label>
-              <div style="font-size:.72rem;color:var(--muted)">${r.used ? esc(usedDateStr) : '—'}</div>
-            </td>
-            <td>
-              <button class="row-btn" data-edit="${r.id}" title="Редактировать"><i data-lucide="pencil"></i></button>
-              <button class="row-btn del" data-del="${r.id}" title="Удалить (мягко)"><i data-lucide="trash-2"></i></button>
-            </td>
-          </tr>`;
-      }).join('');
-    }
-    renderShortsPager(document.getElementById('shortsPager'), page, totalPages, goShortsPage);
-    attachRowHandlers();
+    if (page > totalPages) { shortsPage = totalPages; loadShorts(); return; }
+    const deletedMode = document.getElementById('shortsDeleted').checked;
+    renderShortsList(items, deletedMode);
+    const shown = items.length;
+    const fromNum = shown ? (page - 1) * SHORTS_PAGE_SIZE + 1 : 0;
+    document.getElementById('shortsState').textContent = shown
+      ? `Показано ${fromNum}–${fromNum + shown - 1} из ${shortsTotal}`
+      : `Найдено 0 из ${shortsTotal}`;
+    const filters = activeFilters();
+    const hint = document.getElementById('shortsHint');
+    hint.textContent = filters.length ? `Фильтры: ${filters.join(', ')}` : '';
+    renderPager(document.getElementById('shortsPager'), page, totalPages, pg => { shortsPage = pg; loadShorts(); });
     renderIcons();
   } catch (e) {
     if (reqSeq !== shortsReqSeq) return;
-    tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted)">Ошибка: ' + esc(e.message) + '</td></tr>';
+    showToast('Ошибка загрузки: ' + e.message);
   }
 }
 
-function attachRowHandlers() {
-  const tbody = document.querySelector('#shortsTable tbody');
-  tbody.querySelectorAll('.used-check').forEach(cb => {
-    cb.addEventListener('change', () => toggleUsed(Number(cb.dataset.id), cb.checked));
-  });
-  tbody.querySelectorAll('[data-edit]').forEach(b => {
-    b.addEventListener('click', () => loadShortsRow(Number(b.dataset.edit)));
-  });
-  tbody.querySelectorAll('[data-del]').forEach(b => {
-    b.addEventListener('click', () => delShorts(Number(b.dataset.del)));
-  });
-}
-function renderShortsPager(container, page, totalPages, onPageChange) {
-  if (totalPages <= 1) { container.innerHTML = ''; return; }
-  const pages = [];
-  const maxVisible = 5;
-  let start = Math.max(1, page - Math.floor(maxVisible / 2));
-  let end = Math.min(totalPages, start + maxVisible - 1);
-  if (end - start + 1 < maxVisible) start = Math.max(1, end - maxVisible + 1);
-  for (let i = start; i <= end; i++) pages.push(i);
-  let html = '';
-  if (page > 1) html += `<button data-page="${page - 1}">&laquo;</button>`;
-  if (start > 1) {
-    html += `<button data-page="1">1</button>`;
-    if (start > 2) html += `<span class="pager-ellipsis">…</span>`;
-  }
-  for (const p of pages) html += `<button data-page="${p}"${p === page ? ' class="active"' : ''}>${p}</button>`;
-  if (end < totalPages) {
-    if (end < totalPages - 1) html += `<span class="pager-ellipsis">…</span>`;
-    html += `<button data-page="${totalPages}">${totalPages}</button>`;
-  }
-  if (page < totalPages) html += `<button data-page="${page + 1}">&raquo;</button>`;
-  container.innerHTML = html;
-  container.querySelectorAll('button').forEach(b => {
-    b.addEventListener('click', () => onPageChange(parseInt(b.dataset.page, 10)));
-  });
+function highlight(text, term) {
+  const safe = esc(text == null ? '' : String(text));
+  if (!term) return safe;
+  const needle = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (!needle) return safe;
+  return safe.replace(new RegExp(`(${needle})`, 'gi'), '<mark class="shorts-hit">$1</mark>');
 }
 
-function goShortsPage(p) { shortsPage = p; loadShorts(); }
+function renderShortsList(items, deletedMode) {
+  const list = document.getElementById('shortsList');
+  const empty = document.getElementById('shortsEmpty');
+  shortsRowsById.clear();
+  items.forEach(it => shortsRowsById.set(String(it.id), it));
+  if (!items.length) {
+    list.innerHTML = '';
+    if (deletedMode) {
+      empty.innerHTML = 'В корзине нет сообщений';
+    } else if (activeFilters().length) {
+      empty.innerHTML = 'По выбранным фильтрам ничего не найдено<br><button type="button" class="btn-primary ghost" id="shortsEmptyReset" style="margin-top:12px">Сбросить фильтры</button>';
+      const btn = document.getElementById('shortsEmptyReset');
+      if (btn) btn.addEventListener('click', resetShortsFilters);
+    } else {
+      empty.innerHTML = 'Сообщений пока нет<br><button type="button" class="btn-primary" id="shortsEmptyAdd" style="margin-top:12px">Создать первое сообщение</button>';
+      const btn = document.getElementById('shortsEmptyAdd');
+      if (btn) btn.addEventListener('click', () => openShortsModal(null));
+    }
+    empty.style.display = '';
+    return;
+  }
+  empty.style.display = 'none';
+  const term = document.getElementById('shortsSearch').value.trim();
+  list.innerHTML = items.map(s => {
+    const delta = Number(s.delta || 0);
+    const deltaBadge = delta > 0 ? '<span class="delta-badge plus">+1</span>'
+      : delta < 0 ? '<span class="delta-badge minus">−1</span>' : '';
+    const topic = s.topic ? `<div class="lesson-topic">${highlight(s.topic, term)}</div>` : '';
+    const author = s.author_name || s.author_username || '';
+    const usage = s.used
+      ? `<button type="button" class="usage-chip on" data-toggle-used title="Снять отметку об использовании"><i data-lucide="check-circle-2"></i> Использовано</button>`
+      : `<button type="button" class="usage-chip" data-toggle-used title="Отметить как использованное"><i data-lucide="circle"></i> Не использовано</button>`;
+    const actions = deletedMode
+      ? (isAdmin()
+        ? '<button type="button" class="btn-link" data-restore>Восстановить</button><button type="button" class="btn-link danger" data-permanent>Удалить окончательно</button>'
+        : '')
+      : '<button type="button" class="btn-link" data-edit>Редактировать</button><button type="button" class="btn-link danger" data-del>В корзину</button>';
+    const meta = [
+      author ? `Автор: ${esc(author)}` : '',
+      s.used_at ? `использовано ${esc(String(s.used_at).slice(0, 10))}` : ''
+    ].filter(Boolean).join(' · ');
+    return `<div class="lesson-item shorts-item" data-short-id="${s.id}">
+      <div class="lesson-item-head">
+        <span class="lesson-group">${highlight(s.resident || '', term)}</span>
+        <span class="lesson-when"><i data-lucide="calendar"></i>${esc(String(s.lesson_date || '').slice(0, 10))}</span>
+        ${deltaBadge}
+        <span class="shorts-actions">${actions}</span>
+      </div>
+      ${topic}
+      <div class="lesson-text">${highlight(s.message || '', term)}</div>
+      <div class="shorts-author">
+        ${usage}
+        ${meta ? `<span class="lesson-author">${meta}</span>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function onShortsListClick(e) {
+  const edit = e.target.closest('[data-edit]');
+  if (edit) { openShortsModal(shortsRowsById.get(edit.closest('.shorts-item').dataset.shortId)); return; }
+  const del = e.target.closest('[data-del]');
+  if (del) { delShorts(del.closest('.shorts-item').dataset.shortId); return; }
+  const restore = e.target.closest('[data-restore]');
+  if (restore) { restoreShorts(restore.closest('.shorts-item').dataset.shortId); return; }
+  const permanent = e.target.closest('[data-permanent]');
+  if (permanent) { permanentShorts(permanent.closest('.shorts-item').dataset.shortId); return; }
+  const toggle = e.target.closest('[data-toggle-used]');
+  if (toggle) { toggleUsed(toggle.closest('.shorts-item').dataset.shortId); return; }
+}
+
+document.getElementById('shortsList').addEventListener('click', onShortsListClick);
+
+async function restoreShorts(id) {
+  if (!confirm('Восстановить сообщение из корзины?')) return;
+  try {
+    const res = await fetch(`${API}/api/shorts/${id}/restore`, { method: 'PUT', headers: hdr() });
+    if (!res.ok) { const err = await res.json().catch(() => ({})); showToast(err.error || 'Ошибка'); return; }
+    await loadShorts();
+    showToast('Сообщение восстановлено');
+  } catch (e) { showToast('Ошибка: ' + e.message); }
+}
+
+async function permanentShorts(id) {
+  if (!confirm('Удалить сообщение навсегда? Действие необратимо.')) return;
+  try {
+    const res = await fetch(`${API}/api/shorts/${id}/permanent`, { method: 'DELETE', headers: hdr() });
+    if (!res.ok) { const err = await res.json().catch(() => ({})); showToast(err.error || 'Ошибка'); return; }
+    await loadShorts();
+    showToast('Сообщение удалено навсегда');
+  } catch (e) { showToast('Ошибка: ' + e.message); }
+}
+
+async function toggleUsed(id) {
+  const row = shortsRowsById.get(String(id));
+  if (!row) return;
+  const next = !row.used;
+  try {
+    const res = await fetch(`${API}/api/shorts/${id}`, {
+      method: 'PUT',
+      headers: hdrJson(),
+      body: JSON.stringify({ used: next, used_at: next ? todayIso() : null })
+    });
+    if (!res.ok) { const err = await res.json().catch(() => ({})); showToast(err.error || 'Ошибка'); return; }
+    await loadShorts();
+    showToast(next ? 'Отмечено как использованное' : 'Отметка снята');
+  } catch (e) { showToast('Ошибка: ' + e.message); }
+}
 
 function openShortsModal(row) {
   editingId = row ? row.id : null;
   document.getElementById('shortsModalTitle').textContent = row ? `Сообщение #${row.id}` : 'Новое сообщение';
-  document.getElementById('shortsLinesHint').textContent = row ? ' (только текст сообщения)' : ' (формат: ФИО - текст или ФИО — текст; опц. -1/+1)';
-  document.getElementById('shortsDate').value = row ? row.lesson_date : todayIso();
+  document.getElementById('shortsLinesHint').textContent = row
+    ? 'Только текст сообщения'
+    : 'Формат: ФИО - текст или ФИО — текст; опц. −1/+1';
+  document.getElementById('shortsDate').value = row ? String(row.lesson_date || '').slice(0, 10) : todayIso();
   document.getElementById('shortsTopic').value = row ? (row.topic || '') : '';
   document.getElementById('shortsResident').value = row ? (row.resident || '') : '';
   document.getElementById('shortsResidentField').style.display = row ? '' : 'none';
-  document.getElementById('shortsUsed').checked = row ? !!row.used : false;
+  document.getElementById('shortsModalUsed').checked = row ? !!row.used : false;
   document.getElementById('shortsUsedAt').value = row && row.used_at ? String(row.used_at).slice(0, 10) : '';
   const usedDisplay = row ? '' : 'none';
   document.getElementById('shortsUsedField').style.display = usedDisplay;
@@ -222,12 +354,18 @@ function openShortsModal(row) {
     deltaField.style.display = 'none';
     setShortsDelta(0);
   }
-  if (row) {
-    document.getElementById('shortsLines').value = row.message || '';
-  } else {
-    document.getElementById('shortsLines').value = '';
-  }
+  document.getElementById('shortsLines').value = row ? (row.message || '') : '';
+  updateShortsLinesCount();
   document.getElementById('shortsModal').classList.add('open');
+  setTimeout(() => document.getElementById('shortsLines').focus(), 40);
+  renderIcons();
+}
+
+function updateShortsLinesCount() {
+  const el = document.getElementById('shortsLinesCount');
+  if (!el) return;
+  const n = document.getElementById('shortsLines').value.split('\n').filter(l => l.trim()).length;
+  el.textContent = n ? `Строк: ${n}` : '';
 }
 
 function closeModal() {
@@ -239,7 +377,7 @@ async function saveShorts() {
   const topic = document.getElementById('shortsTopic').value.trim() || null;
   const linesText = document.getElementById('shortsLines').value.trim();
   const residentOverride = document.getElementById('shortsResident').value.trim() || null;
-  const used = document.getElementById('shortsUsed').checked;
+  const used = document.getElementById('shortsModalUsed').checked;
   let usedAt = document.getElementById('shortsUsedAt').value.trim() || null;
   if (used && !usedAt) usedAt = todayIso();
   if (!used) usedAt = null;
@@ -264,13 +402,13 @@ async function saveShorts() {
   }
   if (!parsed.length) { showToast('Нет сообщений для добавления'); return; }
 
+  const saveBtn = document.getElementById('shortsSave');
+  saveBtn.disabled = true;
   try {
     let res;
     if (editingId) {
       const resident = residentOverride || parsed[0].resident || 'Не указан';
-      const message = parsed.length === 1 && !parsed[0].resident
-        ? parsed[0].message
-        : parsed.map(p => p.message).join('\n');
+      const message = parsed.map(p => p.message).join('\n');
       res = await fetch(`${API}/api/shorts/${editingId}`, {
         method: 'PUT',
         headers: hdrJson(),
@@ -280,7 +418,7 @@ async function saveShorts() {
       res = await fetch(`${API}/api/shorts`, {
         method: 'POST',
         headers: hdrJson(),
-        body: JSON.stringify({ lesson_date: date, topic, lines: linesText, resident: residentOverride, used })
+        body: JSON.stringify({ lesson_date: date, topic, lines: linesText, resident: residentOverride })
       });
     }
     if (!res.ok) {
@@ -294,6 +432,8 @@ async function saveShorts() {
     showToast(editingId ? 'Сообщение обновлено' : 'Сообщения добавлены');
   } catch (e) {
     showToast('Ошибка: ' + e.message);
+  } finally {
+    saveBtn.disabled = false;
   }
 }
 
@@ -308,35 +448,6 @@ async function delShorts(id) {
     }
     await loadShorts();
     showToast('Сообщение перемещено в корзину');
-  } catch (e) {
-    showToast('Ошибка: ' + e.message);
-  }
-}
-
-async function toggleUsed(id, checked) {
-  try {
-    const usedAt = checked ? todayIso() : null;
-    const res = await fetch(`${API}/api/shorts/${id}`, {
-      method: 'PUT',
-      headers: hdrJson(),
-      body: JSON.stringify({ used: checked, used_at: usedAt })
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      showToast(err.error || 'Ошибка');
-      return;
-    }
-    await loadShorts();
-  } catch (e) {
-    showToast('Ошибка: ' + e.message);
-  }
-}
-
-async function loadShortsRow(id) {
-  try {
-    const res = await fetch(`${API}/api/shorts/${id}`, { headers: hdr() });
-    if (!res.ok) { showToast('Не найдено'); return; }
-    openShortsModal(await res.json());
   } catch (e) {
     showToast('Ошибка: ' + e.message);
   }
@@ -401,6 +512,7 @@ function acceptShortsAi() {
   const suggestion = document.getElementById('aiSuggestion').textContent;
   if (suggestion && suggestion !== 'Обработка...' && !suggestion.startsWith('Ошибка:')) {
     document.getElementById('shortsLines').value = suggestion;
+    updateShortsLinesCount();
   }
   closeShortsAi();
 }

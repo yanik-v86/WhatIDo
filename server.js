@@ -7828,6 +7828,74 @@ app.get('/api/students/names-with-groups', requireAuth, async (req, res) => {
   res.json(rows);
 });
 
+app.get('/api/students/works-by-name', requireAuth, async (req, res) => {
+  const name = String(req.query.name || '').trim().slice(0, 150);
+  if (!name) return res.json({ photos: [] });
+  let limit = 3;
+  try {
+    limit = optInt(req.query.limit, 1, 24) ?? 3;
+  } catch {
+    return res.status(400).json({ error: 'Неверный limit' });
+  }
+  const bs = branchScope(req.user);
+  const params = [name];
+  let branch = '';
+  if (!bs.admin) {
+    if (!bs.ids.length) return res.json({ photos: [] });
+    params.push(bs.ids);
+    branch = ` AND g.branch_id = ANY($${params.length}::int[])`;
+  }
+  params.push(limit);
+  const { rows } = await pool.query(
+    `SELECT path FROM (
+       SELECT e.photo_path AS path, e.created_at AS ca
+         FROM entries e JOIN groups g ON g.id = e.group_id
+        WHERE e.student_name = $1 AND e.deleted_at IS NULL AND e.photo_path IS NOT NULL${branch}
+       UNION ALL
+       SELECT ep.photo_path AS path, e.created_at AS ca
+         FROM entries e JOIN groups g ON g.id = e.group_id JOIN entry_photos ep ON ep.entry_id = e.id
+        WHERE e.student_name = $1 AND e.deleted_at IS NULL AND ep.photo_path IS NOT NULL${branch}
+     ) u
+     GROUP BY path
+     ORDER BY MAX(ca) DESC NULLS LAST
+     LIMIT $${params.length}`,
+    params
+  );
+  res.json({ photos: rows.map(r => r.path) });
+});
+
+app.get('/api/students/image-files-by-name', requireAuth, async (req, res) => {
+  const name = String(req.query.name || '').trim().slice(0, 150);
+  if (!name) return res.json({ files: [] });
+  let limit = 3;
+  try {
+    limit = optInt(req.query.limit, 1, 24) ?? 3;
+  } catch {
+    return res.status(400).json({ error: 'Неверный limit' });
+  }
+  const bs = branchScope(req.user);
+  const params = [name];
+  let branch = '';
+  if (!bs.admin) {
+    if (!bs.ids.length) return res.json({ files: [] });
+    params.push(bs.ids);
+    branch = ` AND g.branch_id = ANY($${params.length}::int[])`;
+  }
+  params.push(limit);
+  const { rows } = await pool.query(
+    `SELECT pf.token, pf.name
+       FROM project_files pf
+       JOIN entries e ON e.id = pf.entry_id
+       JOIN groups g ON g.id = e.group_id
+      WHERE e.student_name = $1 AND e.deleted_at IS NULL AND pf.detached_at IS NULL
+        AND lower(pf.name) ~ '\\.(jpe?g|jfif|png|gif|webp|bmp|avif)$'${branch}
+      ORDER BY pf.id DESC
+      LIMIT $${params.length}`,
+    params
+  );
+  res.json({ files: rows.map(r => ({ token: r.token, name: r.name })) });
+});
+
 app.post('/api/students', requireAuth, async (req, res) => {
   const { name, group_id } = req.body;
   if (!name?.trim()) return res.status(400).json({ error: 'Name required' });

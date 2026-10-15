@@ -59,7 +59,7 @@ const REPORT_CARD_FIELDS = [
   { key: 'firstname', label: 'Имя' },
   { key: 'group', label: 'Группа' },
   { key: 'module', label: 'Модуль' },
-  { key: 'topic', label: 'Тема' },
+  { key: 'topic', label: 'Сообщение' },
   { key: 'date', label: 'Дата и время' },
   { key: 'files', label: 'Файлы' },
 ];
@@ -69,6 +69,9 @@ const REPORT_CARD_EMBED_KEY = 'reportCardEmbedImages';
 let reportCardEmbed = loadReportCardEmbed();
 const REPORT_CARD_STUDENT_WORKS_KEY = 'reportCardStudentWorks';
 let reportCardStudentWorks = loadReportCardStudentWorks();
+const REPORT_CARD_LOGO_KEY = 'reportCardLogo';
+let reportCardLogoOn = loadReportCardLogo();
+let reportCardLogoSrc = '';
 let reportCardEntryId = null;
 let galleryList = [];
 let galleryIndex = -1;
@@ -105,6 +108,22 @@ function saveReportCardStudentWorks() {
     localStorage.setItem(REPORT_CARD_STUDENT_WORKS_KEY, reportCardStudentWorks ? '1' : '0');
   } catch (err) {
     showToast('Не удалось сохранить настройку «Фото на занятиях»', true);
+  }
+}
+
+function loadReportCardLogo() {
+  try {
+    return localStorage.getItem(REPORT_CARD_LOGO_KEY) !== '0';
+  } catch (err) {
+    return true;
+  }
+}
+
+function saveReportCardLogo() {
+  try {
+    localStorage.setItem(REPORT_CARD_LOGO_KEY, reportCardLogoOn ? '1' : '0');
+  } catch (err) {
+    showToast('Не удалось сохранить настройку «Логотип»', true);
   }
 }
 
@@ -328,6 +347,7 @@ function renderReportCard(e) {
     photo.hidden = true;
     noPhoto.hidden = false;
   }
+  document.getElementById('reportCardLogo').hidden = !reportCardLogoOn || !reportCardLogoSrc;
   const name = splitStudentName(e.student_name);
   const lastEl = document.getElementById('reportCardLastName');
   const firstEl = document.getElementById('reportCardFirstName');
@@ -2129,6 +2149,38 @@ if (reportStudentWorksToggle) {
   reportStudentWorksToggle.addEventListener('change', e => setReportCardStudentWorks(e.target.checked));
 }
 
+const reportLogoToggle = document.getElementById('reportLogoToggle');
+const reportLogoHint = document.getElementById('reportLogoHint');
+const REPORT_LOGO_HINT = 'Логотип сайта в левом верхнем углу карточки поверх фото';
+
+function renderReportLogoToggle() {
+  if (!reportLogoToggle) return;
+  reportLogoToggle.checked = reportCardLogoOn;
+  if (reportLogoHint) reportLogoHint.textContent = REPORT_LOGO_HINT;
+}
+
+function setReportCardLogo(on) {
+  reportCardLogoOn = !!on;
+  saveReportCardLogo();
+  renderReportLogoToggle();
+  refreshReportCard();
+}
+
+if (reportLogoToggle) {
+  reportLogoToggle.addEventListener('change', e => setReportCardLogo(e.target.checked));
+}
+
+async function loadReportCardLogoImage() {
+  try {
+    const r = await fetch(`${API}/api/public-settings`);
+    const s = await r.json();
+    reportCardLogoSrc = (s && s.system_logo) || '';
+    const logo = document.getElementById('reportCardLogo');
+    if (logo && reportCardLogoSrc) logo.src = reportCardLogoSrc;
+    refreshReportCard();
+  } catch (err) {}
+}
+
 function setReportFieldsOpen(open) {
   reportFieldsRoot.classList.toggle('open', open);
   reportFieldsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -2137,6 +2189,8 @@ function setReportFieldsOpen(open) {
 renderReportFieldsList();
 renderReportEmbedToggle();
 renderReportStudentWorksToggle();
+renderReportLogoToggle();
+loadReportCardLogoImage();
 reportFieldsBtn.addEventListener('click', () => setReportFieldsOpen(!reportFieldsRoot.classList.contains('open')));
 reportFieldsPanel.addEventListener('change', e => {
   const cb = e.target.closest('[data-report-field]');

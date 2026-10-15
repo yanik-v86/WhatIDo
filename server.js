@@ -9267,6 +9267,12 @@ app.get('/api/files/:token', fileLimiter, async (req, res) => {
   if (!key) return res.status(404).json({ error: 'File missing' });
   if (isImageName(r.name)) {
     if (req.query.thumb) return sendImageThumb(res, key);
+    if (req.query.download) {
+      if (!(await storage.streamTo(res, key, { download: true, name: r.name })) && !res.headersSent) {
+        return res.status(404).json({ error: 'File missing' });
+      }
+      return;
+    }
     const ok = await storage.streamTo(res, key, { cacheControl: 'public, max-age=31536000, immutable' });
     if (!ok && !res.headersSent) return res.status(404).json({ error: 'File missing' });
     return;

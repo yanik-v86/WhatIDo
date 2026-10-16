@@ -1,6 +1,6 @@
 const DIRTY_FIELDS = ['systemName', 'timezone', 'timeFormat', 'spamInterval', 'footerLeft', 'footerRight', 'aiPrompt', 'aiAutoCheck', 'lessonAiPrompt', 'lessonAiEnabled', 'notesAiEnabled', 'shareShowMessage', 'shareShowDate', 'shareShowNames', 'shareShowPhotos', 'cookieNoticeText', 'photoResolution', 'photoQuality', 'photoEngine', 'camEnabled', 'photoAiFaceMode', 'photoAiFaceModel', 'photoAiDevicePref', 'trashPurgeDays', 'notifyEnabled', 'notifyRetentionDays'];
 const NOTIFY_IDS = [];
-const SECTION_IDS = ['sec-system', 'sec-stack', 'sec-brand', 'sec-datetime', 'sec-antispam', 'sec-share', 'sec-ai', 'sec-lesson-ai', 'sec-notes-ai', 'sec-backup', 'sec-trash', 'sec-form', 'sec-notify', 'sec-photo', 'sec-photo-ai', 'sec-bans'];
+const SECTION_IDS = ['sec-system', 'sec-stack', 'sec-brand', 'sec-datetime', 'sec-antispam', 'sec-share', 'sec-ai', 'sec-lesson-ai', 'sec-notes-ai', 'sec-tls', 'sec-backup', 'sec-trash', 'sec-form', 'sec-notify', 'sec-photo', 'sec-photo-ai', 'sec-bans'];
 const SPAM_MAX = 10080;
 const BAN_REASONS = {
   'honeypot': 'Антиспам-поле',
@@ -356,6 +356,7 @@ async function loadSystemInfo(btn) {
       const data = await res.json();
       renderSystemInfo(data);
       renderStackInfo(data.stack);
+      renderTlsInfo(data.stack && data.stack.tls);
       const stamp = 'обновлено ' + fmtTimeOnly(new Date());
       const live = document.getElementById('systemLive');
       if (live) live.textContent = stamp;
@@ -366,10 +367,14 @@ async function loadSystemInfo(btn) {
     el.innerHTML = '<div class="sys-card err">Ошибка загрузки</div>';
     const st = document.getElementById('stackInfo');
     if (st) st.innerHTML = '<div class="sys-card err">Ошибка загрузки</div>';
+    const tls = document.getElementById('tlsInfo');
+    if (tls) tls.innerHTML = '<div class="sys-card err">Ошибка загрузки</div>';
   } catch {
     el.innerHTML = '<div class="sys-card err">Ошибка сети</div>';
     const st = document.getElementById('stackInfo');
     if (st) st.innerHTML = '<div class="sys-card err">Ошибка сети</div>';
+    const tls = document.getElementById('tlsInfo');
+    if (tls) tls.innerHTML = '<div class="sys-card err">Ошибка сети</div>';
   } finally {
     if (btn) btn.classList.remove('spinning');
   }
@@ -935,6 +940,98 @@ async function saveSettings() {
   }
 }
 
+function tlsCertCovers(host, san) {
+  if (!host || !Array.isArray(san)) return false;
+  const h = String(host).trim().toLowerCase();
+  if (!h) return false;
+  return san.some(s => s && s.value && String(s.value).trim().toLowerCase() === h);
+}
+
+function tlsNote(cls, html) {
+  return `<div class="sys-inline" style="justify-content:flex-start;text-align:left;align-items:flex-start;gap:8px;line-height:1.45"><span class="worker-dot ${cls}" style="margin-top:6px"></span><span style="min-width:0">${html}</span></div>`;
+}
+
+function renderTlsInfo(tls) {
+  const el = document.getElementById('tlsInfo');
+  if (!el) return;
+  if (!tls || !tls.cert_found) {
+    el.innerHTML = `<div class="sys-card err">${esc((tls && tls.reason) || 'Сертификат не найден')}</div>`;
+    return;
+  }
+  if (!tls.enabled) {
+    el.innerHTML = `<div class="sys-card err">${esc(tls.reason || 'Не удалось прочитать сертификат')}</div>`;
+    return;
+  }
+
+  const days = tls.days_left;
+  const daysCls = days == null ? 'warn' : days <= 0 ? 'err' : days <= 30 ? 'warn' : 'on';
+  const daysTxt = days == null ? 'срок неизвестен' : days <= 0 ? 'срок истёк' : `осталось ${days} дн.`;
+
+  const sanList = Array.isArray(tls.san) ? tls.san : [];
+  const shown = sanList.slice(0, 14);
+  const chips = shown.length
+    ? shown.map(s => `<span class="chip">${esc(s.type)}:${esc(s.value)}</span>`).join('')
+    : '<span class="chip">нет</span>';
+  const sanTail = sanList.length > shown.length
+    ? `<span class="hint">и ещё ${sanList.length - shown.length} — полный список в README.txt из архива</span>`
+    : '';
+
+  const here = location.hostname;
+  const port = location.port || (location.protocol === 'https:' ? '443' : '80');
+  const checkNote = location.protocol === 'https:'
+    ? (tlsCertCovers(here, sanList)
+      ? tlsNote('on', `<b>${esc(here)}</b> — адрес покрыт сертификатом, предупреждения не будет`)
+      : tlsNote('err', `<b>${esc(here)}</b> не входит в сертификат — предупреждение останется даже после установки. Добавьте адрес в <code>CERT_HOSTNAMES</code> в <code>.env</code>, пересоздайте сертификат и скачайте архив заново`))
+    : tlsNote('warn', `страница открыта по HTTP (<b>${esc(here)}:${esc(port)}</b>) — предупреждения нет, но данные идут без шифрования. Откройте <code>https://${esc(here)}:${esc(String(tls.https_port))}/</code>`);
+
+  el.innerHTML = `
+    <div class="sys-card">
+      <div class="sys-title">Сертификат</div>
+      ${stackRow('Тема', esc(tls.subject || '—'))}
+      ${stackRow('Издатель', esc(tls.issuer || '—'))}
+      ${stackRow('Тип', tls.self_signed ? stackState('warn', 'самоподписанный') : stackState('on', 'выдан удостоверяющим центром'))}
+      ${stackRow('Действует до', `${esc(fmtDateFull(tls.valid_to_iso))} ${stackState(daysCls, daysTxt)}`)}
+      ${stackRow('Порты', `HTTP ${esc(String(tls.http_port))} · HTTPS ${esc(String(tls.https_port))}`)}
+      ${stackRow('Отпечаток', `<code title="${esc(tls.fingerprint_sha256 || '')}">${esc(String(tls.fingerprint_sha256 || '—').replace(/^.{16}(.{16}).*$/, '$1…'))}</code>`)}
+    </div>
+    <div class="sys-card">
+      <div class="sys-title">Проверка</div>
+      ${checkNote}
+      ${tlsNote('warn', 'предупреждение может остаться в уже открытых вкладках — закройте их и перезапустите браузер')}
+      <div style="margin-top:4px">
+        <div class="sys-label" style="margin-bottom:6px">Адреса сертификата (${esc(String(tls.san_count))})</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">${chips}${sanTail}</div>
+      </div>
+    </div>`;
+}
+
+async function downloadTlsPackage() {
+  const btn = document.getElementById('tlsPackageBtn');
+  const st = document.getElementById('tlsStatus');
+  btn.dataset.loadingText = 'Формирование...';
+  setBtnLoading(btn, true);
+  if (st) { st.classList.remove('err'); st.textContent = 'Собираю архив…'; }
+  try {
+    const res = await fetch(`${API}/api/setup/tls-package`, { headers: hdr() });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      const msg = data.error || ('Ошибка ' + res.status);
+      if (st) { st.classList.add('err'); st.textContent = msg; }
+      showError(msg);
+      return;
+    }
+    const blob = await res.blob();
+    downloadBlob(blob, 'whatido-tls.zip');
+    if (st) { st.classList.remove('err'); st.textContent = 'Архив сохранён. Распакуйте его и запустите install-cert.cmd от имени администратора.'; }
+    showToast('Архив с сертификатом скачан');
+  } catch (err) {
+    if (st) { st.classList.add('err'); st.textContent = 'Не удалось скачать архив: ' + err.message; }
+    showError('Ошибка сети при скачивании архива');
+  } finally {
+    setBtnLoading(btn, false);
+  }
+}
+
 function formatBackupSize(b) {
   if (!b || b < 0) return '';
   if (b >= 1073741824) return (b / 1073741824).toFixed(2) + ' ГБ';
@@ -1070,6 +1167,21 @@ if (systemRefreshBtn) systemRefreshBtn.addEventListener('click', () => loadSyste
 
 const stackRefreshBtn = document.getElementById('stackRefreshBtn');
 if (stackRefreshBtn) stackRefreshBtn.addEventListener('click', () => loadSystemInfo(stackRefreshBtn));
+
+const tlsRefreshBtn = document.getElementById('tlsRefreshBtn');
+if (tlsRefreshBtn) tlsRefreshBtn.addEventListener('click', () => loadSystemInfo(tlsRefreshBtn));
+
+const tlsPackageBtn = document.getElementById('tlsPackageBtn');
+if (tlsPackageBtn) tlsPackageBtn.addEventListener('click', downloadTlsPackage);
+
+const tlsPemBtn = document.getElementById('tlsPemBtn');
+if (tlsPemBtn) {
+  tlsPemBtn.href = `${API}/certs/cert.pem`;
+  tlsPemBtn.addEventListener('click', () => {
+    const st = document.getElementById('tlsStatus');
+    if (st) { st.classList.remove('err'); st.textContent = 'Файл whatido-cert.pem сохранён. Чтобы установить его в Windows, дважды кликните по нему и выберите хранилище «Доверенные корневые центры сертификации».'; }
+  });
+}
 
 const photoAiRefreshBtn = document.getElementById('photoAiRefreshBtn');
 if (photoAiRefreshBtn) photoAiRefreshBtn.addEventListener('click', () => loadPhotoAiStatus(photoAiRefreshBtn));

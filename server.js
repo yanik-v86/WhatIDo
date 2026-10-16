@@ -985,6 +985,73 @@ function getRuntimeInfo() {
   };
 }
 
+function parseCertSan(raw) {
+  return String(raw || '')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean)
+    .map(s => {
+      const m = /^(DNS|IP Address|IP|email|URI)\s*:\s*(.+)$/i.exec(s);
+      if (!m) return null;
+      return { type: /^ip/i.test(m[1]) ? 'IP' : m[1].toUpperCase(), value: m[2].trim() };
+    })
+    .filter(Boolean);
+}
+
+function readTlsInfo() {
+  const certFile = path.join(__dirname, 'certs', 'cert.pem');
+  const base = {
+    enabled: false,
+    https_port: HTTPS_PORT,
+    http_port: PORT,
+    cert_path: 'certs/cert.pem',
+    cert_url: '/certs/cert.pem',
+    package_url: '/api/setup/tls-package',
+    cert_found: fs.existsSync(certFile),
+    key_found: fs.existsSync(path.join(__dirname, 'certs', 'key.pem')),
+    subject: null,
+    issuer: null,
+    self_signed: null,
+    is_ca: null,
+    valid_from: null,
+    valid_to: null,
+    valid_from_iso: null,
+    valid_to_iso: null,
+    days_left: null,
+    fingerprint_sha256: null,
+    san: [],
+    san_count: 0,
+    reason: null,
+  };
+  if (!base.cert_found) {
+    base.reason = 'Файл certs/cert.pem не найден — HTTPS отключён, приложение отвечает только по HTTP';
+    return base;
+  }
+  try {
+    const cert = new crypto.X509Certificate(fs.readFileSync(certFile));
+    const san = parseCertSan(cert.subjectAltName);
+    return {
+      ...base,
+      enabled: true,
+      subject: cert.subject,
+      issuer: cert.issuer,
+      self_signed: cert.issuer === cert.subject,
+      is_ca: !!cert.ca,
+      valid_from: cert.validFrom,
+      valid_to: cert.validTo,
+      valid_from_iso: cert.validFromDate ? cert.validFromDate.toISOString() : null,
+      valid_to_iso: cert.validToDate ? cert.validToDate.toISOString() : null,
+      days_left: cert.validToDate ? Math.round((cert.validToDate.getTime() - Date.now()) / 86400000) : null,
+      fingerprint_sha256: cert.fingerprint256,
+      san,
+      san_count: san.length,
+    };
+  } catch (err) {
+    base.reason = 'Не удалось разобрать сертификат: ' + err.message;
+    return base;
+  }
+}
+
 async function getStackInfo(cacheStats) {
   const app = getAppMeta();
   const mem = process.memoryUsage();
@@ -1062,6 +1129,7 @@ async function getStackInfo(cacheStats) {
       face_models: Array.isArray(photoAi.face_models) ? photoAi.face_models : [],
       loaded: Array.isArray(photoAi.loaded) ? photoAi.loaded : [],
     },
+    tls: readTlsInfo(),
   };
 }
 
@@ -1576,7 +1644,7 @@ async function sweepOrphanedUploads() {
     pool.query('SELECT photo_path AS p FROM student_photos'),
     pool.query(`SELECT value AS p FROM settings WHERE key = 'system_logo' AND value IS NOT NULL AND value <> ''`),
     pool.query('SELECT photo_path AS p FROM students WHERE photo_path IS NOT NULL'),
-    pool.query('SELECT photo_path AS p FROM users WHERE avatar IS NOT NULL'),
+    pool.query('SELECT avatar AS p FROM users WHERE avatar IS NOT NULL'),
     pool.query('SELECT cover_path AS p FROM groups WHERE cover_path IS NOT NULL'),
     pool.query('SELECT photo_original_path AS p FROM entries WHERE photo_original_path IS NOT NULL'),
     pool.query('SELECT before_path AS p FROM photo_jobs WHERE before_path IS NOT NULL'),
@@ -3959,6 +4027,22 @@ async function feedbackById(user, id) {
   return row;
 }
 
+const FEEDBACK_AI_READONLY_ERROR = 'Отзыв переписан ИИ: изменять его может только автор';
+
+function feedbackWritable(fb, user) {
+  if (!fb || fb.forbidden) return false;
+  if (user.role === 'admin') return true;
+  if (fb.ai_status !== 'done') return true;
+  if (fb.author_id == null) return true;
+  return Number(fb.author_id) === Number(user.id);
+}
+
+function feedbackWriteBlocked(res, fb, user) {
+  if (feedbackWritable(fb, user)) return false;
+  res.status(403).json({ error: FEEDBACK_AI_READONLY_ERROR });
+  return true;
+}
+
 const SHORTS_MARK_USED_SQL = `UPDATE short_messages SET used = true, used_at = ${tzWall()}::date WHERE id = ANY($1::int[]) AND deleted_at IS NULL`;
 const SHORTS_RELEASE_SQL = `UPDATE short_messages sm SET used = false, used_at = NULL
   WHERE sm.id = ANY($1::int[]) AND sm.deleted_at IS NULL
@@ -4077,9 +4161,10 @@ app.get('/api/feedbacks', requireAuth, async (req, res) => {
       params.push(limit, offset);
       const count = await pool.query(`SELECT COUNT(*) FROM feedbacks f ${where}`, countParams);
       const items = await pool.query(
-        `SELECT f.id, f.feedback_date, f.group_id, f.resident, f.topic, f.past_review, f.short_message_ids, f.text, f.ai_status, f.ai_checked_at, f.ai_error, f.ai_profile, f.ai_prompt, f.ai_model, f.ai_duration_ms, f.sent_at, f.author_id, f.branch_id, f.deleted_at, f.purge_at, f.created_at, f.updated_at, g.name AS group_name
+        `SELECT f.id, f.feedback_date, f.group_id, f.resident, f.topic, f.past_review, f.short_message_ids, f.text, f.ai_status, f.ai_checked_at, f.ai_error, f.ai_profile, f.ai_prompt, f.ai_model, f.ai_duration_ms, f.sent_at, f.author_id, f.branch_id, f.deleted_at, f.purge_at, f.created_at, f.updated_at, g.name AS group_name, u.name AS author_name, u.username AS author_username, u.avatar AS author_avatar
          FROM feedbacks f
          LEFT JOIN groups g ON g.id = f.group_id
+         LEFT JOIN users u ON u.id = f.author_id
          ${where}
          ORDER BY f.id DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
         params
@@ -4828,6 +4913,7 @@ app.put('/api/feedbacks/:id', requireAuth, asyncRoute(async (req, res) => {
   const fb = await feedbackById(req.user, id);
   if (!fb) return res.status(404).json({ error: 'Not found' });
   if (fb.forbidden) return res.status(403).json({ error: 'Нет доступа' });
+  if (feedbackWriteBlocked(res, fb, req.user)) return;
   const feedbackDate = parseFeedbackDate(req.body?.feedback_date);
   if (!feedbackDate) return res.status(400).json({ error: 'Некорректная дата' });
   const resident = reqStr(req.body?.resident, FEEDBACK_RESIDENT_MAX);
@@ -4884,6 +4970,7 @@ app.delete('/api/feedbacks/:id', requireAuth, async (req, res) => {
   const fb = await feedbackById(req.user, id);
   if (!fb) return res.status(404).json({ error: 'Not found' });
   if (fb.forbidden) return res.status(403).json({ error: 'Нет доступа' });
+  if (feedbackWriteBlocked(res, fb, req.user)) return;
   const d = await pool.query('SELECT COALESCE((SELECT value::int FROM settings WHERE key=\'trash_purge_days\'),30) AS d');
   const days = d.rows[0]?.d || 30;
   const client = await pool.connect();
@@ -4915,6 +5002,7 @@ app.put('/api/feedbacks/:id/restore', requireAuth, async (req, res) => {
   const fb = await feedbackById(req.user, id);
   if (!fb) return res.status(404).json({ error: 'Not found' });
   if (fb.forbidden) return res.status(403).json({ error: 'Нет доступа' });
+  if (feedbackWriteBlocked(res, fb, req.user)) return;
   const client = await pool.connect();
   let shortsTouched = false;
   try {
@@ -4944,6 +5032,7 @@ app.delete('/api/feedbacks/:id/permanent', requireAuth, async (req, res) => {
   const fb = await feedbackById(req.user, id);
   if (!fb) return res.status(404).json({ error: 'Not found' });
   if (fb.forbidden) return res.status(403).json({ error: 'Нет доступа' });
+  if (feedbackWriteBlocked(res, fb, req.user)) return;
   const client = await pool.connect();
   let shortsTouched = false;
   try {
@@ -4974,6 +5063,7 @@ app.put('/api/feedbacks/:id/sent', requireAuth, async (req, res) => {
     const fb = await feedbackById(req.user, id);
     if (!fb) return res.status(404).json({ error: 'Not found' });
     if (fb.forbidden) return res.status(403).json({ error: 'Нет доступа' });
+    if (feedbackWriteBlocked(res, fb, req.user)) return;
     const sent = typeof req.body?.sent === 'boolean' ? req.body.sent : null;
     if (sent === null) return res.status(400).json({ error: 'Некорректный статус' });
     const shortIds = feedbackShortIds(fb);
@@ -5007,6 +5097,7 @@ app.post('/api/feedbacks/:id/ai/retry', requireAuth, async (req, res) => {
   const fb = await feedbackById(req.user, id);
   if (!fb) return res.status(404).json({ error: 'Not found' });
   if (fb.forbidden) return res.status(403).json({ error: 'Нет доступа' });
+  if (feedbackWriteBlocked(res, fb, req.user)) return;
   await pool.query(`UPDATE feedbacks SET ai_status='pending', ai_error=NULL, ai_checked_at=NULL, updated_at=now() WHERE id=$1 AND deleted_at IS NULL`, [id]);
   wakeFeedbackWorker();
   invalidateFeedbacks();
@@ -10407,6 +10498,90 @@ app.get('/api/system-info', requireAdmin, async (_, res) => {
     res.json({ ...payload, stack: await getStackInfo(payload.cache) });
   } catch (e) {
     console.error('System info error:', e);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+function tlsPackageReadme(tls) {
+  const san = tls.san.map(s => `${s.type}:${s.value}`).join(', ') || '—';
+  return [
+    'WhatIDo — установка самоподписанного сертификата на Windows',
+    '',
+    'Зачем: приложение работает по HTTPS на самоподписанном сертификате, поэтому браузер',
+    'показывает предупреждение «подключение не защищено». После импорта сертификата в',
+    'хранилище «Доверенные корневые центры сертификации» предупреждение исчезает.',
+    '',
+    'Файлы в архиве',
+    '  whatido-cert.cer              сертификат в двоичном формате (DER) — для двойного клика',
+    '  whatido-cert.pem              тот же сертификат в текстовом формате (PEM)',
+    '  install-cert.cmd              установка в один клик (нужны права администратора)',
+    '  install-whatido-cert.ps1      установка скриптом PowerShell, с параметрами',
+    '  README.txt                    этот файл',
+    '',
+    'Способ 1 — один клик',
+    '  1. Распакуйте архив в обычную папку (не в корзину, PowerShell из ZIP не читает).',
+    '  2. Нажмите правой кнопкой по install-cert.cmd → «Запустить от имени администратора».',
+    '  3. Полностью закройте браузер и откройте приложение заново.',
+    '',
+    'Способ 2 — без PowerShell',
+    '  1. Дважды кликните whatido-cert.cer.',
+    '  2. В мастере нажмите «Установить сертификат…».',
+    '  3. Выберите «Вручную», раздел «Доверенные корневые центры сертификации»,',
+    '     тип «Автоматически определить хранилище», завершите мастер.',
+    '',
+    'Способ 3 — вручную через PowerShell',
+    '  .\\install-whatido-cert.ps1 -StoreLocation CurrentUser   # без прав администратора',
+    '  .\\install-whatido-cert.ps1 -CheckHost 192.168.88.55      # проверить покрытие адреса',
+    '  .\\install-whatido-cert.ps1 -Uninstall                    # удалить сертификат',
+    '',
+    'ВАЖНО: сертификат действует только на перечисленные ниже адреса. Если вы открываете',
+    'приложение по другому имени или IP, предупреждение останется. Тогда укажите нужные',
+    'адреса в переменной CERT_HOSTNAMES файла .env, пересоздайте сертификат и скачайте архив заново.',
+    '',
+    `Тема:          ${tls.subject || '—'}`,
+    `Издатель:      ${tls.issuer || '—'}`,
+    `Самоподписанный: ${tls.self_signed ? 'да' : 'нет'}`,
+    `Действует до:  ${tls.valid_to || '—'}`,
+    `Адреса (${tls.san_count}): ${san}`,
+    '',
+    'Отпечаток SHA-256:',
+    tls.fingerprint_sha256 || '—',
+    '',
+  ].join('\n');
+}
+
+app.get('/api/setup/tls-package', requireAdmin, async (req, res) => {
+  try {
+    const certFile = path.join(__dirname, 'certs', 'cert.pem');
+    if (!fs.existsSync(certFile)) {
+      return res.status(404).json({ error: 'Файл certs/cert.pem не найден: HTTPS отключён, устанавливать нечего' });
+    }
+    const pem = fs.readFileSync(certFile);
+    const cert = new crypto.X509Certificate(pem);
+    const tls = readTlsInfo();
+
+    const zip = createZipWriter();
+    zip.addFile('whatido-cert.pem', pem);
+    zip.addFile('whatido-cert.cer', Buffer.from(cert.raw));
+    for (const name of ['install-whatido-cert.ps1', 'install-whatido-cert.cmd']) {
+      const p = path.join(__dirname, name);
+      if (fs.existsSync(p)) zip.addFile(name === 'install-whatido-cert.cmd' ? 'install-cert.cmd' : name, fs.readFileSync(p));
+    }
+    zip.addFile('README.txt', Buffer.from(tlsPackageReadme(tls), 'utf8'));
+
+    const buf = zip.toBuffer();
+    await logAudit(req, 'setup.tls_package', {
+      subject: tls.subject,
+      valid_to: tls.valid_to,
+      san_count: tls.san_count,
+      size: buf.length,
+    });
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', 'attachment; filename="whatido-tls.zip"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(buf);
+  } catch (e) {
+    console.error('TLS package error:', e);
     res.status(500).json({ error: e.message });
   }
 });

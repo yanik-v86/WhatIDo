@@ -33,6 +33,7 @@
         <a href="#sec-lesson-ai" data-nav="sec-lesson-ai"><i data-lucide="notebook-pen"></i> Шаблон отчёта</a>
         <a href="#sec-faces" data-nav="sec-faces"><i data-lucide="scan-face"></i> Библиотека лиц</a>
         <a href="#sec-notes-ai" data-nav="sec-notes-ai"><i data-lucide="sticky-note"></i> Заголовки заметок</a>
+        <a href="#sec-tls" data-nav="sec-tls"><i data-lucide="key-round"></i> Сертификат</a>
         <a href="#sec-backup" data-nav="sec-backup"><i data-lucide="database"></i> Бэкапы</a>
         <a href="#sec-trash" data-nav="sec-trash"><i data-lucide="trash-2"></i> Корзина</a>
         <a href="#sec-bans" data-nav="sec-bans"><i data-lucide="shield-off"></i> Блокировки</a>
@@ -277,6 +278,23 @@
           <button class="btn-primary ghost" id="aiProfileAddBtn" type="button"><i data-lucide="plus"></i> Добавить профиль</button>
         </div>
         <div id="aiProfilesList" class="ai-profiles-list"></div>
+      </div>
+
+      <div class="settings-card" id="sec-tls">
+        <div class="card-head">
+          <div class="ic"><i data-lucide="key-round"></i></div>
+          <h3>Сертификат и HTTPS</h3>
+          <button class="icon-btn" id="tlsRefreshBtn" type="button" title="Обновить" aria-label="Обновить сертификат"><i data-lucide="refresh-cw"></i></button>
+        </div>
+        <p class="hint">Приложение работает по HTTPS на самоподписанном сертификате, поэтому браузер показывает предупреждение о небезопасном подключении. Скачайте архив и запустите установку на каждом компьютере — после этого предупреждение исчезнет.</p>
+        <div id="tlsInfo" class="sys-grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">
+          <div class="sys-card loading">Загрузка…</div>
+        </div>
+        <div class="card-foot">
+          <button class="btn-primary ghost" id="tlsPackageBtn" type="button"><i data-lucide="download"></i> Скачать архив для Windows</button>
+          <a class="btn-primary ghost" id="tlsPemBtn" href="/certs/cert.pem" download="whatido-cert.pem" style="text-decoration:none"><i data-lucide="file-text"></i> Только сертификат (.pem)</a>
+        </div>
+        <div class="restore-status" id="tlsStatus"></div>
       </div>
 
       <div class="settings-card" id="sec-backup">

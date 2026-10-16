@@ -50,6 +50,7 @@ function buildSidebar(active) {
   if (!el) return;
   const base = [
     { page: 'dashboard', label: 'Дашборд', icon: 'layout-dashboard' },
+    { page: 'profile', label: 'Профиль', icon: 'user' },
     { page: 'journal', label: 'Журнал', icon: 'book-open' },
     { page: 'lessons', label: 'Отчёты о занятиях', icon: 'notebook-pen' },
     { page: 'students', label: 'Ученики', icon: 'graduation-cap' },

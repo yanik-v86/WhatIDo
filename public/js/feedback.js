@@ -201,6 +201,25 @@
     if (!Array.isArray(myModels)) myModels = [];
   }
 
+  function myModelsOptgroup() {
+    const grp = document.createElement('optgroup');
+    grp.label = 'Мои модели';
+    myModels.forEach(m => {
+      const o = document.createElement('option');
+      o.value = m.id;
+      o.textContent = m.name;
+      grp.appendChild(o);
+    });
+    return grp;
+  }
+
+  function nativeOption(label) {
+    const o = document.createElement('option');
+    o.value = 'native';
+    o.textContent = label;
+    return o;
+  }
+
   function renderModelsList() {
     const el = document.getElementById('fbModelsList');
     if (!el) return;
@@ -686,26 +705,22 @@
         const sel = document.getElementById('fbModel');
         if (!sel) return;
         const keep = sel.value;
+        const nativeLabel = d.native?.model ? `Нативная — ${d.native.model}` : 'Нативная (llama.cpp)';
         sel.innerHTML = '';
-        if (myModels.length) {
-          const mine = document.createElement('optgroup');
-          mine.label = 'Мои модели';
-          myModels.forEach(m => {
-            const o = document.createElement('option');
-            o.value = m.id;
-            o.textContent = m.name;
-            mine.appendChild(o);
-          });
-          sel.appendChild(mine);
+        if (isAdmin()) {
+          if (myModels.length) sel.appendChild(myModelsOptgroup());
+          const sys = document.createElement('optgroup');
+          sys.label = 'Системные';
+          sys.appendChild(nativeOption(nativeLabel));
+          (d.profiles || []).forEach(p => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name; sys.appendChild(o); });
+          sel.appendChild(sys);
+        } else {
+          sel.appendChild(nativeOption(nativeLabel));
+          if (myModels.length) sel.appendChild(myModelsOptgroup());
         }
-        const sys = document.createElement('optgroup');
-        sys.label = 'Системные';
-        const nativeOpt = document.createElement('option'); nativeOpt.value = 'native'; nativeOpt.textContent = 'Нативная (llama.cpp)'; sys.appendChild(nativeOpt);
-        (d.profiles||[]).forEach(p => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name; sys.appendChild(o); });
-        sel.appendChild(sys);
         aiActive = d.active || 'native';
         if (keep && [...sel.options].some(o => o.value === keep)) sel.value = keep;
-        else sel.value = aiActive;
+        else sel.value = [...sel.options].some(o => o.value === aiActive) ? aiActive : 'native';
       }
     } catch (e) {}
   }

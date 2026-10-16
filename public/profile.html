@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Профиль — Админ-панель</title>
+<link rel="stylesheet" href="admin.css">
+<style>
+.sp-page{max-width:none;margin:0;padding:0}
+.sp-back{display:inline-flex;align-items:center;gap:7px;color:var(--muted);text-decoration:none;font-size:.85rem;font-weight:600;padding:9px 14px;border:1px solid var(--border);border-radius:9px;background:var(--card);transition:color .15s,border-color .15s;margin-bottom:18px;display:inline-block}
+.sp-back:hover{color:var(--accent);border-color:var(--accent)}
+.sp-back svg{width:16px;height:16px}
+.sp-hero{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:24px;display:flex;gap:22px;align-items:center;flex-wrap:wrap;box-shadow:0 1px 2px rgba(0,0,0,.03);margin-bottom:20px}
+.sp-avatar{width:110px;height:110px;border-radius:22px;overflow:hidden;border:1px solid var(--border);background:var(--bg);flex:0 0 auto;position:relative;cursor:zoom-in;display:flex;align-items:center;justify-content:center;padding:0;transition:border-color .15s,opacity .15s}
+.sp-avatar:hover{border-color:var(--accent);opacity:.92}
+.sp-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.sp-avatar.empty{cursor:default;border-style:dashed}
+.sp-avatar.empty:hover{border-color:var(--border);opacity:1}
+.sp-avatar.empty span{font-size:2rem;font-weight:700;color:var(--muted);letter-spacing:.02em}
+.sp-avatar .avatar-upload{position:absolute;right:6px;bottom:6px;width:32px;height:32px;border-radius:50%;background:var(--card);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.sp-avatar .avatar-upload:hover{border-color:var(--accent);background:var(--bg)}
+.sp-avatar .avatar-upload svg{width:14px;height:14px;color:var(--text)}
+.sp-hero-main{flex:1;min-width:220px;display:flex;flex-direction:column;gap:10px}
+.sp-name{font-size:1.55rem;font-weight:750;line-height:1.2;margin:0;letter-spacing:-.01em}
+.sp-badges{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sp-chip{display:inline-flex;align-items:center;gap:6px;font-size:.76rem;font-weight:600;padding:4px 11px;border-radius:999px;background:var(--bg);border:1px solid var(--border);color:var(--muted)}
+.sp-chip svg{width:13px;height:13px}
+.sp-chip.accent{background:rgba(37,99,235,.08);border-color:rgba(37,99,235,.2);color:var(--accent)}
+.sp-meta{color:var(--muted);font-size:.82rem;display:flex;gap:16px;flex-wrap:wrap}
+.sp-meta span{display:inline-flex;align-items:center;gap:6px}
+.sp-meta svg{width:14px;height:14px}
+.sp-hero-actions{display:flex;gap:8px;flex-wrap:wrap;align-self:flex-start}
+.sp-stats{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin:18px 0}
+@media (max-width:1100px){.sp-stats{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:720px){.sp-stats{grid-template-columns:repeat(2,1fr)}}
+.sp-stat{background:var(--card);border:1px solid var(--border);border-radius:15px;padding:16px;display:flex;flex-direction:column;gap:8px;transition:box-shadow .15s,transform .15s;cursor:pointer;text-align:left;font:inherit;color:inherit;width:100%}
+.sp-stat:hover{box-shadow:0 8px 20px rgba(0,0,0,.06);transform:translateY(-1px)}
+.sp-stat-ic{width:38px;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center;background:rgba(37,99,235,.08);color:var(--accent)}
+.sp-stat-ic svg{width:19px;height:19px}
+.sp-stat-num{font-size:1.55rem;font-weight:750;line-height:1}
+.sp-stat-label{font-size:.78rem;color:var(--muted)}
+.sp-stat[disabled]{cursor:default;opacity:.6}
+.sp-stat[disabled]:hover{box-shadow:none;transform:none}
+.sp-section{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:22px;margin-bottom:18px}
+.sp-section-title{font-size:.95rem;font-weight:700;margin-bottom:16px;display:flex;align-items:center;gap:9px}
+.sp-section-title svg{width:17px;height:17px;color:var(--accent)}
+.sp-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:18px;overflow-x:auto;scrollbar-width:none}
+.sp-tabs::-webkit-scrollbar{display:none}
+.sp-tab{background:none;border:none;border-bottom:2px solid transparent;padding:11px 15px;font-size:.86rem;font-weight:600;color:var(--muted);cursor:pointer;transition:color .15s,border-color .15s;white-space:nowrap;display:inline-flex;align-items:center;gap:7px}
+.sp-tab svg{width:15px;height:15px}
+.sp-tab:hover{color:var(--accent)}
+.sp-tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.sp-tab[hidden]{display:none}
+.sp-tab-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);opacity:0;transition:opacity .15s;flex:none}
+.sp-tab.dirty .sp-tab-dot{opacity:1}
+.sp-sub+.sp-sub{margin-top:26px;padding-top:22px;border-top:1px solid var(--border)}
+.sp-sub-head{display:flex;align-items:center;gap:9px;margin-bottom:16px}
+.sp-sub-head h3{margin:0;font-size:.95rem;font-weight:700}
+.sp-sub-head svg{width:17px;height:17px;color:var(--accent)}
+.sp-sub-head-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.sp-sub-head-row .sp-sub-head{margin-bottom:0}
+.sp-count{font-size:.74rem;font-weight:600;color:var(--muted);background:var(--bg);border:1px solid var(--border);border-radius:999px;padding:2px 9px}
+.sp-chips{display:flex;flex-wrap:wrap;gap:8px}
+.sp-chip{font-size:.82rem}
+.sp-save-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:20px;padding-top:16px;border-top:1px solid var(--border)}
+.sp-save-hint{font-size:.78rem;color:var(--muted)}
+.sp-save-hint.warn{color:#d97706;font-weight:600}
+.sp-save-acts{display:flex;gap:8px;flex:none}
+.sp-sub .settings-field+.settings-field,.sp-sub .fb-keys-details,.sp-sub .card-foot{margin-top:16px}
+.sp-model-list{display:flex;flex-direction:column;gap:8px}
+.sp-model-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg)}
+.sp-model-row.is-default{border-color:var(--accent);background:rgba(37,99,235,.05)}
+.sp-model-info{min-width:0;display:flex;flex-direction:column;gap:2px}
+.sp-model-name{font-size:.9rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:7px}
+.sp-model-sub{font-size:.78rem;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-model-acts{display:flex;gap:6px;flex:none}
+.sp-model-empty{font-size:.85rem;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:8px;padding:26px 16px;border:1px dashed var(--border);border-radius:12px;text-align:center}
+.sp-model-empty svg{width:22px;height:22px;color:var(--muted);opacity:.7}
+.sp-model-form{border:1px solid var(--border);border-radius:12px;background:var(--bg);padding:16px;margin-top:14px}
+.sp-model-form h4{margin:0 0 14px;font-size:.85rem;font-weight:700;display:flex;align-items:center;gap:8px}
+.sp-model-form h4 svg{width:15px;height:15px;color:var(--accent)}
+.sp-model-form .card-foot{justify-content:flex-end;gap:8px}
+.sp-key-wrap{position:relative}
+.sp-key-wrap input{padding-right:46px}
+.sp-key-toggle{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--muted);cursor:pointer;padding:6px;display:flex;border-radius:8px;line-height:0}
+.sp-key-toggle:hover{color:var(--accent)}
+.sp-key-toggle svg{width:16px;height:16px}
+.sp-pre{white-space:pre-wrap;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.8rem;line-height:1.5;margin:0;padding:12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;color:var(--text);max-height:340px;overflow:auto}
+#pfPromptCount.warn{color:#ef4444;font-weight:700}
+.fb-modal-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.fb-modal-head h3{margin:0}
+.fb-keys{display:flex;flex-direction:column;gap:6px}
+.fb-keys .fb-key{display:flex;gap:10px;align-items:baseline;font-size:13px;line-height:1.35;cursor:pointer}
+.fb-keys .fb-key:hover code{border-color:var(--accent);color:var(--accent)}
+.fb-keys code{background:rgba(127,127,127,.12);border:1px solid var(--border);border-radius:6px;padding:1px 6px;font-size:12px;white-space:nowrap}
+.fb-keys-details{border:1px solid var(--border);border-radius:10px;background:rgba(127,127,127,.05)}
+.fb-keys-details summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;padding:10px 14px;font-size:.86rem;font-weight:600;color:var(--text);user-select:none}
+.fb-keys-details summary::-webkit-details-marker{display:none}
+.fb-keys-details summary::before{content:'';width:7px;height:7px;flex:none;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .15s;margin-left:2px}
+.fb-keys-details[open] summary::before{transform:rotate(45deg)}
+.fb-keys-details[open] summary{border-bottom:1px solid var(--border)}
+.fb-keys-details .fb-keys-body{display:flex;flex-direction:column;gap:10px;padding:12px 14px}
+#pfPromptText{min-height:48vh;resize:vertical}
+.fb-tpl-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.fb-tpl-row #pfPromptTpl{flex:1 1 220px;min-width:180px}
+.fb-tpl-row #pfPromptTplName{flex:1 1 180px;min-width:150px}
+.fb-tpl-row button{flex:none}
+.fb-tpl-row button:disabled{opacity:.5;cursor:default}
+.ai-status{margin-top:8px}
+.sp-field{position:relative;margin-bottom:16px}
+.sp-field label{display:block;font-size:.8rem;color:var(--muted);margin-bottom:6px;font-weight:500}
+.sp-field input{width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:10px 14px;font-size:.9rem;outline:none;font-family:inherit;transition:border-color .15s}
+.sp-field input:focus{border-color:var(--accent)}
+.sp-field input.invalid{border-color:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,.1)}
+.field-error{color:#ef4444;font-size:.75rem;font-weight:600;margin-top:6px;min-height:1em}
+.sp-actions{display:flex;gap:12px;justify-content:flex-end;margin-top:10px}
+.sp-toggle-wrap{margin:12px 0 4px}
+.sp-toggle-btn{width:100%;text-align:left;background:none;border:1px solid var(--border);border-radius:10px;padding:10px 14px;font-size:.85rem;color:var(--muted);cursor:pointer;transition:all .15s;display:inline-flex;align-items:center;gap:8px}
+.sp-toggle-btn:hover{border-color:var(--accent);color:var(--accent)}
+.sp-toggle-btn svg{width:14px;height:14px}
+.sp-toggle-panel{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:16px;margin-top:8px}
+.sp-hint{font-size:.75rem;color:var(--muted);margin-top:6px}
+.sp-footer{display:flex;justify-content:space-between;align-items:center;padding-top:16px;border-top:1px solid var(--border);margin-top:8px}
+@media(max-width:640px){.sp-hero{flex-direction:column;align-items:flex-start}.sp-hero-actions{align-self:flex-start}.sp-actions{flex-direction:column}.sp-actions button{width:100%}}
+</style>
+</head>
+<body data-page="profile">
+<div class="layout">
+  <div class="sidebar" id="sidebar"></div>
+  <div class="main">
+    <div class="sp-page">
+      <a href="dashboard.html" class="sp-back" id="btnBack"><i data-lucide="arrow-left"></i> Назад на дашборд</a>
+
+      <div class="sp-hero">
+        <div class="sp-avatar" id="profileAvatar">
+          <span class="empty" id="avatarEmpty">?</span>
+          <label class="avatar-upload" title="Загрузить аватар">
+            <i data-lucide="image"></i>
+            <input type="file" id="avatarFile" accept="image/*" hidden>
+          </label>
+        </div>
+        <div class="sp-hero-main">
+          <h1 class="sp-name" id="profileName">—</h1>
+          <div class="sp-badges" id="profileBadges"></div>
+          <div class="sp-meta" id="profileMeta"></div>
+        </div>
+        <div class="sp-hero-actions" id="profileActions"></div>
+      </div>
+
+      <div class="sp-stats" id="profileStats"></div>
+
+      <div class="sp-section">
+        <div class="sp-tabs" id="spTabs" role="tablist">
+          <button type="button" class="sp-tab active" data-tab="general" role="tab" aria-selected="true"><i data-lucide="user"></i> Личные данные<span class="sp-tab-dot"></span></button>
+          <button type="button" class="sp-tab" data-tab="password" role="tab" aria-selected="false"><i data-lucide="lock"></i> Пароль<span class="sp-tab-dot"></span></button>
+          <button type="button" class="sp-tab" data-tab="ai" role="tab" aria-selected="false"><i data-lucide="cpu"></i> ИИ и модели<span class="sp-tab-dot"></span></button>
+          <button type="button" class="sp-tab" data-tab="prompts" role="tab" aria-selected="false"><i data-lucide="message-square-text"></i> Промпты<span class="sp-tab-dot"></span></button>
+          <button type="button" class="sp-tab" id="pfBranchesTab" data-tab="branches" role="tab" aria-selected="false" hidden><i data-lucide="building-2"></i> Филиалы<span class="sp-tab-dot"></span></button>
+        </div>
+          <div id="tab-general">
+            <div class="sp-field">
+              <label>Имя</label>
+              <input type="text" id="pfName" placeholder="Иван Иванов" maxlength="150">
+              <div class="field-error" id="pfNameErr"></div>
+            </div>
+            <div class="sp-field">
+              <label>Email</label>
+              <input type="email" id="pfEmail" placeholder="ivan@example.com" maxlength="255">
+              <div class="field-error" id="pfEmailErr"></div>
+            </div>
+            <div class="sp-field">
+              <label>Телефон</label>
+              <input type="tel" id="pfPhone" placeholder="+7 999 123-45-67" maxlength="50">
+              <div class="field-error" id="pfPhoneErr"></div>
+            </div>
+          </div>
+
+          <div id="tab-password" style="display:none">
+            <div class="sp-toggle-wrap">
+              <button type="button" class="sp-toggle-btn" id="togglePassword">
+                <i data-lucide="lock"></i> Изменить пароль
+              </button>
+            </div>
+            <div class="sp-toggle-panel" id="passwordFields" style="display:none">
+              <div class="sp-field">
+                <label>Текущий пароль</label>
+                <input type="password" id="pfOldPassword" placeholder="••••••••">
+                <div class="field-error" id="pfOldPasswordErr"></div>
+              </div>
+              <div class="sp-field">
+                <label>Новый пароль</label>
+                <input type="password" id="pfNewPassword" placeholder="•••••••• (минимум 6 символов)">
+                <div class="field-error" id="pfNewPasswordErr"></div>
+              </div>
+              <div class="sp-field">
+                <label>Повторите новый пароль</label>
+                <input type="password" id="pfNewPasswordConfirm" placeholder="••••••••">
+                <div class="field-error" id="pfNewPasswordConfirmErr"></div>
+              </div>
+              <div class="sp-hint">Пароль будет обновлён только при успешном сохранении</div>
+            </div>
+          </div>
+
+          <div id="tab-ai" style="display:none">
+            <div class="sp-sub">
+              <div class="sp-sub-head">
+                <i data-lucide="sparkles"></i>
+                <h3>Модель по умолчанию</h3>
+              </div>
+              <div class="settings-field">
+                <label for="pfDefaultModel">Использовать для моих отзывов</label>
+                <select id="pfDefaultModel" class="settings-input">
+                  <option value="">Активная модель системы</option>
+                </select>
+                <div class="hint">Подставляется в поле «Модель ИИ» при добавлении отзыва. Пусто — берётся активная модель системы</div>
+              </div>
+            </div>
+
+            <div class="sp-sub">
+              <div class="sp-sub-head-row">
+                <div class="sp-sub-head">
+                  <i data-lucide="key-round"></i>
+                  <h3>Мои модели</h3>
+                  <span class="sp-count" id="pfModelsCount"></span>
+                </div>
+                <button type="button" class="btn-secondary" id="pfModelAdd"><i data-lucide="plus"></i> Добавить модель</button>
+              </div>
+              <div class="sp-model-list" id="pfModelsList"></div>
+              <div class="hint" style="margin-top:12px">Свои подключения к ИИ. Личные модели идут в списках первыми, системные остаются запасными. До 10 моделей</div>
+
+              <div id="pfModelEdit" class="sp-model-form" hidden>
+                <h4><i data-lucide="pencil"></i><span id="pfModelFormTitle">Новая модель</span></h4>
+                <div class="settings-stack-grid">
+                  <div class="settings-field">
+                    <label for="pfMName">Название</label>
+                    <input id="pfMName" class="settings-input" maxlength="64" placeholder="Моя модель">
+                    <div class="field-error" id="pfMNameErr"></div>
+                  </div>
+                  <div class="settings-field">
+                    <label for="pfMModel">Модель</label>
+                    <input id="pfMModel" class="settings-input" maxlength="100" placeholder="gpt-oss:120b">
+                    <div class="field-error" id="pfMModelErr"></div>
+                  </div>
+                </div>
+                <div class="settings-field" style="margin-top:14px">
+                  <label for="pfMUrl">Base URL</label>
+                  <input id="pfMUrl" class="settings-input" maxlength="300" placeholder="http://host:11434/v1">
+                  <div class="field-error" id="pfMUrlErr"></div>
+                </div>
+                <div class="settings-stack-grid" style="margin-top:14px">
+                  <div class="settings-field">
+                    <label for="pfMKey">API-ключ</label>
+                    <div class="sp-key-wrap">
+                      <input id="pfMKey" class="settings-input" type="password" maxlength="256" placeholder="необязательно" autocomplete="off">
+                      <button type="button" class="sp-key-toggle" id="pfMKeyToggle" title="Показать ключ"><i data-lucide="eye"></i></button>
+                    </div>
+                  </div>
+                  <div class="settings-field">
+                    <label for="pfMMaxTok">max_tokens</label>
+                    <input id="pfMMaxTok" class="settings-input" type="number" min="16" max="131072" placeholder="авто">
+                    <div class="field-error" id="pfMMaxTokErr"></div>
+                  </div>
+                </div>
+                <div class="card-foot">
+                  <button type="button" class="btn-secondary" id="pfMCancel">Отмена</button>
+                  <button type="button" class="btn-primary" id="pfMSave">Готово</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="ai-status" id="pfAiStatus" hidden></div>
+            <div class="sp-save-bar">
+              <span class="sp-save-hint" id="pfAiSaveHint"></span>
+              <div class="sp-save-acts">
+                <button type="button" class="btn-secondary" id="pfAiReset">Сбросить</button>
+                <button type="button" class="btn-primary" id="pfAiSave">Сохранить</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="tab-prompts" style="display:none">
+            <div class="sp-sub">
+              <div class="sp-sub-head">
+                <i data-lucide="message-square-text"></i>
+                <h3>Шаблон промпта отзыва</h3>
+                <span class="sp-count" id="pfPromptTplCount"></span>
+              </div>
+              <div class="settings-field">
+                <div class="fb-tpl-row">
+                  <select id="pfPromptTpl" class="settings-input"></select>
+                  <input type="text" id="pfPromptTplName" class="settings-input" maxlength="100" placeholder="Название шаблона">
+                  <button type="button" class="btn-secondary" id="pfPromptTplAdd"><i data-lucide="plus"></i> Новый шаблон</button>
+                  <button type="button" class="btn-secondary" id="pfPromptTplDel"><i data-lucide="trash-2"></i> Удалить</button>
+                </div>
+                <textarea id="pfPromptText" class="settings-input mono" rows="12" maxlength="15000" spellcheck="false" placeholder="Загрузка…"></textarea>
+                <div class="hint"><span id="pfPromptCount">0 / 15000</span> · Пусто — используется системный шаблон. Ctrl+S — сохранить</div>
+              </div>
+              <div class="ai-status" id="pfPromptStatus" hidden></div>
+              <details class="fb-keys-details" id="pfPromptKeys">
+                <summary>Ключи подстановки в шаблон</summary>
+                <div class="fb-keys-body">
+                  <div class="fb-keys">
+                    <div class="fb-key"><code>{group}</code><span>название группы</span></div>
+                    <div class="fb-key"><code>{date}</code><span>дата занятия (ГГГГ-ММ-ДД)</span></div>
+                    <div class="fb-key"><code>{resident}</code><span>фамилия и имя резидента</span></div>
+                    <div class="fb-key"><code>{topic}</code><span>тема занятия</span></div>
+                    <div class="fb-key"><code>{past_review}</code><span>прошлый отзыв, или «нет», если его нет</span></div>
+                    <div class="fb-key"><code>{shorts}</code><span>выбранные короткие сообщения: «- дата – тема – текст»</span></div>
+                    <div class="fb-key"><code>{context}</code><span>стандартный блок контекста занятия целиком</span></div>
+                    <div class="fb-key"><code>{text}</code><span>текст из поля «Текст отзыва» формы</span></div>
+                  </div>
+                  <div class="hint">Клик по ключу вставляет его в шаблон по позиции курсора.</div>
+                  <div class="hint">Если шаблон содержит хотя бы один ключ — данные подставляются по ним, и блок «КОНТЕКСТ» в конец не добавляется. Без ключей блок «КОНТЕКСТ» добавляется автоматически.</div>
+                </div>
+              </details>
+              <details class="fb-keys-details" id="pfPromptDefault">
+                <summary>Системный шаблон по умолчанию</summary>
+                <div class="fb-keys-body">
+                  <pre class="sp-pre" id="pfPromptDefaultText"></pre>
+                  <div class="card-foot" style="justify-content:flex-end;gap:8px">
+                    <button type="button" class="btn-secondary" id="pfPromptUseDefault">Взять в редактор</button>
+                  </div>
+                </div>
+              </details>
+            </div>
+
+            <div class="sp-save-bar">
+              <span class="sp-save-hint" id="pfPromptSaveHint"></span>
+              <div class="sp-save-acts">
+                <button type="button" class="btn-secondary" id="pfPromptReset">Сбросить</button>
+                <button type="button" class="btn-primary" id="pfPromptSave">Сохранить</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="tab-branches" style="display:none">
+            <div class="sp-sub">
+              <div class="sp-sub-head">
+                <i data-lucide="building-2"></i>
+                <h3>Доступные филиалы</h3>
+                <span class="sp-count" id="pfBranchesCount" hidden></span>
+              </div>
+              <div id="pfBranchesList" class="sp-chips"></div>
+              <div class="hint" style="margin-top:12px">Назначаются администратором. Записи, группы и ученики ограничены этими филиалами</div>
+            </div>
+          </div>
+
+          <div class="sp-actions" id="profileFormActions">
+            <button type="button" class="btn-secondary" id="btnCancel">Отмена</button>
+            <button type="button" class="btn-primary" id="btnSave">Сохранить</button>
+          </div>
+        </div>
+
+      <div class="sp-footer">
+        <span class="profile-version">WhatIDo · Личный кабинет</span>
+        <button type="button" class="btn-secondary" id="btnLogout">Выйти</button>
+      </div>
+    </div>
+
+    <div class="modal-overlay" id="imgModal">
+      <img id="imgModalSrc" alt="">
+    </div>
+    <div class="toast" id="toast"></div>
+  </div>
+</div>
+<script src="vendor/lucide.min.js"></script>
+<script src="js/datetime.js"></script>
+<script src="admin.js"></script>
+<script src="js/profile.js"></script>
+</body>
+</html>

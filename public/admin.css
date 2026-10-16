@@ -640,6 +640,14 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 .btn-primary:disabled{opacity:.45;cursor:not-allowed}
 .btn-primary.ghost{background:var(--card);border:1px solid var(--border);color:var(--accent)}
 .btn-primary.ghost:hover{border-color:var(--accent);opacity:1}
+.btn-secondary{display:inline-flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:11px 20px;font-size:.9rem;font-weight:600;cursor:pointer;transition:all .15s;white-space:nowrap}
+.btn-secondary:hover{border-color:var(--accent);color:var(--accent)}
+.btn-secondary:disabled{opacity:.45;cursor:not-allowed}
+.btn-xs{display:inline-flex;align-items:center;gap:5px;background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 12px;font-size:.8rem;font-weight:600;font-family:inherit;cursor:pointer;transition:all .15s;white-space:nowrap}
+.btn-xs:hover{border-color:var(--accent);color:var(--accent)}
+.btn-xs.danger:hover{border-color:#ef4444;color:#ef4444}
+.btn-xs svg{width:13px;height:13px}
+.muted{color:var(--muted)}
 .card-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:16px;border-top:1px solid var(--border)}
 .data-stats{display:flex;flex-wrap:wrap;gap:10px}
 .data-stats .chip{background:var(--bg);border:1px solid var(--border);border-radius:999px;padding:6px 14px;font-size:.8rem;color:var(--text);display:inline-flex;align-items:center;gap:6px}

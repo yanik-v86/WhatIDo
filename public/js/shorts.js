@@ -468,20 +468,67 @@ async function delShorts(id) {
 
 let shortsAiBusy = false;
 
+async function loadShortsAiModels() {
+  const [mineRes, optRes] = await Promise.allSettled([
+    fetch(`${API}/api/user-settings`, { headers: hdr() }),
+    fetch(`${API}/api/ai/profiles/options`, { headers: hdr() })
+  ]);
+  const result = { native: 'Нативная', active: 'native', profiles: [], personal: [] };
+  if (optRes.status === 'fulfilled' && optRes.value.ok) {
+    const d = await optRes.value.json().catch(() => ({}));
+    if (d.native?.model) result.native = `Нативная — ${d.native.model}`;
+    result.active = d.active || 'native';
+    if (Array.isArray(d.profiles)) result.profiles = d.profiles;
+  }
+  if (mineRes.status === 'fulfilled' && mineRes.value.ok) {
+    const d = await mineRes.value.json().catch(() => ({}));
+    let arr = [];
+    try { arr = JSON.parse(d.settings?.feedback_models || '[]'); } catch (e) { arr = []; }
+    if (Array.isArray(arr)) result.personal = arr.filter(m => m && m.id);
+  }
+  return result;
+}
+
+function shortsAiNativeOption(label) {
+  const o = document.createElement('option');
+  o.value = 'native';
+  o.textContent = label;
+  return o;
+}
+
+function shortsAiOptgroup(label, items) {
+  const grp = document.createElement('optgroup');
+  grp.label = label;
+  items.forEach(m => {
+    const o = document.createElement('option');
+    o.value = m.id;
+    o.textContent = [m.name, m.model].filter(Boolean).join(' — ');
+    grp.appendChild(o);
+  });
+  return grp;
+}
+
 async function openShortsAi() {
   const src = document.getElementById('aiSourceText');
   src.value = document.getElementById('shortsLines').value;
   document.getElementById('aiSuggestion').textContent = '';
   document.getElementById('aiCorrectModal').classList.add('open');
   const sel = document.getElementById('aiModelSelect');
+  const keep = sel.value;
   try {
-    const res = await fetch(`${API}/api/ai/profiles/options`, { headers: hdr() });
-    if (!res.ok) throw new Error('Профили недоступны');
-    const data = await res.json();
-    const profiles = data.profiles || [];
-    sel.innerHTML = `<option value="native">Нативная — ${esc(data.native?.model || '')}</option>` +
-      profiles.map(p => `<option value="${esc(p.id)}">${esc(p.name)} — ${esc(p.model)}</option>`).join('');
-    sel.value = data.active || 'native';
+    const models = await loadShortsAiModels();
+    sel.innerHTML = '';
+    if (isAdmin()) {
+      if (models.personal.length) sel.appendChild(shortsAiOptgroup('Мои модели', models.personal));
+      const sys = shortsAiOptgroup('Системные', models.profiles);
+      sys.insertBefore(shortsAiNativeOption(models.native), sys.firstChild);
+      sel.appendChild(sys);
+    } else {
+      sel.appendChild(shortsAiNativeOption(models.native));
+      if (models.personal.length) sel.appendChild(shortsAiOptgroup('Мои модели', models.personal));
+    }
+    sel.value = keep && [...sel.options].some(o => o.value === keep) ? keep
+      : ([...sel.options].some(o => o.value === models.active) ? models.active : 'native');
   } catch (e) {
     sel.innerHTML = '<option value="native">Нативная</option>';
   }

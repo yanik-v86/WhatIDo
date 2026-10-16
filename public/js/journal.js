@@ -1167,8 +1167,7 @@ async function runPhotoAi() {
           if (s.status === 'done') {
             doneHandled = true;
             clearInterval(photoAiPollTimer);
-            const loadingEl = document.getElementById('enhanceLoading');
-            if (loadingEl) loadingEl.style.display = 'none';
+            setEnhanceLoadingProgress(100, 'Загрузка результата...');
             resolve(s);
           }
           else if (s.status === 'error') {

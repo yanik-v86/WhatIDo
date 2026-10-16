@@ -1592,8 +1592,7 @@ async function pollAiResult() {
       };
       img.onerror = () => showEnhanceResult(true);
       img.src = API + data.photo_path;
-      const loadingEl = document.getElementById('enhanceLoading');
-      if (loadingEl) loadingEl.style.display = 'none';
+      setEnhanceLoadingProgress(100, 'Загрузка результата...');
       showToast('ИИ результат готов');
       return;
     }

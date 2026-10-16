@@ -23,36 +23,49 @@
     }
   }
 
+  function fbAuthorHtml(f) {
+    const name = String(f.author_name || f.author_username || '').trim();
+    if (!name) return '';
+    const av = f.author_avatar
+      ? `<span class="fb-author-av"><img src="${escapeHtml(thumbSrc(f.author_avatar))}" alt="" loading="lazy"></span>`
+      : `<span class="fb-author-av">${escapeHtml(name.charAt(0).toUpperCase())}</span>`;
+    return `<span class="fb-author" title="Автор отзыва: ${escapeHtml(name)}">${av}<span class="fb-author-name">${escapeHtml(name)}</span></span>`;
+  }
+
   function fbItemHtml(f) {
     const text = (f.text||'').trim();
     const del = f.deleted_at ? ' style="opacity:.5"' : '';
     const day = fmtDay(f.feedback_date);
     const hasAiInfo = f.ai_status !== 'none' || !!f.ai_prompt;
-    const aiMade = f.ai_status === 'done' ? ' fb-ai-made' : '';
-    return `<div class="lesson-item feedback-item${aiMade}" data-id="${f.id}"${del}>
-      <div class="lesson-item-head">
-        <span class="lesson-author">${escapeHtml(f.group_name||'')}</span>
-        <span class="lesson-when">${fmtDate(f.feedback_date)}${day ? ` · ${day}` : ''}</span>
-        ${f.deleted_at ? '<span class="lesson-badge">Удалён</span>' : ''}
-        ${aiBadge(f.ai_status)}
-        ${f.sent_at ? '<span class="ai-badge ai-badge-sent">Отправлено</span>' : ''}
-        <div class="lesson-actions">
-          ${hasAiInfo ? `<button type="button" class="btn-link" data-aiinfo="${f.id}">ИИ-запрос</button>` : ''}
+    const aiDone = f.ai_status === 'done';
+    const aiMade = aiDone ? ' fb-ai-made' : '';
+    const canWrite = !aiDone || f.author_id == null || isAdmin() || Number(f.author_id) === Number(currentUser && currentUser.id);
+    const actions = canWrite ? `${hasAiInfo ? `<button type="button" class="btn-link" data-aiinfo="${f.id}">AI</button>` : ''}
           ${f.ai_status === 'error' ? `<button type="button" class="btn-link" data-retry="${f.id}">Повторить</button>` : ''}
           ${f.deleted_at ? '' : `<button type="button" class="btn-link" data-sent="${f.id}">${f.sent_at ? 'Вернуть' : 'Отправлено'}</button>`}
           <button type="button" class="icon-btn" data-edit="${f.id}" title="Изменить"><i data-lucide="pencil"></i></button>
           <button type="button" class="icon-btn danger" data-del="${f.id}" title="${f.deleted_at ? 'Удалить навсегда' : 'Удалить'}"><i data-lucide="trash-2"></i></button>
-          ${f.deleted_at ? `<button type="button" class="btn-link" data-restore="${f.id}">Восстановить</button>` : ''}
-        </div>
-      </div>
-      ${(f.resident || f.topic) ? `<div class="fb-card-resident">
+          ${f.deleted_at ? `<button type="button" class="btn-link" data-restore="${f.id}">Восстановить</button>` : ''}` : '';
+    return `<div class="lesson-item feedback-item${aiMade}" data-id="${f.id}"${del}>
+      ${f.deleted_at ? `<div class="fb-card-meta"><span class="lesson-badge">Удалён</span></div>` : ''}
+      <div class="fb-card-resident">
         ${cardResidentPhoto(f.resident)}
         <div class="fb-card-info">
+          <div class="fb-card-group-row">
+            <span class="lesson-author">${escapeHtml(f.group_name||'')}</span>
+            <span class="lesson-when">${fmtDate(f.feedback_date)}${day ? ` · ${day}` : ''}</span>
+            ${actions ? `<div class="lesson-actions">${actions}</div>` : ''}
+          </div>
           ${f.resident ? `<div class="lesson-group">${escapeHtml(f.resident)}</div>` : ''}
           ${f.topic ? `<div class="lesson-topic">${escapeHtml(f.topic)}</div>` : ''}
         </div>
-      </div>` : ''}
+      </div>
       ${text ? `<div class="lesson-text">${escapeHtml(text)}</div>` : ''}
+      <div class="fb-card-foot">
+        ${aiBadge(f.ai_status)}
+        ${f.sent_at ? '<span class="ai-badge ai-badge-sent">Отправлено</span>' : ''}
+        ${aiMade ? fbAuthorHtml(f) : ''}
+      </div>
       <div class="fb-ai-pop" id="fbAiPop-${f.id}" hidden>${fbAiInfoHtml(f)}</div>
     </div>`;
   }

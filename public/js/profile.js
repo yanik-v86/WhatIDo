@@ -50,6 +50,8 @@
     modelAdd: document.getElementById('pfModelAdd'),
     modelCancel: document.getElementById('pfMCancel'),
     modelSave: document.getElementById('pfMSave'),
+    modelTest: document.getElementById('pfMTest'),
+    modelTestStatus: document.getElementById('pfMTestStatus'),
     mName: document.getElementById('pfMName'),
     mModel: document.getElementById('pfMModel'),
     mUrl: document.getElementById('pfMUrl'),
@@ -454,14 +456,39 @@
           <span class="sp-model-name">${escapeHtml(m.name)}${cur === m.id ? '<span class="sp-count">по умолчанию</span>' : ''}</span>
           <span class="sp-model-sub">${escapeHtml(m.model)}</span>
           <span class="sp-model-sub">${escapeHtml(m.base_url || '')}</span>
+          <span class="ai-test-status" data-mstat="${i}"></span>
         </div>
         <div class="sp-model-acts">
           ${cur === m.id ? '' : `<button type="button" class="btn-xs" data-mdefault="${i}" title="Сделать моделью по умолчанию"><i data-lucide="star"></i>По умолчанию</button>`}
+          <button type="button" class="btn-xs" data-mcheck="${i}" title="Проверить подключение"><i data-lucide="plug-zap"></i>Проверить</button>
           <button type="button" class="btn-xs" data-medit="${i}"><i data-lucide="pencil"></i>Изменить</button>
           <button type="button" class="btn-xs danger" data-mdel="${i}"><i data-lucide="trash-2"></i>Удалить</button>
         </div>
       </div>`).join('');
     renderIcons();
+  }
+
+  async function checkModel(model, statusEl, btn) {
+    if (!model || !statusEl) return;
+    const label = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.innerHTML = '<i data-lucide="plug-zap"></i>Проверка…'; renderIcons(); }
+    statusEl.textContent = 'Проверка…';
+    let html;
+    try {
+      const r = await fetch(`${API}/api/user-settings/models/test`, {
+        method: 'POST',
+        headers: { ...hdr(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model })
+      });
+      const d = await r.json().catch(() => ({}));
+      html = d.ok
+        ? `<span class="ok">✓ Работает (${escapeHtml(d.latency_ms)} мс)${d.sample ? ` — «${escapeHtml(d.sample)}»` : ''}</span>`
+        : `<span class="fail">✗ ${escapeHtml(d.error || 'Не удалось подключиться')}</span>`;
+    } catch (e) {
+      html = `<span class="fail">✗ ${escapeHtml(e.message || 'Сеть недоступна')}</span>`;
+    }
+    if (statusEl.isConnected) statusEl.innerHTML = html;
+    if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = label; renderIcons(); }
   }
 
   function clearModelErrors() {
@@ -870,12 +897,10 @@
     isPasswordVisible = !isPasswordVisible;
     els.passwordFields.style.display = isPasswordVisible ? '' : 'none';
     setIcon(els.togglePassword, isPasswordVisible ? 'lock-open' : 'lock');
-    if (!isPasswordVisible) {
-      els.oldPassword.value = '';
-      els.newPassword.value = '';
-      els.newPasswordConfirm.value = '';
-      setDirty('general', generalSnapshot() !== generalBaseline);
-    }
+    els.oldPassword.value = '';
+    els.newPassword.value = '';
+    els.newPasswordConfirm.value = '';
+    if (!isPasswordVisible) setDirty('general', generalSnapshot() !== generalBaseline);
   });
 
   els.btnCancel.addEventListener('click', () => { loadProfile(); });
@@ -911,9 +936,26 @@
   els.modelAdd.addEventListener('click', () => showModelForm(null));
   els.modelCancel.addEventListener('click', hideModelForm);
   els.modelSave.addEventListener('click', saveModelForm);
+  els.modelTest.addEventListener('click', () => {
+    const tok = els.mMaxTok.value.trim();
+    checkModel({
+      name: els.mName.value.trim() || 'Моя модель',
+      model: els.mModel.value.trim(),
+      base_url: els.mUrl.value.trim(),
+      api_key: els.mKey.value.trim(),
+      max_tokens: tok ? parseInt(tok, 10) : null
+    }, els.modelTestStatus, els.modelTest);
+  });
   els.modelsList.addEventListener('click', (e) => {
     const def = e.target.closest('[data-mdefault]');
     if (def) { makeDefaultModel(parseInt(def.dataset.mdefault, 10)); return; }
+    const chk = e.target.closest('[data-mcheck]');
+    if (chk) {
+      const row = chk.closest('.sp-model-row');
+      const m = myModels[parseInt(chk.dataset.mcheck, 10)];
+      if (row) checkModel(m, row.querySelector('.ai-test-status'), chk);
+      return;
+    }
     const ed = e.target.closest('[data-medit]');
     if (ed) { showModelForm(parseInt(ed.dataset.medit, 10)); return; }
     const del = e.target.closest('[data-mdel]');

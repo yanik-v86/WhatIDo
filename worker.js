@@ -1520,7 +1520,7 @@ function createNoteTitleWorker({ pool, getSetting, logAudit, aiUrl, model, defau
       const { rows } = await client.query(
         `SELECT id, user_id, note, tags
          FROM user_notes
-         WHERE ai_status = 'pending' AND title = ''
+         WHERE ai_status = 'pending' AND title = '' AND deleted_at IS NULL
          ORDER BY id ASC LIMIT 1 FOR UPDATE SKIP LOCKED`
       );
       if (!rows.length) {
@@ -1619,7 +1619,7 @@ function createNoteTitleWorker({ pool, getSetting, logAudit, aiUrl, model, defau
       `UPDATE user_notes SET
          title = CASE WHEN $1 <> '' THEN $1 ELSE title END,
          ai_status = $2, updated_at = now()
-       WHERE id = $3 AND ai_status = 'processing'`,
+       WHERE id = $3 AND ai_status = 'processing' AND deleted_at IS NULL`,
       [title || '', status, row.id]
     );
     attempts.delete(row.id);

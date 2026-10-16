@@ -74,6 +74,9 @@
 .sp-model-name{font-size:.9rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:7px}
 .sp-model-sub{font-size:.78rem;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sp-model-acts{display:flex;gap:6px;flex:none}
+.sp-model-info .ai-test-status{min-height:0}
+.sp-model-form .ai-test-status{margin-top:12px}
+.sp-model-acts button:disabled{opacity:.6;cursor:default}
 .sp-model-empty{font-size:.85rem;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:8px;padding:26px 16px;border:1px dashed var(--border);border-radius:12px;text-align:center}
 .sp-model-empty svg{width:22px;height:22px;color:var(--muted);opacity:.7}
 .sp-model-form{border:1px solid var(--border);border-radius:12px;background:var(--bg);padding:16px;margin-top:14px}
@@ -184,17 +187,17 @@
             <div class="sp-toggle-panel" id="passwordFields" style="display:none">
               <div class="sp-field">
                 <label>Текущий пароль</label>
-                <input type="password" id="pfOldPassword" placeholder="••••••••">
+                <input type="password" id="pfOldPassword" placeholder="••••••••" autocomplete="new-password" data-1p-ignore data-lpignore="true">
                 <div class="field-error" id="pfOldPasswordErr"></div>
               </div>
               <div class="sp-field">
                 <label>Новый пароль</label>
-                <input type="password" id="pfNewPassword" placeholder="•••••••• (минимум 6 символов)">
+                <input type="password" id="pfNewPassword" placeholder="•••••••• (минимум 6 символов)" autocomplete="new-password">
                 <div class="field-error" id="pfNewPasswordErr"></div>
               </div>
               <div class="sp-field">
                 <label>Повторите новый пароль</label>
-                <input type="password" id="pfNewPasswordConfirm" placeholder="••••••••">
+                <input type="password" id="pfNewPasswordConfirm" placeholder="••••••••" autocomplete="new-password">
                 <div class="field-error" id="pfNewPasswordConfirmErr"></div>
               </div>
               <div class="sp-hint">Пароль будет обновлён только при успешном сохранении</div>
@@ -261,7 +264,9 @@
                     <div class="field-error" id="pfMMaxTokErr"></div>
                   </div>
                 </div>
+                <div class="ai-test-status" id="pfMTestStatus"></div>
                 <div class="card-foot">
+                  <button type="button" class="btn-secondary" id="pfMTest"><i data-lucide="plug-zap"></i> Проверить</button>
                   <button type="button" class="btn-secondary" id="pfMCancel">Отмена</button>
                   <button type="button" class="btn-primary" id="pfMSave">Готово</button>
                 </div>

@@ -3,6 +3,7 @@
   const API = location.origin;
   let notes = [];
   let editingId = null;
+  let deletedMode = false;
   let dragId = null;
   let saving = false;
   const NOTE_COLORS = ['#2563eb', '#4f46e5', '#7c3aed', '#db2777', '#dc2626', '#ea580c', '#ca8a04', '#16a34a', '#0d9488', '#0891b2'];
@@ -21,7 +22,7 @@
   }
 
   function fmtTs(v) {
-    try { if (window.datetime && datetime.fmtDateTime) return datetime.fmtDateTime(v) || String(v); } catch (e) {}
+    try { if (typeof fmtDateTime === 'function') return fmtDateTime(v) || String(v); } catch (e) {}
     return String(v);
   }
 
@@ -40,32 +41,42 @@
       : generating
         ? '<span class="note-empty-note">Заголовок генерируется…</span>'
         : esc('Без заголовка');
-    return '<div class="note-card" data-id="' + n.id + '" style="--ncolor:' + color + '">' +
+    return '<div class="note-card' + (deletedMode ? ' note-card--deleted' : '') + '" data-id="' + n.id + '" style="--ncolor:' + color + '">' +
       '<div class="note-card-head">' +
-        '<span class="note-drag" draggable="true" title="Перетащите, чтобы изменить порядок">⠿</span>' +
-        '<div class="note-color-row" data-action="color" data-id="' + n.id + '">' +
-          '<input type="color" id="noteColorPicker-' + n.id + '" value="' + color + '" style="display:none">' +
-          '<span class="note-color-swatch" style="background:' + color + '" title="Изменить цвет"></span>' +
-        '</div>' +
+        (deletedMode ? '' :
+          '<span class="note-drag" draggable="true" title="Перетащите, чтобы изменить порядок">⠿</span>' +
+          '<div class="note-color-row" data-action="color" data-id="' + n.id + '">' +
+            '<input type="color" id="noteColorPicker-' + n.id + '" value="' + color + '" style="display:none">' +
+            '<span class="note-color-swatch" style="background:' + color + '" title="Изменить цвет"></span>' +
+          '</div>') +
         '<div class="note-card-title">' + titleHtml + '</div>' +
+        (deletedMode ? '<span class="note-del-badge">Удалено</span>' : '') +
         tagsHtml +
       '</div>' +
       '<div class="note-card-note">' + body + '</div>' +
       '<div class="note-card-foot">' +
-        '<span class="note-card-time">' + esc(fmtTs(n.updated_at)) + '</span>' +
-        '<div class="note-card-actions">' +
-          '<button type="button" class="btn-link" data-action="edit" data-id="' + n.id + '">Изменить</button>' +
-          '<button type="button" class="btn-link danger" data-action="delete" data-id="' + n.id + '">Удалить</button>' +
-        '</div>' +
+        '<span class="note-card-time">' + (deletedMode ? 'Удалено: ' : '') + esc(fmtTs(deletedMode ? n.deleted_at : n.updated_at)) + '</span>' +
+        '<div class="note-card-actions">' + actionsHtml(n) + '</div>' +
       '</div>' +
     '</div>';
+  }
+
+  function actionsHtml(n) {
+    if (deletedMode) {
+      return '<button type="button" class="btn-link" data-action="restore" data-id="' + n.id + '">Восстановить</button>' +
+        '<button type="button" class="btn-link danger" data-action="permanent" data-id="' + n.id + '">Удалить навсегда</button>';
+    }
+    return '<button type="button" class="btn-link" data-action="edit" data-id="' + n.id + '">Изменить</button>' +
+      '<button type="button" class="btn-link danger" data-action="delete" data-id="' + n.id + '">Удалить</button>';
   }
 
   function renderNotes() {
     const el = document.getElementById('notesList');
     if (!el) return;
     if (!notes.length) {
-      el.innerHTML = '<div class="note-empty">Заметок пока нет. Нажмите «Новая заметка», чтобы создать первую заметку.</div>';
+      el.innerHTML = deletedMode
+        ? '<div class="note-empty">В корзине нет заметок</div>'
+        : '<div class="note-empty">Заметок пока нет. Нажмите «Новая заметка», чтобы создать первую заметку.</div>';
       return;
     }
     el.innerHTML = notes.map(noteCardHtml).join('');
@@ -196,7 +207,7 @@
   }
 
   async function removeNote(id) {
-    if (!confirm('Удалить эту заметку?')) return;
+    if (!confirm('Удалить эту заметку? Она переместится в корзину.')) return;
     let res;
     try {
       res = await fetch(API + '/api/notes/' + id, { method: 'DELETE', headers: hdr() });
@@ -211,7 +222,45 @@
     }
     notes = notes.filter(function (n) { return n.id !== id; });
     renderNotes();
-    showToast('Заметка удалена');
+    showToast('Заметка перемещена в корзину');
+  }
+
+  async function restoreNote(id) {
+    if (!confirm('Восстановить заметку из корзины?')) return;
+    let res;
+    try {
+      res = await fetch(API + '/api/notes/' + id + '/restore', { method: 'PUT', headers: hdr() });
+    } catch (e) {
+      showToast('Ошибка сети', true);
+      return;
+    }
+    const data = await res.json().catch(function () { return {}; });
+    if (!res.ok) {
+      showToast(data.error || 'Ошибка при восстановлении', true);
+      return;
+    }
+    notes = notes.filter(function (n) { return n.id !== id; });
+    renderNotes();
+    showToast('Заметка восстановлена');
+  }
+
+  async function permanentNote(id) {
+    if (!confirm('Удалить заметку навсегда? Действие необратимо.')) return;
+    let res;
+    try {
+      res = await fetch(API + '/api/notes/' + id + '/permanent', { method: 'DELETE', headers: hdr() });
+    } catch (e) {
+      showToast('Ошибка сети', true);
+      return;
+    }
+    const data = await res.json().catch(function () { return {}; });
+    if (!res.ok) {
+      showToast(data.error || 'Ошибка при удалении', true);
+      return;
+    }
+    notes = notes.filter(function (n) { return n.id !== id; });
+    renderNotes();
+    showToast('Заметка удалена навсегда');
   }
 
   function bindModal() {
@@ -253,6 +302,16 @@
         await removeNote(parseInt(delBtn.dataset.id, 10));
         return;
       }
+      const restoreBtn = e.target.closest('[data-action="restore"]');
+      if (restoreBtn) {
+        await restoreNote(parseInt(restoreBtn.dataset.id, 10));
+        return;
+      }
+      const permBtn = e.target.closest('[data-action="permanent"]');
+      if (permBtn) {
+        await permanentNote(parseInt(permBtn.dataset.id, 10));
+        return;
+      }
       const colorRow = e.target.closest('[data-action="color"]');
       if (colorRow) {
         const picker = document.getElementById('noteColorPicker-' + parseInt(colorRow.dataset.id, 10));
@@ -285,12 +344,21 @@
       }
       if (e.target.closest('#notesNewBtn')) openModal(null);
     });
+    const delToggle = document.getElementById('notesDeleted');
+    if (delToggle) {
+      delToggle.addEventListener('change', function () {
+        deletedMode = delToggle.checked;
+        const newBtn = document.getElementById('notesNewBtn');
+        if (newBtn) newBtn.style.display = deletedMode ? 'none' : '';
+        loadNotes();
+      });
+    }
   }
 
   async function loadNotes() {
     let res;
     try {
-      res = await fetch(API + '/api/notes', { headers: hdr() });
+      res = await fetch(API + '/api/notes' + (deletedMode ? '?deleted=1' : ''), { headers: hdr() });
     } catch (e) {
       showToast('Ошибка сети при загрузке заметок', true);
       return;

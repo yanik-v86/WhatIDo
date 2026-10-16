@@ -240,9 +240,12 @@ CREATE TABLE IF NOT EXISTS user_notes (
   sort_order INT NOT NULL DEFAULT 0,
   ai_status VARCHAR(20) NOT NULL DEFAULT 'none',
   created_at TIMESTAMPTZ DEFAULT now(),
-  updated_at TIMESTAMPTZ DEFAULT now()
+  updated_at TIMESTAMPTZ DEFAULT now(),
+  deleted_at TIMESTAMPTZ,
+  purge_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS idx_user_notes_pending ON user_notes(ai_status, id) WHERE ai_status = 'pending';
+CREATE INDEX IF NOT EXISTS idx_user_notes_deleted ON user_notes(deleted_at);
 
 CREATE TABLE IF NOT EXISTS bookmarks (
   id SERIAL PRIMARY KEY,

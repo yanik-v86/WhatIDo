@@ -595,6 +595,8 @@ function normalizeRestoreData(data) {
     ai_status: normalizeAiStatus(x.ai_status),
     created_at: optTs(x.created_at),
     updated_at: optTs(x.updated_at),
+    deleted_at: optTs(x.deleted_at),
+    purge_at: optTs(x.purge_at),
   }));
   const bookmarks = (data.bookmarks || []).map(x => ({
     id: reqInt(x.id),

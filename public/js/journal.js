@@ -483,6 +483,7 @@ function gridEntryHTML(e) {
       <button class="edit" data-report="${e.id}" title="Карточка отчёта"><i data-lucide="contact"></i></button>
       <button class="edit" data-edit="${e.id}" title="Редактировать"><i data-lucide="pencil"></i></button>
       ${mp ? `<button class="edit" data-enhance="${e.id}" title="Улучшить фото"><i data-lucide="sparkles"></i></button>` : ''}
+${mp ? `<button class="edit" data-cpuenhance="${e.id}" title="CPU-обработка фото"><i data-lucide="cpu"></i></button>` : ''}
       <button class="del" data-del="${e.id}" title="Удалить"><i data-lucide="trash-2"></i></button>
     </div>
   `;
@@ -508,6 +509,7 @@ function cardEntryHTML(e) {
           <button class="edit" data-report="${e.id}" title="Карточка отчёта"><i data-lucide="contact"></i></button>
           <button class="edit" data-edit="${e.id}" title="Редактировать"><i data-lucide="pencil"></i></button>
           ${mp ? `<button class="edit" data-enhance="${e.id}" title="Улучшить фото"><i data-lucide="sparkles"></i></button>` : ''}
+${mp ? `<button class="edit" data-cpuenhance="${e.id}" title="CPU-обработка фото"><i data-lucide="cpu"></i></button>` : ''}
           <button class="del" data-del="${e.id}" title="Удалить"><i data-lucide="trash-2"></i></button>
         </span>
       </div>
@@ -1342,6 +1344,744 @@ function closeEnhance() {
   enhanceAiResultPath = null;
   const loadingEl = document.getElementById('enhanceLoading');
   if (loadingEl) loadingEl.style.display = 'none';
+}
+
+let cpuEnhanceEntryId = null;
+let cpuEnhanceSaving = false;
+let cpuEnhanceAiJobId = null;
+let cpuEnhanceAiResultPath = null;
+let cpuEnhancePreviewUrl = '';
+let cpuEnhanceParamsTouched = false;
+let cpuEnhanceActiveKey = '';
+let cpuEnhanceDevice = { device: '', name: '', ready: false };
+let cpuEnhanceZoom = 1;
+let cpuEnhancePanX = 0;
+let cpuEnhancePanY = 0;
+let cpuEnhanceView = 'split';
+let cpuEnhanceBusy = false;
+let cpuEnhanceReturnFocus = null;
+
+const CPU_ENHANCE_SLIDERS = ['Quality', 'Clarity', 'Denoise', 'Sharp', 'Brightness', 'Contrast', 'Saturate', 'Warmth'];
+const CPU_ENHANCE_DEFAULTS = { Quality: 92, Clarity: 40, Denoise: 0, Sharp: 30, Brightness: 100, Contrast: 100, Saturate: 100, Warmth: 0 };
+const CPU_ENHANCE_PREVIEW_MAX_PX = 1400;
+
+function cpuEnhanceSliderLabel(k) {
+  const el = document.getElementById('cpuEnhance' + k);
+  if (!el) return '';
+  const v = parseInt(el.value, 10) || 0;
+  if (k === 'Warmth') return (v > 0 ? '+' : '') + v;
+  if (k === 'Quality') return v + '%';
+  return String(v);
+}
+
+function cpuEnhanceSyncSlider(k) {
+  const el = document.getElementById('cpuEnhance' + k);
+  if (!el) return;
+  const text = cpuEnhanceSliderLabel(k);
+  const out = document.getElementById('cpuEnhance' + k + 'Val');
+  if (out) out.textContent = text;
+  el.setAttribute('aria-valuetext', text);
+  const field = el.closest('.settings-field');
+  if (field) field.classList.toggle('is-changed', parseInt(el.value, 10) !== CPU_ENHANCE_DEFAULTS[k]);
+}
+
+function cpuEnhanceHasResult() {
+  const el = document.getElementById('cpuEnhanceResult');
+  return !!(el && el.getAttribute('src'));
+}
+
+function cpuEnhanceSetResultSrc(src) {
+  const el = document.getElementById('cpuEnhanceResult');
+  const empty = document.getElementById('cpuEnhanceEmpty');
+  if (el) {
+    if (src) el.src = src;
+    else el.removeAttribute('src');
+  }
+  const area = document.getElementById('cpuEnhanceCompare');
+  if (area) area.classList.toggle('no-result', !src);
+  if (empty) empty.hidden = !!src;
+  if (!src && cpuEnhanceView !== 'orig') cpuEnhanceSetView('split');
+}
+
+function cpuEnhanceSetError(msg) {
+  const box = document.getElementById('cpuEnhanceError');
+  const text = document.getElementById('cpuEnhanceErrorText');
+  if (text) text.textContent = msg || '';
+  if (box) box.hidden = !msg;
+}
+
+function cpuEnhanceClearError() {
+  cpuEnhanceSetError('');
+}
+
+function cpuEnhanceFocusables() {
+  const modal = document.getElementById('cpuEnhanceModal');
+  if (!modal) return [];
+  return [...modal.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')]
+    .filter(el => el.offsetParent !== null || el.id === 'cpuEnhanceCompare');
+}
+
+function cpuEnhanceReadParams() {
+  const get = id => document.getElementById('cpuEnhance' + id);
+  const num = id => parseInt(get(id).value, 10) || 0;
+  const mode = get('Mode').value;
+  const preset = mode === 'cpu' ? 'quality' : 'auto';
+  const params = {
+    preset,
+    scale: parseInt(get('Scale').value, 10) || 1,
+    quality: num('Quality'),
+    clarity: num('Clarity'),
+    denoise: num('Denoise'),
+    sharp: num('Sharp'),
+    brightness: num('Brightness'),
+    contrast: num('Contrast'),
+    saturate: num('Saturate'),
+    warmth: num('Warmth'),
+  };
+  return params;
+}
+
+async function cpuEnhanceProbeDevice() {
+  cpuEnhanceDevice = { device: '', name: '', ready: false };
+  try {
+    const res = await fetch(`${API}/api/photo-ai/health`, { headers: hdr() });
+    if (!res.ok) throw new Error('health ' + res.status);
+    const h = await res.json();
+    const dev = String(h && h.device ? h.device : '');
+    if (dev.startsWith('cuda')) cpuEnhanceDevice = { device: dev, name: String(h.device_name || 'GPU'), ready: true, gpu: true };
+    else if (dev === 'mps') cpuEnhanceDevice = { device: dev, name: String(h.device_name || 'Apple GPU'), ready: true, gpu: true };
+    else cpuEnhanceDevice = { device: dev || 'cpu', name: String((h && h.device_name) || 'CPU'), ready: false, gpu: false };
+  } catch (e) {
+    cpuEnhanceDevice = { device: 'cpu', name: 'CPU (фото-ИИ недоступно)', ready: false, gpu: false };
+  }
+  cpuEnhanceSetMode(cpuEnhanceDevice.gpu ? 'ai' : 'auto');
+  return cpuEnhanceDevice;
+}
+
+let cpuEnhanceBaseImg = null;
+let cpuEnhanceBaseKind = 'orig';
+
+function cpuEnhanceNum(id) {
+  const el = document.getElementById('cpuEnhance' + id);
+  return el ? parseInt(el.value, 10) || 0 : 0;
+}
+
+function cpuEnhanceWarmthFilter(v) {
+  if (!v) return '';
+  const t = Math.max(-100, Math.min(100, v)) / 100;
+  const sep = 'sepia(' + Math.round(Math.abs(t) * 0.7) + ')';
+  return t > 0 ? 'sepia(' + Math.round(t * 0.5) + ') hue-rotate(' + Math.round(-8 * t) + 'deg) saturate(' + (1 + t * 0.25) + ')' : sep + ' hue-rotate(' + Math.round(8 * Math.abs(t)) + 'deg) saturate(1.1)';
+}
+
+function cpuEnhanceUnsharpPass(ctx, w, h, amount) {
+  if (amount <= 0) return;
+  const img = ctx.getImageData(0, 0, w, h);
+  const src = img.data;
+  const out = new Uint8ClampedArray(src);
+  const row = w * 4;
+  const a = Math.max(0, Math.min(1, (amount / 100) * 0.9));
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * row + x * 4;
+      for (let ch = 0; ch < 3; ch++) {
+        const c = src[i + ch];
+        const blur = (src[i - 4 + ch] + src[i + 4 + ch] + src[i - row + ch] + src[i + row + ch] + 2 * c) / 6;
+        out[i + ch] = c + (c - blur) * a * 2;
+      }
+    }
+  }
+  ctx.putImageData(new ImageData(out, w, h), 0, 0);
+}
+
+let cpuEnhanceDrawRaf = 0;
+
+function cpuEnhanceDrawLocal() {
+  if (cpuEnhanceDrawRaf) return;
+  cpuEnhanceDrawRaf = requestAnimationFrame(() => {
+    cpuEnhanceDrawRaf = 0;
+    cpuEnhanceDrawLocalNow();
+  });
+}
+
+function cpuEnhanceDrawLocalNow() {
+  const result = document.getElementById('cpuEnhanceResult');
+  if (!result || !cpuEnhanceBaseImg) return;
+  const img = cpuEnhanceBaseImg;
+  const scale = Math.min(1, CPU_ENHANCE_PREVIEW_MAX_PX / (img.naturalWidth || 1));
+  const w = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+  const h = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  const brightness = cpuEnhanceNum('Brightness');
+  const contrast = cpuEnhanceNum('Contrast');
+  const saturate = cpuEnhanceNum('Saturate');
+  const denoise = cpuEnhanceNum('Denoise');
+  const sharp = cpuEnhanceNum('Sharp');
+  const clarity = cpuEnhanceNum('Clarity');
+  const warmth = cpuEnhanceNum('Warmth');
+
+  const filters = [];
+  if (brightness !== 100) filters.push('brightness(' + (brightness / 100) + ')');
+  if (contrast !== 100) filters.push('contrast(' + (contrast / 100) + ')');
+  if (saturate !== 100) filters.push('saturate(' + (saturate / 100) + ')');
+  const wf = cpuEnhanceWarmthFilter(warmth);
+  if (wf) filters.push(wf);
+  ctx.filter = filters.join(' ') || 'none';
+  ctx.drawImage(img, 0, 0, w, h);
+  ctx.filter = 'none';
+
+  if (denoise > 0) {
+    medianFilterPass(ctx, w, h);
+    if (denoise > 70) medianFilterPass(ctx, w, h);
+  }
+  if (clarity > 0) cpuEnhanceUnsharpPass(ctx, w, h, clarity);
+  if (sharp > 0) sharpenPass(ctx, w, h, sharp);
+
+  const url = canvas.toDataURL('image/jpeg', Math.min(1, cpuEnhanceNum('Quality') / 100));
+  cpuEnhanceSetResultSrc(url);
+}
+
+function cpuEnhanceSetBaseImg(path) {
+  cpuEnhanceBaseImg = null;
+  cpuEnhanceBaseKind = 'orig';
+  const img = new Image();
+  img.onload = () => {
+    if (String(cpuEnhanceBaseKind) !== 'orig') return;
+    cpuEnhanceBaseImg = img;
+    cpuEnhanceDrawLocal();
+  };
+  img.onerror = () => { cpuEnhanceBaseImg = null; };
+  img.src = `${API}${path}`;
+}
+
+function cpuEnhanceAdoptPreviewAsBase() {
+  if (!cpuEnhancePreviewUrl) return;
+  const img = new Image();
+  img.onload = () => {
+    cpuEnhanceBaseImg = img;
+    cpuEnhanceBaseKind = 'preview';
+  };
+  img.onerror = () => {};
+  img.src = cpuEnhancePreviewUrl;
+}
+
+function cpuEnhanceLoadAiBase() {
+  if (!cpuEnhanceAiResultPath) return;
+  const img = new Image();
+  img.onload = () => {
+    cpuEnhanceBaseImg = img;
+    cpuEnhanceBaseKind = 'result';
+  };
+  img.onerror = () => {};
+  img.src = `${API}${cpuEnhanceAiResultPath}`;
+}
+
+function cpuEnhanceSetBase(src, kind) {
+  if (!src) return;
+  cpuEnhanceBaseImg = src;
+  cpuEnhanceBaseKind = kind === 'result' ? 'result' : 'orig';
+  cpuEnhanceDrawLocal();
+}
+
+function cpuEnhanceParamsKey() {
+  return JSON.stringify(cpuEnhanceReadParams());
+}
+
+function cpuEnhanceIsDirty() {
+  return cpuEnhanceActiveKey !== cpuEnhanceParamsKey();
+}
+
+function cpuEnhanceSyncPending() {
+  const dirty = cpuEnhanceIsDirty();
+  const ready = !!cpuEnhanceActiveKey;
+  const mode = (document.getElementById('cpuEnhanceMode') || {}).value || 'auto';
+  const status = document.getElementById('cpuEnhanceStatus');
+  const text = document.getElementById('cpuEnhanceStatusText');
+  if (status) {
+    status.classList.toggle('is-dirty', dirty && ready);
+    status.classList.toggle('is-ok', ready && !dirty);
+    status.classList.toggle('is-idle', !ready);
+  }
+  if (text) {
+    if (!ready) text.textContent = 'Результата пока нет — настройте параметры и нажмите «Активировать»';
+    else if (dirty) text.textContent = 'Параметры изменены — результат устарел, нажмите «Активировать»';
+    else text.textContent = 'Результат готов — можно сохранять';
+  }
+  const applyBtn = document.getElementById('cpuEnhanceApplyBtn');
+  if (applyBtn) {
+    applyBtn.disabled = cpuEnhanceBusy || !ready || dirty;
+    applyBtn.title = !ready
+      ? 'Сначала получите результат — «Активировать»'
+      : dirty ? 'Параметры изменены: обновите результат через «Активировать»' : 'Сохранить результат к записи';
+  }
+  const activateBtn = document.getElementById('cpuEnhanceActivateBtn');
+  if (activateBtn) {
+    activateBtn.disabled = cpuEnhanceBusy;
+    activateBtn.classList.toggle('attention', dirty && ready && !cpuEnhanceBusy);
+  }
+  const previewBtn = document.getElementById('cpuEnhancePreviewBtn');
+  if (previewBtn) {
+    const cpuOnly = mode === 'cpu';
+    previewBtn.disabled = cpuEnhanceBusy || !cpuOnly;
+    previewBtn.title = cpuOnly
+      ? 'Серверный предпросмотр текущих параметров'
+      : 'Превью доступно только в режиме CPU — в режиме GPU жмите «Активировать»';
+  }
+  const autoBtn = document.getElementById('cpuEnhanceAutoBtn');
+  if (autoBtn) autoBtn.disabled = cpuEnhanceBusy;
+  const resetBtn = document.getElementById('cpuEnhanceResetBtn');
+  if (resetBtn) resetBtn.disabled = cpuEnhanceBusy;
+}
+
+function cpuEnhanceMarkApplied() {
+  cpuEnhanceActiveKey = cpuEnhanceParamsKey();
+  cpuEnhanceSyncPending();
+}
+
+function cpuEnhanceMarkCleared() {
+  cpuEnhanceActiveKey = '';
+  cpuEnhanceSyncPending();
+}
+
+function cpuEnhanceApplySuggested(s) {
+  const set = (id, v) => {
+    const el = document.getElementById('cpuEnhance' + id);
+    if (!el) return;
+    el.value = Math.max(parseInt(el.min, 10), Math.min(parseInt(el.max, 10), Math.round(v)));
+    cpuEnhanceSyncSlider(id);
+  };
+  if (!s) return;
+  if (s.clarity !== undefined) set('Clarity', s.clarity);
+  if (s.denoise !== undefined) set('Denoise', s.denoise);
+  if (s.sharp !== undefined) set('Sharp', s.sharp);
+  if (s.brightness !== undefined) set('Brightness', s.brightness);
+  if (s.contrast !== undefined) set('Contrast', s.contrast);
+  if (s.saturate !== undefined) set('Saturate', s.saturate);
+}
+
+function cpuEnhanceResetSliders(resetMode) {
+  CPU_ENHANCE_SLIDERS.forEach(k => {
+    const el = document.getElementById('cpuEnhance' + k);
+    if (!el) return;
+    el.value = CPU_ENHANCE_DEFAULTS[k];
+    cpuEnhanceSyncSlider(k);
+  });
+  const scale = document.getElementById('cpuEnhanceScale');
+  if (scale) scale.value = '1';
+  if (resetMode) cpuEnhanceSetMode('auto');
+}
+
+const CPU_ENHANCE_INFO_FMT = {
+  'Среднее': v => Math.round(v) + ' / 255',
+  'Контраст': v => Math.round(v),
+  'Резкость': v => Number(v).toFixed(1),
+};
+
+function cpuEnhanceInfoValue(key, value) {
+  const fmt = CPU_ENHANCE_INFO_FMT[key];
+  const n = Number(value);
+  if (fmt && Number.isFinite(n)) return fmt(n);
+  return String(value);
+}
+
+function cpuEnhanceSetInfo(analyze, extra) {
+  const box = document.getElementById('cpuEnhanceInfo');
+  if (!box) return;
+  const items = [];
+  if (analyze) {
+    items.push(['Размер', `${analyze.width}×${analyze.height}`]);
+    items.push(['Среднее', analyze.mean]);
+    items.push(['Контраст', analyze.stdev]);
+    items.push(['Резкость', analyze.sharpness]);
+  }
+  if (extra) items.push(...extra);
+  box.innerHTML = items.map(([k, v]) => {
+    const wide = String(v).length > 22 ? ' is-wide' : '';
+    return `<span class="cpu-enhance-chip${wide}">${esc(k)}: <b>${esc(cpuEnhanceInfoValue(k, v))}</b></span>`;
+  }).join('');
+}
+
+function cpuEnhanceSetLoading(on, text, progress) {
+  const el = document.getElementById('cpuEnhanceLoading');
+  const t = document.getElementById('cpuEnhanceLoadingText');
+  const track = document.getElementById('cpuEnhanceProgress');
+  const bar = document.getElementById('cpuEnhanceProgressBar');
+  const modal = document.getElementById('cpuEnhanceModal');
+  if (!el) return;
+  el.style.display = on ? '' : 'none';
+  if (modal) modal.setAttribute('aria-busy', on ? 'true' : 'false');
+  if (t && text) t.textContent = text;
+  if (track) track.hidden = !on;
+  if (bar) {
+    if (!on) {
+      bar.classList.remove('indeterminate');
+      bar.style.width = '0%';
+    } else if (typeof progress === 'number') {
+      bar.classList.remove('indeterminate');
+      bar.style.width = Math.max(2, Math.min(100, progress)) + '%';
+    } else {
+      bar.classList.add('indeterminate');
+    }
+  }
+  cpuEnhanceSetBusy(!!on);
+}
+
+function cpuEnhanceSetBusy(on) {
+  cpuEnhanceBusy = !!on;
+  CPU_ENHANCE_SLIDERS.forEach(k => {
+    const el = document.getElementById('cpuEnhance' + k);
+    if (el) el.disabled = cpuEnhanceBusy;
+  });
+  const mode = document.getElementById('cpuEnhanceMode');
+  const scale = document.getElementById('cpuEnhanceScale');
+  if (scale) scale.disabled = cpuEnhanceBusy;
+  if (mode) mode.disabled = cpuEnhanceBusy;
+  document.querySelectorAll('#cpuEnhanceModeGroup button[data-cpu-mode]').forEach(b => { b.disabled = cpuEnhanceBusy; });
+  cpuEnhanceSyncPending();
+}
+
+function cpuEnhanceSetClip(pct) {
+  const top = document.getElementById('cpuEnhanceTop');
+  const divider = document.getElementById('cpuEnhanceDivider');
+  if (!top || !divider) return;
+  const v = Math.max(0, Math.min(100, pct));
+  top.style.clipPath = `inset(0 0 0 ${v}%)`;
+  divider.style.left = `${v}%`;
+}
+
+function cpuEnhanceSetMode(mode) {
+  const m = mode === 'ai' || mode === 'cpu' ? mode : 'auto';
+  const sel = document.getElementById('cpuEnhanceMode');
+  if (sel) sel.value = m;
+  const gpuMode = m === 'ai' || m === 'auto';
+  const gpuActive = gpuMode && !!cpuEnhanceDevice.gpu;
+  document.querySelectorAll('#cpuEnhanceModeGroup button[data-cpu-mode]').forEach(b => {
+    const on = b.dataset.cpuMode === m;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  const note = document.getElementById('cpuEnhanceGpuNote');
+  if (note) note.hidden = !gpuActive;
+  const badge = document.getElementById('cpuEnhanceEngineBadge');
+  if (badge) {
+    badge.classList.toggle('is-gpu', gpuActive);
+    badge.classList.toggle('is-cpu', m === 'cpu');
+    badge.classList.toggle('is-warn', !gpuActive && m !== 'cpu');
+    if (m === 'cpu') badge.textContent = 'CPU · ' + (cpuEnhanceDevice.name || 'пайплайн');
+    else if (gpuActive) badge.textContent = 'GPU · ' + (cpuEnhanceDevice.name || 'photo-ai');
+    else if (m === 'ai') badge.textContent = 'GPU недоступен';
+    else badge.textContent = 'GPU недоступен → CPU';
+  }
+  if (gpuActive && cpuEnhanceBaseKind === 'orig' && cpuEnhanceBaseImg) cpuEnhanceDrawLocal();
+  cpuEnhanceSyncPending();
+}
+
+async function openCpuEnhance(id) {
+  const e = currentEntries.find(x => x.id === id);
+  if (!e) return;
+  const mp = mainPhotoPath(e);
+  if (!mp) { showToast('У записи нет фото'); return; }
+  cpuEnhanceReturnFocus = document.activeElement;
+  cpuEnhanceEntryId = id;
+  cpuEnhanceSaving = false;
+  cpuEnhanceAiJobId = null;
+  cpuEnhanceAiResultPath = null;
+  cpuEnhanceParamsTouched = false;
+  cpuEnhanceActiveKey = '';
+  cpuEnhanceSetBusy(false);
+  cpuEnhanceResetSliders(true);
+  cpuEnhanceSetClip(50);
+  cpuEnhanceResetZoom();
+  cpuEnhanceSetView('split');
+  const orig = document.getElementById('cpuEnhanceOrig');
+  if (orig) orig.src = `${API}${mp}`;
+  cpuEnhanceClearResult();
+  cpuEnhanceSetBaseImg(mp);
+  cpuEnhanceSetInfo(null, [['Движок', 'анализ…']]);
+  cpuEnhanceClearError();
+  const applyLabel = document.getElementById('cpuEnhanceApplyLabel');
+  if (applyLabel) applyLabel.textContent = 'Сохранить';
+  const restoreBtn = document.getElementById('cpuEnhanceRestoreBtn');
+  if (restoreBtn) restoreBtn.style.display = e.photo_original_path ? '' : 'none';
+  const context = document.getElementById('cpuEnhanceContext');
+  if (context) {
+    const parts = [e.student_name, e.group_name].filter(Boolean);
+    if (e.module_name) parts.push(e.module_name);
+    if (e.created_at) parts.push(fmtFull(e.created_at));
+    context.textContent = parts.join(' · ');
+  }
+  document.getElementById('cpuEnhanceModal').classList.add('open');
+  cpuEnhanceSetMode(cpuEnhanceDevice.gpu ? 'ai' : 'auto');
+  cpuEnhanceSyncPending();
+  renderIcons();
+  const compare = document.getElementById('cpuEnhanceCompare');
+  if (compare) compare.focus({ preventScroll: true });
+  cpuEnhanceProbeDevice();
+}
+
+function cpuEnhanceClearResult() {
+  if (cpuEnhancePreviewUrl) {
+    if (cpuEnhancePreviewUrl.startsWith('blob:')) URL.revokeObjectURL(cpuEnhancePreviewUrl);
+    cpuEnhancePreviewUrl = '';
+  }
+  cpuEnhanceSetResultSrc('');
+  cpuEnhanceMarkCleared();
+}
+
+async function cpuEnhanceAuto(showToastMsg) {
+  if (!cpuEnhanceEntryId || cpuEnhanceSaving) return;
+  cpuEnhanceClearError();
+  cpuEnhanceSetLoading(true, 'Анализ фото…');
+  try {
+    const res = await fetch(`${API}/api/entries/${cpuEnhanceEntryId}/photo/cpu-analyze`, {
+      method: 'POST',
+      headers: hdrJson(),
+      body: JSON.stringify({}),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Ошибка анализа');
+    const kept = cpuEnhanceParamsTouched;
+    if (!kept) cpuEnhanceApplySuggested(data.suggested);
+    cpuEnhanceSetInfo(data.analyze, [
+      ['Движок', 'CPU'],
+      ['ИИ доступен', data.ai_available ? 'да' : 'нет'],
+      kept ? ['Авто', 'не применён — есть ручные правки'] : null,
+    ].filter(Boolean));
+    if (showToastMsg) showToast(kept ? 'Авто-параметры рассчитаны, но ручные правки оставлены' : 'Параметры подобраны автоматически');
+    cpuEnhanceSyncPending();
+  } catch (e) {
+    cpuEnhanceSetError(e.message);
+    if (showToastMsg) showToast(e.message, true);
+  } finally {
+    cpuEnhanceSetLoading(false);
+  }
+}
+
+async function cpuEnhancePreview() {
+  if (!cpuEnhanceEntryId || cpuEnhanceSaving) return;
+  const m = document.getElementById('cpuEnhanceMode').value;
+  if (m === 'ai' || m === 'auto') {
+    showToast('Превью доступно только в режиме CPU');
+    return;
+  }
+  cpuEnhanceClearError();
+  cpuEnhanceSetLoading(true, 'Предпросмотр…');
+  try {
+    const res = await fetch(`${API}/api/entries/${cpuEnhanceEntryId}/photo/cpu-preview`, {
+      method: 'POST',
+      headers: hdrJson(),
+      body: JSON.stringify({ params: cpuEnhanceReadParams(), width: 720 }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Ошибка предпросмотра');
+    const bytes = Uint8Array.from(atob(data.image_base64), c => c.charCodeAt(0));
+    if (cpuEnhancePreviewUrl && cpuEnhancePreviewUrl.startsWith('blob:')) URL.revokeObjectURL(cpuEnhancePreviewUrl);
+    cpuEnhancePreviewUrl = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+    cpuEnhanceSetResultSrc(cpuEnhancePreviewUrl);
+    cpuEnhanceAdoptPreviewAsBase();
+    if (data.params) cpuEnhanceApplySuggested(data.params);
+    cpuEnhanceMarkApplied();
+    cpuEnhanceSetInfo(data.analyze, [['Превью', `${Math.round((data.bytes || 0) / 1024)} КБ`]]);
+  } catch (e) {
+    cpuEnhanceMarkCleared();
+    cpuEnhanceSetError(e.message);
+    showToast(e.message, true);
+  } finally {
+    cpuEnhanceSetLoading(false);
+  }
+}
+
+async function cpuEnhanceRunAi(entryId, mode) {
+  cpuEnhanceSetLoading(true, 'Постановка ИИ-задачи…', 12);
+  const res = await fetch(`${API}/api/entries/${entryId}/photo/enhance-cpu`, {
+    method: 'POST',
+    headers: hdrJson(),
+    body: JSON.stringify({ mode: mode === 'auto' ? 'auto' : 'ai', params: cpuEnhanceReadParams(), face: 'face', face_model: 'gfpgan' }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Не удалось запустить ИИ');
+  if (!data.jobId) throw new Error('ИИ-задача не создана');
+  cpuEnhanceAiJobId = data.jobId;
+  cpuEnhanceSetInfo(null, [['Движок', 'ИИ / photo-ai'], ['Задача', `#${data.jobId}`]]);
+  const done = await cpuEnhancePollAi(entryId, data.jobId);
+  cpuEnhanceAiResultPath = done.photo_path || '';
+  if (cpuEnhanceAiResultPath) {
+    cpuEnhanceSetResultSrc(`${API}${cpuEnhanceAiResultPath}`);
+    cpuEnhanceLoadAiBase();
+    cpuEnhanceSetView('result');
+  }
+  cpuEnhanceMarkApplied();
+  cpuEnhanceSetInfo(null, [['Движок', 'ИИ / photo-ai'], ['Задача', `#${data.jobId}`]]);
+}
+
+async function cpuEnhanceRun() {
+  if (!cpuEnhanceEntryId || cpuEnhanceSaving) return;
+  const mode = document.getElementById('cpuEnhanceMode').value;
+  const entryId = cpuEnhanceEntryId;
+  if (mode === 'ai' || mode === 'auto') {
+    cpuEnhanceSaving = true;
+    cpuEnhanceClearError();
+    let fellBack = false;
+    try {
+      await cpuEnhanceRunAi(entryId, mode);
+    } catch (e) {
+      if (mode === 'auto') {
+        fellBack = true;
+        cpuEnhanceFallbackCpu(e.message);
+      } else {
+        cpuEnhanceMarkCleared();
+        cpuEnhanceSetError(e.message);
+        showToast(e.message, true);
+      }
+    } finally {
+      cpuEnhanceSaving = false;
+      if (!fellBack) cpuEnhanceSetLoading(false);
+    }
+    return;
+  }
+  await cpuEnhancePreview();
+}
+
+function cpuEnhanceFallbackCpu(reason) {
+  cpuEnhanceDevice = { device: 'cpu', name: 'CPU (GPU недоступен)', ready: false, gpu: false };
+  cpuEnhanceSetMode('cpu');
+  showToast('GPU недоступен, переключаюсь на CPU');
+  cpuEnhanceSetInfo(null, [['Причина', reason || 'GPU недоступен'], ['Движок', 'CPU']]);
+  cpuEnhanceSaving = false;
+  cpuEnhancePreview();
+}
+
+async function cpuEnhanceApply() {
+  if (!cpuEnhanceEntryId || cpuEnhanceSaving) return;
+  const mode = document.getElementById('cpuEnhanceMode').value;
+  if (cpuEnhanceIsDirty()) {
+    showToast('Параметры изменены — сначала обновите результат через «Активировать»', true);
+    return;
+  }
+  if (!cpuEnhanceActiveKey) {
+    showToast('Сначала нажмите «Активировать», чтобы получить результат', true);
+    return;
+  }
+  cpuEnhanceSaving = true;
+  cpuEnhanceClearError();
+  let fellBack = false;
+  const applyLabel = document.getElementById('cpuEnhanceApplyLabel');
+  if (applyLabel) applyLabel.textContent = 'Сохраняю…';
+  cpuEnhanceSetBusy(true);
+  cpuEnhanceSetLoading(true, 'Сохранение результата…');
+  const entryId = cpuEnhanceEntryId;
+  try {
+    if (cpuEnhanceAiJobId) {
+      await cpuEnhanceApplyAi(entryId, cpuEnhanceAiJobId);
+      showToast(cpuEnhanceDevice.gpu ? 'ИИ-результат сохранён' : 'Результат сохранён');
+      closeCpuEnhance(true);
+      refreshEntryCard(entryId);
+      return;
+    }
+    const payload = {
+      mode,
+      params: cpuEnhanceReadParams(),
+      face: mode === 'cpu' ? 'off' : 'face',
+      face_model: 'gfpgan',
+    };
+    const res = await fetch(`${API}/api/entries/${entryId}/photo/enhance-cpu`, {
+      method: 'POST',
+      headers: hdrJson(),
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Ошибка обработки');
+    if (data.jobId) {
+      cpuEnhanceAiJobId = data.jobId;
+      await cpuEnhancePollAi(entryId, data.jobId);
+      await cpuEnhanceApplyAi(entryId, data.jobId);
+    } else {
+      showToast('Фото обработано');
+    }
+    closeCpuEnhance(true);
+    refreshEntryCard(entryId);
+  } catch (e) {
+    if (mode === 'auto' && /ИИ-обработка фото не настроена|503/i.test(e.message)) {
+      cpuEnhanceFallbackCpu(e.message);
+      fellBack = true;
+      return;
+    }
+    cpuEnhanceSetError(e.message);
+    showToast(e.message, true);
+  } finally {
+    cpuEnhanceSaving = false;
+    if (applyLabel) applyLabel.textContent = 'Сохранить';
+    if (!fellBack) {
+      cpuEnhanceSetLoading(false);
+      cpuEnhanceSetBusy(false);
+    }
+  }
+}
+
+function cpuEnhancePollAi(entryId, jobId) {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const tick = async () => {
+      if (done) return;
+      try {
+        const r = await fetch(`${API}/api/entries/${entryId}/photo/enhance-ai/${jobId}`, { headers: hdr() });
+        if (!r.ok) throw new Error('Ошибка опроса');
+        const s = await r.json();
+        if (done) return;
+        if (s.status === 'done') { done = true; clearInterval(t); resolve(s); return; }
+        if (s.status === 'error') { done = true; clearInterval(t); reject(new Error(s.error || 'Ошибка ИИ')); return; }
+        if (s.status === 'pending') cpuEnhanceSetLoading(true, 'В очереди — ждём свободный воркер', 18);
+        else cpuEnhanceSetLoading(true, 'ИИ обрабатывает фото…', 62);
+      } catch (e) {
+        done = true;
+        clearInterval(t);
+        reject(e);
+      }
+    };
+    const t = setInterval(tick, 1200);
+    tick();
+  });
+}
+
+async function cpuEnhanceApplyAi(entryId, jobId) {
+  cpuEnhanceSetLoading(true, 'Сохранение результата…', 88);
+  const res = await fetch(`${API}/api/entries/${entryId}/photo/jobs/${jobId}/apply`, { method: 'POST', headers: hdr() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Ошибка применения ИИ-результата');
+  cpuEnhanceAiJobId = null;
+  cpuEnhanceAiResultPath = null;
+}
+
+function closeCpuEnhance(force) {
+  if (!force && cpuEnhanceActiveKey && cpuEnhanceIsDirty()) {
+    if (!confirm('Параметры изменены, результат не сохранён. Закрыть без сохранения?')) return;
+  }
+  if (cpuEnhancePreviewUrl) {
+    if (cpuEnhancePreviewUrl.startsWith('blob:')) URL.revokeObjectURL(cpuEnhancePreviewUrl);
+    cpuEnhancePreviewUrl = '';
+  }
+  if (cpuEnhanceAiJobId && cpuEnhanceEntryId) {
+    const entryId = cpuEnhanceEntryId;
+    const jobId = cpuEnhanceAiJobId;
+    cpuEnhanceAiJobId = null;
+    fetch(`${API}/api/entries/${entryId}/photo/jobs/${jobId}/reject`, { method: 'POST', headers: hdr() }).catch(() => {});
+  }
+  cpuEnhanceAiResultPath = null;
+  const modal = document.getElementById('cpuEnhanceModal');
+  if (modal) modal.classList.remove('open');
+  cpuEnhanceEntryId = null;
+  cpuEnhanceSaving = false;
+  cpuEnhanceSetBusy(false);
+  cpuEnhanceClearResult();
+  cpuEnhanceResetZoom();
+  cpuEnhanceSetView('split');
+  cpuEnhanceClearError();
+  const restore = cpuEnhanceReturnFocus;
+  cpuEnhanceReturnFocus = null;
+  if (restore && typeof restore.focus === 'function' && document.contains(restore)) restore.focus({ preventScroll: true });
 }
 
 function photoJobThumb(p) {
@@ -2215,6 +2955,8 @@ document.getElementById('grid').addEventListener('click', e => {
   if (ed) { openEdit(parseInt(ed.dataset.edit, 10)); return; }
   const en = e.target.closest('[data-enhance]');
   if (en) { openEnhance(parseInt(en.dataset.enhance, 10)); return; }
+   const ce = e.target.closest('[data-cpuenhance]');
+   if (ce) { openCpuEnhance(parseInt(ce.dataset.cpuenhance, 10)); return; }
   const dl = e.target.closest('[data-del]');
   if (dl) { delEntry(parseInt(dl.dataset.del, 10)); }
 });
@@ -2286,11 +3028,223 @@ async function applyPhotoJob(jobId) {
   }
 }
 document.getElementById('enhanceModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeEnhance(); });
-document.getElementById('enhanceBrightness').addEventListener('input', scheduleEnhancePreview);
-document.getElementById('enhanceContrast').addEventListener('input', scheduleEnhancePreview);
-document.getElementById('enhanceSaturate').addEventListener('input', scheduleEnhancePreview);
-document.getElementById('enhanceDenoise').addEventListener('input', scheduleEnhancePreview);
-document.getElementById('enhanceSharp').addEventListener('input', scheduleEnhancePreview);
+document.getElementById('cpuEnhanceModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeCpuEnhance(); });
+document.getElementById('cpuEnhanceCancelBtn').addEventListener('click', () => closeCpuEnhance());
+document.getElementById('cpuEnhanceCloseX').addEventListener('click', () => closeCpuEnhance());
+document.getElementById('cpuEnhanceApplyBtn').addEventListener('click', cpuEnhanceApply);
+document.getElementById('cpuEnhancePreviewBtn').addEventListener('click', cpuEnhancePreview);
+document.getElementById('cpuEnhanceActivateBtn').addEventListener('click', cpuEnhanceActivate);
+document.getElementById('cpuZoomIn').addEventListener('click', () => cpuEnhanceZoomBy(1.25));
+document.getElementById('cpuZoomOut').addEventListener('click', () => cpuEnhanceZoomBy(1 / 1.25));
+document.getElementById('cpuZoomReset').addEventListener('click', cpuEnhanceResetZoom);
+document.getElementById('cpuEnhanceView').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-cpu-view]');
+  if (btn) cpuEnhanceSetView(btn.dataset.cpuView);
+});
+document.querySelector('.cpu-enhance-tools').addEventListener('pointerdown', e => e.stopPropagation());
+document.getElementById('cpuEnhanceAutoBtn').addEventListener('click', () => cpuEnhanceAuto(true));
+document.getElementById('cpuEnhanceResetBtn').addEventListener('click', () => {
+  if (cpuEnhanceBusy) return;
+  cpuEnhanceResetSliders(false);
+  cpuEnhanceClearError();
+  cpuEnhanceSetInfo(null, [['Параметры', 'сброшены к значениям по умолчанию']]);
+  if (cpuEnhanceBaseImg) cpuEnhanceDrawLocal();
+  cpuEnhanceSyncPending();
+  showToast('Параметры сброшены к значениям по умолчанию');
+});
+document.getElementById('cpuEnhanceModeGroup').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-cpu-mode]');
+  if (!btn || btn.disabled) return;
+  cpuEnhanceClearError();
+  cpuEnhanceSetMode(btn.dataset.cpuMode);
+});
+document.getElementById('cpuEnhanceModeGroup').addEventListener('keydown', e => {
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+  const group = document.getElementById('cpuEnhanceModeGroup');
+  const buttons = [...group.querySelectorAll('button[data-cpu-mode]')].filter(b => !b.disabled);
+  const at = buttons.indexOf(document.activeElement);
+  if (at < 0) return;
+  e.preventDefault();
+  const step = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
+  const next = buttons[(at + step + buttons.length) % buttons.length];
+  next.focus();
+  cpuEnhanceSetMode(next.dataset.cpuMode);
+});
+document.getElementById('cpuEnhanceScale').addEventListener('change', () => {
+  if (cpuEnhanceBaseImg) cpuEnhanceDrawLocal();
+  cpuEnhanceSyncPending();
+});
+document.getElementById('cpuEnhanceRestoreBtn').addEventListener('click', async () => {
+  if (!cpuEnhanceEntryId) return;
+  if (!confirm('Вернуть исходную фотографию?')) return;
+  try {
+    const res = await fetch(`${API}/api/entries/${cpuEnhanceEntryId}/photo/restore-original`, { method: 'POST', headers: hdr() });
+    if (!res.ok) throw new Error('Ошибка восстановления');
+    showToast('Оригинал возвращён');
+    const saved = cpuEnhanceEntryId;
+    closeCpuEnhance(true);
+    refreshEntryCard(saved);
+  } catch (e) { showToast(e.message, true); }
+});
+CPU_ENHANCE_SLIDERS.forEach(k => {
+  const el = document.getElementById('cpuEnhance' + k);
+  if (!el) return;
+  el.addEventListener('input', () => {
+    cpuEnhanceSyncSlider(k);
+    cpuEnhanceClearError();
+    if (k !== 'Quality') cpuEnhanceParamsTouched = true;
+    if (k !== 'Quality' && cpuEnhanceBaseImg) cpuEnhanceDrawLocal();
+    cpuEnhanceSyncPending();
+  });
+  el.addEventListener('dblclick', () => {
+    if (cpuEnhanceBusy) return;
+    el.value = CPU_ENHANCE_DEFAULTS[k];
+    cpuEnhanceSyncSlider(k);
+    cpuEnhanceParamsTouched = true;
+    if (k !== 'Quality' && cpuEnhanceBaseImg) cpuEnhanceDrawLocal();
+    cpuEnhanceSyncPending();
+  });
+});
+
+function cpuEnhanceApplyTransform() {
+  const t = `translate(${cpuEnhancePanX}px, ${cpuEnhancePanY}px) scale(${cpuEnhanceZoom})`;
+  const area = document.getElementById('cpuEnhanceCompare');
+  if (area) area.querySelectorAll('.cpu-enhance-layer').forEach(el => { el.style.transform = t; });
+  if (area) area.classList.toggle('zoomed', cpuEnhanceZoom > 1.001);
+}
+
+function cpuEnhanceClampPan() {
+  const area = document.getElementById('cpuEnhanceCompare');
+  if (!area) return;
+  const rect = area.getBoundingClientRect();
+  const minX = rect.width * (1 - cpuEnhanceZoom);
+  const minY = rect.height * (1 - cpuEnhanceZoom);
+  cpuEnhancePanX = Math.min(0, Math.max(minX, cpuEnhancePanX));
+  cpuEnhancePanY = Math.min(0, Math.max(minY, cpuEnhancePanY));
+}
+
+function cpuEnhanceSyncZoomLabel() {
+  const el = document.getElementById('cpuZoomLevel');
+  if (el) el.textContent = Math.round(cpuEnhanceZoom * 100) + '%';
+}
+
+function cpuEnhanceSetZoom(next, cx, cy) {
+  const area = document.getElementById('cpuEnhanceCompare');
+  if (!area) return;
+  const prev = cpuEnhanceZoom;
+  const clamped = Math.min(8, Math.max(1, next));
+  if (Math.abs(clamped - prev) < 0.001) { cpuEnhanceSyncZoomLabel(); return; }
+  const rect = area.getBoundingClientRect();
+  const px = typeof cx === 'number' ? cx : rect.width / 2;
+  const py = typeof cy === 'number' ? cy : rect.height / 2;
+  cpuEnhanceZoom = clamped;
+  cpuEnhancePanX = px - (px - cpuEnhancePanX) * (clamped / prev);
+  cpuEnhancePanY = py - (py - cpuEnhancePanY) * (clamped / prev);
+  cpuEnhanceClampPan();
+  cpuEnhanceApplyTransform();
+  cpuEnhanceSyncZoomLabel();
+}
+
+function cpuEnhanceZoomBy(factor) {
+  cpuEnhanceSetZoom(cpuEnhanceZoom * factor);
+}
+
+function cpuEnhanceResetZoom() {
+  cpuEnhanceZoom = 1;
+  cpuEnhancePanX = 0;
+  cpuEnhancePanY = 0;
+  cpuEnhanceApplyTransform();
+  cpuEnhanceSyncZoomLabel();
+}
+
+function cpuEnhanceSetView(view) {
+  const area = document.getElementById('cpuEnhanceCompare');
+  if (!area) return;
+  let next = ['orig', 'split', 'result'].includes(view) ? view : 'split';
+  if (next !== 'orig' && !cpuEnhanceHasResult()) next = 'split';
+  cpuEnhanceView = next;
+  area.classList.remove('view-orig', 'view-result');
+  if (cpuEnhanceView === 'orig') area.classList.add('view-orig');
+  if (cpuEnhanceView === 'result') area.classList.add('view-result');
+  cpuEnhanceSetClip(50);
+  const top = document.getElementById('cpuEnhanceTop');
+  if (top) top.style.clipPath = 'inset(0 0 0 50%)';
+  const divider = document.getElementById('cpuEnhanceDivider');
+  if (divider) divider.style.left = '50%';
+  const seg = document.getElementById('cpuEnhanceView');
+  if (seg) {
+    seg.querySelectorAll('button[data-cpu-view]').forEach(b => {
+      const on = b.dataset.cpuView === cpuEnhanceView;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  if (cpuEnhanceView === 'result' && cpuEnhanceZoom > 1.001) cpuEnhanceResetZoom();
+}
+
+(function initCpuEnhanceView() {
+  const area = document.getElementById('cpuEnhanceCompare');
+  if (!area) return;
+  let dragging = false;
+  let dividerDrag = false;
+  let lastX = 0;
+  let lastY = 0;
+  const moveClip = ev => {
+    const rect = area.getBoundingClientRect();
+    cpuEnhanceSetClip(((ev.clientX - rect.left) / rect.width) * 100);
+  };
+  const inTools = ev => !!(ev.target && ev.target.closest && ev.target.closest('.cpu-enhance-tools'));
+  area.addEventListener('pointerdown', ev => {
+    if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+    if (inTools(ev)) return;
+    dividerDrag = !!ev.target.closest('#cpuEnhanceDivider') && cpuEnhanceView === 'split' && cpuEnhanceHasResult();
+    dragging = true;
+    lastX = ev.clientX;
+    lastY = ev.clientY;
+    area.setPointerCapture(ev.pointerId);
+    if (dividerDrag || (cpuEnhanceZoom <= 1.001 && cpuEnhanceView === 'split' && cpuEnhanceHasResult())) moveClip(ev);
+  });
+  area.addEventListener('wheel', ev => {
+    if (inTools(ev)) return;
+    if (!ev.ctrlKey && cpuEnhanceZoom <= 1.001) return;
+    ev.preventDefault();
+    const rect = area.getBoundingClientRect();
+    cpuEnhanceSetZoom(cpuEnhanceZoom * (ev.deltaY < 0 ? 1.15 : 1 / 1.15), ev.clientX - rect.left, ev.clientY - rect.top);
+  }, { passive: false });
+  area.addEventListener('pointermove', ev => {
+    if (!dragging) return;
+    if (dividerDrag) {
+      moveClip(ev);
+      return;
+    }
+    if (cpuEnhanceZoom > 1.001) {
+      area.classList.add('panning');
+      cpuEnhancePanX += ev.clientX - lastX;
+      cpuEnhancePanY += ev.clientY - lastY;
+      lastX = ev.clientX;
+      lastY = ev.clientY;
+      cpuEnhanceClampPan();
+      cpuEnhanceApplyTransform();
+    } else if (cpuEnhanceView === 'split' && cpuEnhanceHasResult()) {
+      moveClip(ev);
+    }
+  });
+  const endDrag = () => {
+    dragging = false;
+    dividerDrag = false;
+    area.classList.remove('panning');
+  };
+  area.addEventListener('pointerup', endDrag);
+  area.addEventListener('pointercancel', endDrag);
+  area.addEventListener('dblclick', ev => {
+    if (inTools(ev)) return;
+    cpuEnhanceResetZoom();
+  });
+})();
+
+function cpuEnhanceActivate() {
+  cpuEnhanceRun();
+}
 document.getElementById('aiAcceptBtn').addEventListener('click', acceptAiCorrect);
 document.getElementById('aiRejectBtn').addEventListener('click', closeAiCorrect);
 document.getElementById('aiCorrectModal').addEventListener('click', e => {
@@ -2330,8 +3284,35 @@ document.getElementById('videoClose').addEventListener('click', closeVideo);
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (document.getElementById('videoModal').classList.contains('open')) closeVideo();
+  if (document.getElementById('cpuEnhanceModal').classList.contains('open')) closeCpuEnhance();
 });
-
+document.addEventListener('keydown', e => {
+  if (!document.getElementById('cpuEnhanceModal').classList.contains('open')) return;
+  if (e.key === 'Tab') {
+    const items = cpuEnhanceFocusables();
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !items.includes(document.activeElement))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (document.activeElement === last || !items.includes(document.activeElement))) {
+      e.preventDefault();
+      first.focus();
+    }
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const tag = (e.target && e.target.tagName) || '';
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  if (cpuEnhanceBusy) return;
+  if (e.key === '+' || e.key === '=') { e.preventDefault(); cpuEnhanceZoomBy(1.25); return; }
+  if (e.key === '-' || e.key === '_') { e.preventDefault(); cpuEnhanceZoomBy(1 / 1.25); return; }
+  if (e.key === '0') { e.preventDefault(); cpuEnhanceResetZoom(); return; }
+  if (e.key === '1') { e.preventDefault(); cpuEnhanceSetView('orig'); return; }
+  if (e.key === '2') { e.preventDefault(); cpuEnhanceSetView('split'); return; }
+  if (e.key === '3') { e.preventDefault(); cpuEnhanceSetView('result'); }
+});
 document.addEventListener('click', e => {
   const v = e.target.closest('[data-video]');
   if (!v) return;

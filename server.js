@@ -11232,6 +11232,265 @@ app.post('/api/entries/:id/photo/enhance-ai', requireAuth, async (req, res) => {
   }
 });
 
+function cpuEnhanceDefaults() {
+  return {
+    preset: 'auto',
+    scale: 1,
+    clarity: 40,
+    denoise: 0,
+    sharp: 30,
+    brightness: 100,
+    contrast: 100,
+    saturate: 100,
+    warmth: 0,
+    quality: 92,
+  };
+}
+
+function cpuEnhanceLockFast(p) {
+  if (p.preset !== 'fast') return p;
+  p.clarity = 0;
+  p.warmth = 0;
+  p.saturate = 100;
+  p.contrast = 100;
+  p.brightness = 100;
+  return p;
+}
+
+function clampNum(v, min, max, def) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return def;
+  return Math.min(max, Math.max(min, n));
+}
+
+function cpuEnhanceParams(src) {
+  const d = cpuEnhanceDefaults();
+  const p = src && typeof src === 'object' && !Array.isArray(src) ? src : {};
+  const params = {
+    preset: ['auto', 'fast', 'quality'].includes(String(p.preset)) ? String(p.preset) : d.preset,
+    scale: clampNum(p.scale, 1, 2, d.scale),
+    clarity: clampNum(p.clarity, 0, 100, d.clarity),
+    denoise: clampNum(p.denoise, 0, 100, d.denoise),
+    sharp: clampNum(p.sharp, 0, 100, d.sharp),
+    brightness: clampNum(p.brightness, 40, 200, d.brightness),
+    contrast: clampNum(p.contrast, 40, 200, d.contrast),
+    saturate: clampNum(p.saturate, 0, 200, d.saturate),
+    warmth: clampNum(p.warmth, -100, 100, d.warmth),
+    quality: clampNum(p.quality, 70, 100, d.quality),
+  };
+  return cpuEnhanceLockFast(params);
+}
+
+async function cpuEnhanceAnalyze(srcPath) {
+  const base = sharp(srcPath).rotate();
+  const meta = await base.metadata();
+  const st = await base.stats();
+  const first = st.channels[0] || {};
+  let sharpness = 0;
+  try {
+    const w = 256;
+    const h = Math.max(1, Math.round((meta.height || 1) * w / (meta.width || 1)));
+    const { data } = await base.clone().resize(w, h, { fit: 'fill' }).greyscale().raw().toBuffer({ resolveWithObject: true });
+    let sum = 0;
+    let sumSq = 0;
+    for (let i = 1; i < data.length; i++) {
+      const d = data[i] - data[i - 1];
+      sum += d;
+      sumSq += d * d;
+    }
+    const n = data.length;
+    const mean = sum / n;
+    const variance = Math.max(0, sumSq / n - mean * mean);
+    sharpness = Math.sqrt(variance);
+  } catch (e) {}
+  return {
+    width: meta.width || 0,
+    height: meta.height || 0,
+    format: meta.format || 'jpeg',
+    mean: Math.round((first && first.mean) || 0),
+    stdev: Math.round((first && first.stdev) || 0),
+    shadow: Math.round((first && first.shadow) || 0),
+    highlight: Math.round((first && first.highlight) || 0),
+    isOpaque: st.isOpaque,
+    sharpness: Math.round(sharpness * 10) / 10,
+  };
+}
+
+function cpuEnhanceAutoTune(an) {
+  const out = { brightness: 100, contrast: 100, saturate: 100, clarity: 40, denoise: 0, sharp: 30 };
+  const mean = Number(an.mean) || 0;
+  const stdev = Number(an.stdev) || 0;
+  const sharp = Number(an.sharpness) || 0;
+  if (mean < 96) out.brightness = Math.min(150, Math.round(100 + (110 - mean) * 0.7));
+  else if (mean > 168) out.brightness = Math.max(65, Math.round(100 - (mean - 150) * 0.6));
+  if (stdev < 32) out.contrast = Math.min(140, Math.round(100 + (48 - stdev) * 0.9));
+  else if (stdev > 68) out.contrast = Math.max(75, Math.round(100 - (stdev - 68) * 0.9));
+  out.saturate = 105;
+  out.clarity = stdev < 40 ? 50 : 35;
+  if (sharp < 12) out.sharp = 45;
+  else if (sharp < 25) out.sharp = 32;
+  else out.sharp = 20;
+  if (stdev < 14) out.denoise = Math.min(55, Math.round((20 - stdev) * 4));
+  return out;
+}
+
+async function runCpuEnhance(srcPath, params) {
+  const p = cpuEnhanceParams(params);
+  let img = sharp(srcPath).rotate();
+  const meta = await img.metadata();
+  const maxSide = Math.max(meta.width || 0, meta.height || 0);
+  if (p.scale > 1 && maxSide > 0) {
+    img = img.resize({ width: Math.round((meta.width || 1) * p.scale), height: Math.round((meta.height || 1) * p.scale), kernel: 'lanczos3', fit: 'fill' });
+  }
+  if (p.denoise > 0) {
+    img = img.median(p.denoise > 70 ? 5 : 3);
+    img = img.blur(p.denoise > 70 ? 0.6 : 0.4);
+  }
+  if (p.clarity > 0) {
+    const scaleCap = Math.min(2, p.scale);
+    try {
+      img = img.clahe({
+        width: Math.max(64, Math.round(((meta.width || 800) * scaleCap) / 8)),
+        height: Math.max(64, Math.round(((meta.height || 600) * scaleCap) / 8)),
+        maxSlope: Math.max(1, Math.min(100, Math.round(1 + (p.clarity / 100) * 2.2))),
+      });
+    } catch (e) {
+      console.warn('clahe failed:', e.message);
+    }
+  }
+  img = img.modulate({ brightness: p.brightness / 100, saturation: p.saturate / 100 });
+  if (Math.abs(p.warmth) > 0.5) {
+    const t = p.warmth / 100;
+    img = t > 0
+      ? img.modulate({ brightness: p.brightness / 100, saturation: p.saturate / 100, tint: Math.min(1, t * 0.25) })
+      : img.tint({ r: 255, g: Math.round(255 - t * 12), b: Math.round(255 + t * 22) });
+  }
+  if (p.contrast !== 100) {
+    const a = p.contrast / 100;
+    img = img.linear(a, 128 * (1 - a));
+  }
+  if (p.sharp > 0) {
+    img = img.sharpen({ sigma: 0.4 + (p.sharp / 100) * 1.4, m1: 0, m2: 1 + p.sharp / 60 });
+  }
+  return { buffer: await img.jpeg({ quality: Math.round(p.quality), mozjpeg: true }).toBuffer(), params: p };
+}
+
+async function entryPhotoAccess(req, id) {
+  if (req.user.role === 'admin') return { ok: true };
+  const acc = await entryAccessible(req.user, id);
+  if (!acc.found) return { ok: false, status: 404, error: 'Not found' };
+  if (!acc.allowed) return { ok: false, status: 403, error: 'Нет доступа к этой записи' };
+  return { ok: true };
+}
+
+app.post('/api/entries/:id/photo/cpu-analyze', requireAuth, async (req, res) => {
+  const acc = await entryPhotoAccess(req, req.params.id);
+  if (!acc.ok) return res.status(acc.status).json({ error: acc.error });
+  try {
+    const { rows } = await pool.query('SELECT photo_path FROM entries WHERE id = $1', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'Запись не найдена' });
+    if (!rows[0].photo_path) return res.status(400).json({ error: 'У записи нет фото' });
+    const srcKey = storage.keyFromPath(rows[0].photo_path);
+    const srcPath = srcKey ? await storage.localize(srcKey) : null;
+    if (!srcPath) return res.status(400).json({ error: 'Файл фото не найден' });
+    const analyze = await cpuEnhanceAnalyze(srcPath);
+    res.json({ analyze, suggested: cpuEnhanceAutoTune(analyze), device: 'cpu', ai_available: !!PHOTO_AI_URL });
+  } catch (e) {
+    console.error('POST /api/entries/:id/photo/cpu-analyze:', e);
+    res.status(500).json({ error: 'Ошибка анализа фото' });
+  }
+});
+
+app.post('/api/entries/:id/photo/cpu-preview', requireAuth, async (req, res) => {
+  if (!sharp) return res.status(503).json({ error: 'sharp недоступен на сервере' });
+  const acc = await entryPhotoAccess(req, req.params.id);
+  if (!acc.ok) return res.status(acc.status).json({ error: acc.error });
+  try {
+    const { rows } = await pool.query('SELECT photo_path FROM entries WHERE id = $1', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'Запись не найдена' });
+    if (!rows[0].photo_path) return res.status(400).json({ error: 'У записи нет фото' });
+    const srcKey = storage.keyFromPath(rows[0].photo_path);
+    const srcPath = srcKey ? await storage.localize(srcKey) : null;
+    if (!srcPath) return res.status(400).json({ error: 'Файл фото не найден' });
+    const preview = cpuEnhanceParams(req.body && req.body.params);
+    const width = clampNum(req.body && req.body.width, 160, 1600, 640);
+    const analyze = await cpuEnhanceAnalyze(srcPath);
+    const full = await runCpuEnhance(srcPath, preview);
+    const buf = await sharp(full.buffer).resize({ width, withoutEnlargement: true }).jpeg({ quality: 78 }).toBuffer();
+    res.json({
+      ok: true,
+      image_base64: buf.toString('base64'),
+      params: full.params,
+      analyze,
+      bytes: full.buffer.length,
+      engine: 'cpu-classic',
+      ai_available: !!PHOTO_AI_URL,
+    });
+  } catch (e) {
+    console.error('POST /api/entries/:id/photo/cpu-preview:', e);
+    res.status(500).json({ error: 'Ошибка предпросмотра' });
+  }
+});
+
+app.post('/api/entries/:id/photo/enhance-cpu', requireAuth, async (req, res) => {
+  const acc = await entryPhotoAccess(req, req.params.id);
+  if (!acc.ok) return res.status(acc.status).json({ error: acc.error });
+  const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+  const mode = String(body.mode || 'auto').toLowerCase();
+  const { rows: cur } = await pool.query('SELECT photo_path FROM entries WHERE id = $1', [req.params.id]);
+  if (!cur.length) return res.status(404).json({ error: 'Запись не найдена' });
+  if (!cur[0].photo_path) return res.status(400).json({ error: 'У записи нет фото' });
+  const oldPath = cur[0].photo_path;
+  const wantAi = mode === 'ai' || (mode === 'auto' && PHOTO_AI_URL);
+  if (wantAi) {
+    if (!PHOTO_AI_URL) return res.status(503).json({ error: 'ИИ-обработка фото не настроена' });
+    const face = String(body.face || 'off').toLowerCase();
+    const parsed = parsePhotoAiRequest({ model: body.model, face, face_model: body.face_model, strength: body.strength });
+    if (parsed.error) return res.status(400).json({ error: parsed.error });
+    const cpuParams = cpuEnhanceParams(body.params);
+    const jobParams = { ...parsed.params, cpu: cpuParams };
+    try {
+      const { rows } = await pool.query(
+        `INSERT INTO photo_jobs (entry_id, action, status, params) VALUES ($1, $2, 'pending', $3) RETURNING id`,
+        [req.params.id, parsed.action, JSON.stringify(jobParams)]
+      );
+      if (photoWorker) photoWorker.notify();
+      await logAudit(req, 'entry.photo.enhance-cpu.queue', { entry_id: req.params.id, job_id: rows[0].id, mode, action: parsed.action });
+      return res.json({ jobId: rows[0].id, action: parsed.action, params: jobParams, engine: 'ai' });
+    } catch (e) {
+      console.error('POST /api/entries/:id/photo/enhance-cpu:', e);
+      return res.status(500).json({ error: 'Ошибка постановки задания' });
+    }
+  }
+  if (!sharp) return res.status(503).json({ error: 'sharp недоступен на сервере' });
+  try {
+    const params = cpuEnhanceParams(body.params);
+    if (params.preset === 'auto') {
+      const srcKey = storage.keyFromPath(oldPath);
+      const srcPath = srcKey ? await storage.localize(srcKey) : null;
+      if (srcPath) {
+        const auto = cpuEnhanceAutoTune(await cpuEnhanceAnalyze(srcPath));
+        if (body.params === undefined || body.params === null) Object.assign(params, auto);
+      }
+    }
+    const srcKey = storage.keyFromPath(oldPath);
+    const srcPath = srcKey ? await storage.localize(srcKey) : null;
+    if (!srcPath) return res.status(400).json({ error: 'Файл фото не найден' });
+    const result = await runCpuEnhance(srcPath, params);
+    const newName = crypto.randomBytes(12).toString('hex') + '.jpg';
+    const outPath = path.join(UPLOADS_DIR, newName);
+    await fs.promises.writeFile(outPath, result.buffer);
+    await storage.persist(newName, outPath);
+    const newPath = `/uploads/${newName}`;
+    await swapEntryPhotoFiles(req, req.params.id, oldPath, newPath, { action: 'enhance' });
+    await logAudit(req, 'entry.photo.enhance-cpu.apply', { entry_id: req.params.id, engine: 'cpu-classic', params });
+    res.json({ ok: true, photo_path: newPath, engine: 'cpu-classic', params, bytes: result.buffer.length });
+  } catch (e) {
+    console.error('POST /api/entries/:id/photo/enhance-cpu:', e);
+    res.status(500).json({ error: 'Ошибка обработки фото' });
+  }
+});
+
 app.get('/api/entries/:id/photo/enhance-ai/:jobId', requireAuth, async (req, res) => {
   try {
     if (req.user.role !== 'admin') {

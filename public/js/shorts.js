@@ -3,6 +3,12 @@ async function init() {
   buildSidebar('shorts');
 
   document.getElementById('addShortsBtn').addEventListener('click', () => openShortsModal(null));
+  document.getElementById('shortsViewToggle').addEventListener('click', e => {
+    const btn = e.target.closest('[data-mode]');
+    if (!btn) return;
+    setShortsViewMode(btn.dataset.mode);
+  });
+  syncShortsViewMode();
   document.getElementById('shortsCancel').addEventListener('click', closeModal);
   document.getElementById('shortsSave').addEventListener('click', saveShorts);
   document.getElementById('shortsClearBtn').addEventListener('click', resetShortsFilters);
@@ -91,11 +97,30 @@ let editingId = null;
 let shortsDelta = 0;
 let shortsGroups = [];
 const shortsRowsById = new Map();
+let shortsCompact = localStorage.getItem('shortsCompact') === '1';
+let shortsLastItems = [];
+let shortsLastDeleted = false;
 
 function setShortsDelta(value) {
   shortsDelta = (value === -1 || value === 1) ? value : 0;
   document.querySelectorAll('#shortsDeltaSeg [data-delta]').forEach(b => {
     b.classList.toggle('on', parseInt(b.dataset.delta, 10) === shortsDelta);
+  });
+}
+
+function setShortsViewMode(mode) {
+  const compact = mode === 'compact';
+  if (compact === shortsCompact) return;
+  shortsCompact = compact;
+  localStorage.setItem('shortsCompact', compact ? '1' : '0');
+  syncShortsViewMode();
+  renderShortsList(shortsLastItems, shortsLastDeleted);
+  renderIcons();
+}
+
+function syncShortsViewMode() {
+  document.querySelectorAll('#shortsViewToggle [data-mode]').forEach(b => {
+    b.classList.toggle('active', (b.dataset.mode === 'compact') === shortsCompact);
   });
 }
 
@@ -225,6 +250,8 @@ function highlight(text, term) {
 function renderShortsList(items, deletedMode) {
   const list = document.getElementById('shortsList');
   const empty = document.getElementById('shortsEmpty');
+  shortsLastItems = items;
+  shortsLastDeleted = !!deletedMode;
   shortsRowsById.clear();
   items.forEach(it => shortsRowsById.set(String(it.id), it));
   if (!items.length) {
@@ -245,6 +272,10 @@ function renderShortsList(items, deletedMode) {
   }
   empty.style.display = 'none';
   const term = document.getElementById('shortsSearch').value.trim();
+  if (shortsCompact) {
+    list.innerHTML = compactShortsListHtml(items, term);
+    return;
+  }
   list.innerHTML = items.map(s => {
     const delta = Number(s.delta || 0);
     const deltaBadge = delta > 0 ? '<span class="delta-badge plus">+1</span>'
@@ -277,6 +308,31 @@ function renderShortsList(items, deletedMode) {
         ${meta ? `<span class="lesson-author">${meta}</span>` : ''}
       </div>
     </div>`;
+  }).join('');
+}
+
+function compactShortsListHtml(items, term) {
+  const groups = [];
+  const byKey = new Map();
+  items.forEach(s => {
+    const date = s.lesson_date ? String(s.lesson_date).slice(0, 10) : '';
+    const topic = s.topic ? String(s.topic) : '';
+    const key = `${date} ${topic}`;
+    let rows = byKey.get(key);
+    if (!rows) { rows = []; byKey.set(key, rows); groups.push({ date, topic, rows }); }
+    rows.push(s);
+  });
+  return groups.map(g => {
+    const head = `<div class="lesson-topic shorts-compact-topic">
+      <span class="shorts-compact-date">${g.date ? fmtDateOnlyIso(g.date) : '—'}</span>
+      ${g.topic ? `<span class="shorts-compact-topic-name">${highlight(g.topic, term)}</span>` : ''}
+    </div>`;
+    const rows = g.rows.map(s => `<div class="shorts-compact-row" data-short-id="${s.id}">
+      <span class="shorts-compact-name">${highlight(s.resident || '', term)}</span>
+      <span class="shorts-compact-sep">-</span>
+      <span class="shorts-compact-text">${highlight(s.message || '', term)}</span>
+    </div>`).join('');
+    return `<div class="shorts-compact-group">${head}${rows}</div>`;
   }).join('');
 }
 

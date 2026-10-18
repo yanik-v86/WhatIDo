@@ -19,6 +19,14 @@
       <button class="btn-primary" id="addShortsBtn" type="button">
         <i data-lucide="plus" style="width:17px;height:17px;vertical-align:-3px"></i> Новое сообщение
       </button>
+      <div class="view-toggle" id="shortsViewToggle" title="Режим видимости списка">
+        <button type="button" data-mode="full" class="active">
+          <i data-lucide="file-text" style="width:15px;height:15px;vertical-align:-3px"></i> Полный
+        </button>
+        <button type="button" data-mode="compact">
+          <i data-lucide="eye" style="width:15px;height:15px;vertical-align:-3px"></i> Только ФИО и текст
+        </button>
+      </div>
     </div>
 
     <div class="filters" id="shortsFilters">
@@ -233,6 +241,16 @@
 .delta-badge.plus { background:rgba(22,163,74,.12);color:#16a34a }
 
 .shorts-lines-foot { display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap }
+
+#shortsViewToggle button { display:inline-flex;align-items:center;gap:6px;padding:10px 16px }
+.shorts-compact-group { display:flex;flex-direction:column;gap:6px }
+.shorts-compact-topic { display:flex;align-items:baseline;gap:8px;margin-top:4px }
+.shorts-compact-date { flex-shrink:0;background:color-mix(in srgb, var(--accent) 12%, transparent);color:var(--accent);border-radius:999px;padding:1px 9px;font-size:.72rem;font-weight:700;white-space:nowrap }
+.shorts-compact-topic-name { min-width:0;overflow-wrap:anywhere;word-break:break-word }
+.shorts-compact-row { display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-size:.9rem;line-height:1.55 }
+.shorts-compact-name { font-weight:700;white-space:nowrap }
+.shorts-compact-sep { color:var(--muted);font-weight:700 }
+.shorts-compact-text { min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word }
 
 .ai-suggestion { background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px;min-height:60px;max-height:250px;overflow:auto;white-space:pre-wrap;font-family:inherit;font-size:.88rem }
 @media(max-width:640px){

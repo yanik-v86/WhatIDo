@@ -102,6 +102,57 @@
 - [ ] Проверить SSE-стримы (notifications, chat, events).
 - [ ] Проверить storage: `migrate-to-s3.js --verify-only`.
 
+## Методология инкрементальной декомпозиции (чтобы не тратить токены)
+
+Цель: модель никогда не видит весь `server.js`. Переносим по одному домену за раз, маленькими коммитами.
+
+### 1. Не читать файл целиком — работать «окнами»
+- Искать только нужные строки: `grep -n "app\\.\\(get\\|post\\|put\\|delete\\)" server.js | grep entries`
+- Читать диапазоны: `sed -n '1200,1320p' server.js` или `read` с `offset/limit`.
+- Разведку делегировать субагенту: «найди все маршруты/функции, связанные с X, верни `путь:строка` + сигнатуры», без кода.
+
+### 2. Порядок переноса (от листьев к корню)
+1. Хелперы и middleware (`auth`, `tz`, `cache`, `storage`, validators).
+2. Инфраструктура (rate limiters, `safeUnlink`, `logAudit`, invalidation) → `lib/core.js`.
+3. По одному домену в порядке зависимостей: `groups` → `students` → `entries` → `files` → `feedbacks` → `lessons` → …
+4. Каждый домен — отдельный коммит.
+
+### 3. Шаблон одного шага (strangler fig)
+Для домена `X`:
+1. Субагент находит в `server.js` все строки, относящиеся к `X` (маршруты + хелперы + ensure-таблицы).
+2. Создать `lib/x.js` с `setupXRoutes(app, deps)`.
+3. Перенести **только** этот код (копировать диапазонами строк, не переписывать).
+4. В `server.js` заменить блок на:
+   ```js
+   const { setupXRoutes } = require('./lib/x');
+   setupXRoutes(app, { pool, cache, ... });
+   ```
+5. Проверки:
+   ```bash
+   node -c server.js && node -c lib/x.js
+   docker compose up -d --build app && docker compose logs --tail=50 app
+   node api.smoketest.js
+   ```
+6. Коммит: `git commit -m "refactor: extract X routes into lib/x.js"`.
+
+После каждого шага `server.js` остаётся рабочим — при поломке откатывается один коммит.
+
+### 4. Как не тратить токены
+- Один субагент = один домен. Не давать задачу «разберись во всём проекте».
+- Просить возвращать только `файл:строка` + сигнатуру + список зависимостей, не код.
+- Большие блоки переносить механически (copy range) через `sed`/`awk`, а не через модель.
+- Не загружать в контекст `worker.js`, `storage.js`, `redis.js` целиком — только нужные функции по имени.
+
+### 5. Практический старт
+```bash
+git checkout wip/server-modular
+# 1. субагент: "найди все маршруты /api/files и зависимые функции в server.js, верни строки"
+# 2. sed -n 'A,Bp' server.js > /tmp/files_block.txt
+# 3. перенести в lib/files.js, подключить в server.js
+# 4. node -c && docker build && smoketest
+# 5. git commit
+```
+
 ## Примечания
 
 - Не пушить в `master`/`main` до завершения Phase 5.

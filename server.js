@@ -49,7 +49,7 @@ const {
   notifyCatalog, notifyEntryCreated, ensureNotificationsTable, purgeOldNotifications,
   validTimezone, appTimezone, appTodayIso, appHour12, tzDayStart, tzDayEnd, tzWall, bindTz,
   entryAccessible, fixFilename, isImageName, isPlayableVideoName, cosineSimilarity, faceThreshold,
-} = require('./core');
+} = require('./lib/core');
 const {
   upload, adminUpload, uploadBackup, chatFilesUpload,
   safeUnlink, sweepOrphanedUploads,

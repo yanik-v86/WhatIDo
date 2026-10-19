@@ -282,18 +282,18 @@ function renderShortsList(items, deletedMode) {
       : delta < 0 ? '<span class="delta-badge minus">−1</span>' : '';
     const topic = s.topic ? `<div class="lesson-topic">${highlight(s.topic, term)}</div>` : '';
     const author = s.author_name || s.author_username || '';
+    const usageDate = s.used_at ? fmtDateOnlyIso(String(s.used_at).slice(0, 10)) : '';
     const usage = s.used
-      ? `<button type="button" class="usage-chip on" data-toggle-used title="Снять отметку об использовании"><i data-lucide="check-circle-2"></i> Использовано</button>`
+      ? `<button type="button" class="usage-chip on" data-toggle-used title="Снять отметку об использовании"><i data-lucide="check-circle-2"></i>${usageDate ? ` ${usageDate}` : ' Использовано'}</button>`
       : `<button type="button" class="usage-chip" data-toggle-used title="Отметить как использованное"><i data-lucide="circle"></i> Не использовано</button>`;
     const actions = deletedMode
       ? (isAdmin()
         ? '<button type="button" class="btn-link" data-restore>Восстановить</button><button type="button" class="btn-link danger" data-permanent>Удалить окончательно</button>'
         : '')
       : '<button type="button" class="btn-link" data-edit>Редактировать</button><button type="button" class="btn-link danger" data-del>В корзину</button>';
-    const meta = [
-      author ? `Автор: ${esc(author)}` : '',
-      s.used_at ? `использовано ${esc(String(s.used_at).slice(0, 10))}` : ''
-    ].filter(Boolean).join(' · ');
+    const authorHtml = author
+      ? `<span class="lesson-author" title="Автор: ${esc(author)}"><span class="lesson-author-av">${esc(author.charAt(0).toUpperCase())}</span><span class="lesson-author-name">${esc(author)}</span></span>`
+      : '';
     return `<div class="lesson-item shorts-item" data-short-id="${s.id}">
       <div class="lesson-item-head">
         <span class="lesson-group">${highlight(s.resident || '', term)}</span>
@@ -304,8 +304,8 @@ function renderShortsList(items, deletedMode) {
       ${topic}
       <div class="lesson-text">${highlight(s.message || '', term)}</div>
       <div class="shorts-author">
+        ${authorHtml}
         ${usage}
-        ${meta ? `<span class="lesson-author">${meta}</span>` : ''}
       </div>
     </div>`;
   }).join('');

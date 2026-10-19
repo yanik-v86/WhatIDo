@@ -279,6 +279,25 @@ async function main() {
       token, method: 'PUT', body: { topic: 'я'.repeat(301) },
     });
     ok('lesson-report: слишком длинная тема -> 400', tooLong.status === 400, { status: tooLong.status, error: tooLong.data && tooLong.data.error });
+
+    const badGroup = await api(`/api/lesson-reports/${withTopic.data.id}`, {
+      token, method: 'PUT', body: { group_id: 99999999 },
+    });
+    ok('lesson-report: смена группы на несуществующую -> 404', badGroup.status === 404, { status: badGroup.status, error: badGroup.data && badGroup.data.error });
+
+    const gid2 = lrGroups.data[1] && lrGroups.data[1].id;
+    if (gid2) {
+      await api(`/api/lesson-reports?group_id=${gid2}&date_from=2019-05-18&date_to=2019-05-18`, { token })
+        .then(r => (r.data.items || []).forEach(i => api(`/api/lesson-reports/${i.id}`, { token, method: 'DELETE' })));
+      const moved = await api(`/api/lesson-reports/${withTopic.data.id}`, {
+        token, method: 'PUT', body: { group_id: gid2 },
+      });
+      ok('lesson-report: смена группы при редактировании сохраняется',
+        moved.status === 200 && moved.data.group_id === gid2,
+        { status: moved.status, group_id: moved.data.group_id });
+    } else {
+      console.log('SKIP  lesson-report: смена группы — нет второй группы');
+    }
     await api(`/api/lesson-reports/${withTopic.data.id}`, { token, method: 'DELETE' });
 
     const versions = await api(`/api/lesson-reports/${plain.data.id}/versions`, { token });

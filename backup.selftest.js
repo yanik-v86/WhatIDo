@@ -58,6 +58,27 @@ ok('чужой префикс отклоняется', !isSafeUploadPath('/etc/p
 
 const base = { version: BACKUP_FORMAT_VERSION, groups: [], entries: [], users: [], branches: [] };
 
+const originals = normalizeRestoreData({
+  ...base,
+  entries: [{ id: 1, student_name: 'S', group_id: 1, description: 'd', photo_path: '/uploads/e.jpg', photo_original_path: '/uploads/.originals/e.jpg' }],
+  group_photos: [{ id: 1, group_id: 1, photo_path: '/uploads/g.jpg', photo_original_path: '/uploads/.originals/g.jpg' }],
+});
+ok('entries.photo_original_path принимает .originals',
+  originals.entries[0].photo_original_path === '/uploads/.originals/e.jpg', originals.entries[0]);
+ok('group_photos.photo_original_path принимает .originals',
+  originals.group_photos[0].photo_original_path === '/uploads/.originals/g.jpg', originals.group_photos[0]);
+const legacyOriginals = normalizeRestoreData({
+  ...base,
+  group_photos: [{ id: 1, group_id: 1, photo_path: '/uploads/g.jpg', photo_original_path: '/uploads/g-orig.jpg' }],
+});
+ok('group_photos.photo_original_path принимает старый плоский путь',
+  legacyOriginals.group_photos[0].photo_original_path === '/uploads/g-orig.jpg', legacyOriginals.group_photos[0]);
+const userAvatar = normalizeRestoreData({
+  ...base,
+  users: [{ id: 1, username: 'u', password_hash: 'h', avatar: '/uploads/avatar.jpg' }],
+});
+ok('users.avatar сохраняется', userAvatar.users[0].avatar === '/uploads/avatar.jpg', userAvatar.users[0]);
+
 const n = normalizeRestoreData({
   ...base,
   groups: [{ id: 1, name: 'G', deleted_at: '2026-01-02T03:04:05.000Z', purge_at: '2026-02-03T04:05:06.000Z' }],

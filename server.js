@@ -6246,8 +6246,8 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
     }
     for (const x of ndata.users) {
       await client.query(
-        'INSERT INTO users (id, username, password_hash, name, role, is_active, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-        [x.id, x.username, x.password_hash, x.name, x.role, x.is_active, x.created_at]
+        'INSERT INTO users (id, username, password_hash, name, avatar, role, is_active, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+        [x.id, x.username, x.password_hash, x.name, x.avatar, x.role, x.is_active, x.created_at]
       );
     }
     for (const x of (ndata.user_settings || [])) {

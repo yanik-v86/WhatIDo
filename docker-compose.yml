@@ -119,7 +119,7 @@ services:
     image: ${S3_IMAGE:-chrislusf/seaweedfs:latest}
     container_name: whatido-s3
     restart: unless-stopped
-    command: server -dir=/data -s3 -s3.port=9000
+    command: server -dir=/data -s3 -s3.port=9000 -volume.max=100
     environment:
       AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-whatido}
       AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-whatido-secret}

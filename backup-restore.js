@@ -3,6 +3,13 @@ const LESSON_REPORT_TEXT_MAX = 5000;
 const LESSON_REPORT_TOPIC_MAX = 300;
 const BACKUP_FORMAT_VERSION = 2;
 const BACKUP_MIN_FORMAT_VERSION = 1;
+const USER_SETTING_VALUE_MAX = {
+  feedback_prompt: 15000,
+  feedback_profile: 100,
+  feedback_models: 16000,
+  feedback_prompts: 320000,
+};
+const USER_SETTING_VALUE_MAX_DEFAULT = 320000;
 const BACKUP_TABLES = [
   'groups', 'students', 'entries', 'project_files', 'branches', 'users', 'user_branches',
   'user_settings', 'user_notes',
@@ -573,12 +580,16 @@ function normalizeRestoreData(data) {
     created_at: optTs(r.created_at),
     updated_at: optTs(r.updated_at),
   }));
-  const user_settings = (data.user_settings || []).map(x => ({
-    user_id: reqInt(x.user_id),
-    key: reqStr(x.key, 100),
-    value: optText(x.value, 16000),
-    updated_at: optTs(x.updated_at),
-  }));
+  const user_settings = (data.user_settings || []).map(x => {
+    const key = reqStr(x.key, 100);
+    const max = USER_SETTING_VALUE_MAX[key] || USER_SETTING_VALUE_MAX_DEFAULT;
+    return {
+      user_id: reqInt(x.user_id),
+      key,
+      value: optText(x.value, max),
+      updated_at: optTs(x.updated_at),
+    };
+  });
   const user_notes = (data.user_notes || []).map(x => ({
     id: reqInt(x.id),
     user_id: reqInt(x.user_id),

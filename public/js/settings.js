@@ -1096,8 +1096,9 @@ document.getElementById('restoreFile').addEventListener('change', async (e) => {
   if (!file) return;
   try {
     const ps = await (await fetch(`${API}/api/public-settings`)).json();
-    const maxMb = parseInt(ps.backup_upload_limit_mb, 10) || 500;
-    if (file.size > maxMb * 1024 * 1024) {
+    const limitMb = Number.parseInt(ps.backup_upload_limit_mb, 10);
+    const maxMb = Number.isFinite(limitMb) && limitMb > 0 ? limitMb : 0;
+    if (maxMb && file.size > maxMb * 1024 * 1024) {
       showError(`Архив ${(file.size / 1024 / 1024).toFixed(1)} МБ больше лимита ${maxMb} МБ`);
       e.target.value = '';
       return;

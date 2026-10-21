@@ -175,7 +175,7 @@ curl -N "$BASE/api/events?token=$TOKEN"
 
 - `requestTimeout = UPLOAD_REQUEST_TIMEOUT_MS`
 - `headersTimeout = UPLOAD_REQUEST_TIMEOUT_MS + 60000`
-- `UPLOAD_REQUEST_TIMEOUT_MS = Math.max(300000, env || UPLOAD_TOTAL_LIMIT_MB * 7500)` — дефолт 200 МБ → 1 500 000 мс, минимум 300 000 мс (5 мин) (`server.js:1172`).
+- `UPLOAD_REQUEST_TIMEOUT_MS = Math.max(300000, env || UPLOAD_TOTAL_LIMIT_MB * 7500)` — дефолт 200 МБ → 1 500 000 мс, минимум 300 000 мс (5 мин) (`server.js:1172`). Для восстановления таймаут дополнительно растягивается по `BACKUP_UPLOAD_LIMIT_MB * 7500`, а при `BACKUP_UPLOAD_LIMIT_MB=0` (без ограничения) — до 24 часов (`backupRequestTimeoutMs()`, `lib/restore.js`).
 
 ### Статика и файлы
 
@@ -574,7 +574,7 @@ MAX_TOTAL_UPLOAD_BYTES = UPLOAD_TOTAL_LIMIT_MB * 1024 * 1024
 - `Файл слишком большой (макс. ${UPLOAD_FILE_LIMIT_MB} МБ)` — при `err.code === 'LIMIT_FILE_SIZE'`
 - `Суммарный размер файлов слишком велик (макс. ${UPLOAD_TOTAL_LIMIT_MB} МБ)` — при превышении суммы
 
-Значения отдаются в `GET /api/public-settings` как `upload_file_limit_mb` и `upload_total_limit_mb` (строки, `server.js:2136-2137`). Лимит бэкапа отдельно: `BACKUP_UPLOAD_LIMIT_MB`, дефолт 500 (`server.js:2457`, `.env.example:5`).
+Значения отдаются в `GET /api/public-settings` как `upload_file_limit_mb` и `upload_total_limit_mb` (строки, `server.js:2136-2137`). Лимит бэкапа отдельно: `BACKUP_UPLOAD_LIMIT_MB`, дефолт `0` — без ограничения (`server.js:2457`, `.env.example:5`); `0` также отдаётся в `backup_upload_limit_mb`.
 
 ### Три конфигурации multer
 
@@ -1023,9 +1023,9 @@ off = parseInt(offset, 10); if (off > 0) { OFFSET $n }
 ### `POST /api/restore`
 
 - **Доступ:** `requireAdmin`.
-- **Тело:** `multipart/form-data`, поле файла — **`backup`** (`uploadBackup.single('backup')`); лимит `BACKUP_UPLOAD_LIMIT_MB` (env, дефолт 500); `fileFilter` пропускает только `.tar.gz|.tgz|.gz`.
+- **Тело:** `multipart/form-data`, поле файла — **`backup`** (`uploadBackup.single('backup')`); лимит `BACKUP_UPLOAD_LIMIT_MB` (env, дефолт `0` — без ограничения; положительное значение включает `limits.fileSize`); `fileFilter` пропускает только `.tar.gz|.tgz|.gz`.
 - **Ответ 200:** `{ ok: true, format_version, restored }`, где `restored` — счётчики из `restoredCounts(ndata)`.
-- **Ошибки:** 400 `{error:'backup file required'}`; 400 `{error:'Неверный файл бэкапа'}` (мусор / не распаковывается); 400 «Это архив скрипта scripts/backup.sh (db.sql.gz + _uploads) — восстанавливайте его через scripts/restore.sh. Для веб-восстановления скачайте архив в Настройках админки.»; 400 `{error:'Неверный формат бэкапа'}` (`isSupportedBackupVersion`); 400 «Неверный формат бэкапа: `<message>` (ошибка `normalizeRestoreData`); 500 «Ошибка восстановления: `<message>`; 401 / 403. Ошибки multer (превышение размера, недопустимое расширение) в этом хендлере не перехватываются и уходят в общий error-handler → 500 `{error:'Internal server error'}` для `/api/*`.
+- **Ошибки:** 400 `{error:'backup file required'}`; 400 `{error:'Неверный файл бэкапа'}` (мусор / не распаковывается); 400 «Это архив скрипта scripts/backup.sh (db.sql.gz + _uploads) — восстанавливайте его через scripts/restore.sh. Для веб-восстановления скачайте архив в Настройках админки.»; 400 `{error:'Неверный формат бэкапа'}` (`isSupportedBackupVersion`); 400 «Неверный формат бэкапа: `<message>` (ошибка `normalizeRestoreData`); 500 «Ошибка восстановления: `<message>`; 401 / 403; 413 при превышении `BACKUP_UPLOAD_LIMIT_MB` (проверяется по `Content-Length` ещё до загрузки); 507 при нехватке места (до загрузки — `assertRestoreUploadSpace()`, при распаковке — `assertRestoreSpace()`, а также `ENOSPC`/`EDQUOT` от multer/БД). Ошибки multer и диска перехватывает path-scoped middleware `app.use('/api/restore', ...)`, а не общий error-handler.
 - **Примечания:** поддерживается legacy-формат — если «tar.gz» на деле gzip-JSON, берётся `data.photos[]` (base64) и файлы кладутся поштучно через `storage.put`. Восстановление в одной транзакции: полный `DELETE` в FK-безопасном порядке (`notification_reads → notifications → banned_ips → project_files → lesson_report_versions → lesson_reports → entries → modules → students → share_links → groups → user_branches → sessions → api_keys → audit_log → users → branches`), затем `INSERT` данных и `setval` по `BACKUP_SEQUENCE_TABLES`; записи `lesson_reports`, `lesson_report_versions` и `photo_jobs` пропускаются, если нет родительской строки. Вне транзакции: `storage.uploadTree(staging/uploads)`, `sweepOrphanedUploads()`, `loadBans()`, `ensureFirstAdmin()`, аудит `backup.restore {format_version}`, уведомление `backup.restore` (`adminOnly: true`), `invalidateAll()`. **После restore все сессии и все API-ключи мертвы** (`DELETE FROM sessions`, `DELETE FROM api_keys`) — ключи надо выпускать заново.
 
 ---

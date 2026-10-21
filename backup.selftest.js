@@ -7,6 +7,10 @@ const {
   isSafeUploadPath,
   normalizeRestoreData,
 } = require('./backup-restore');
+const {
+  parseBackupLimitMb,
+  backupRequestTimeoutMs,
+} = require('./lib/restore');
 
 let failed = 0;
 function ok(label, cond, extra) {
@@ -25,6 +29,16 @@ ok('формат 0 отклоняется', !isSupportedBackupVersion({ version:
 ok('формат из будущего отклоняется', !isSupportedBackupVersion({ version: BACKUP_FORMAT_VERSION + 1, groups: [] }));
 ok('без groups отклоняется', !isSupportedBackupVersion({ version: BACKUP_FORMAT_VERSION }));
 ok('не объект отклоняется', !isSupportedBackupVersion(null));
+
+ok('BACKUP_UPLOAD_LIMIT_MB: пусто и 0 — без ограничения',
+  parseBackupLimitMb('') === 0 && parseBackupLimitMb('0') === 0 && parseBackupLimitMb(undefined) === 0);
+ok('BACKUP_UPLOAD_LIMIT_MB: число сохраняется', parseBackupLimitMb('4096') === 4096);
+ok('backupRequestTimeoutMs: без лимита — 24 часа',
+  backupRequestTimeoutMs({ limitMb: 0, uploadTimeoutMs: 1500000 }) === 86400000);
+ok('backupRequestTimeoutMs: лимит растягивает таймаут',
+  backupRequestTimeoutMs({ limitMb: 4096, uploadTimeoutMs: 1500000 }) === 30720000);
+ok('backupRequestTimeoutMs: явный таймаут важнее',
+  backupRequestTimeoutMs({ limitMb: 4096, uploadTimeoutMs: 1500000, explicitMs: '600000' }) === 600000);
 
 ok('в бэкап входят audit_log/notifications/banned_ips',
   ['audit_log', 'notifications', 'notification_reads', 'banned_ips'].every(t => BACKUP_TABLES.includes(t)),

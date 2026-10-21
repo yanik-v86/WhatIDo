@@ -90,6 +90,15 @@ throws('user_settings.feedback_prompts длиннее 320000 отклоняет�
   user_settings: [{ user_id: 1, key: 'feedback_prompts', value: 'x'.repeat(320001) }],
 }));
 
+const emptySettings = normalizeRestoreData({ ...base, settings: { system_logo: '', ai_prompt: 'x'.repeat(20000) } });
+ok('пустое значение настройки принимается', emptySettings.settings.system_logo === '', emptySettings.settings.system_logo);
+ok('длинный ai_prompt (20000) принимается', emptySettings.settings.ai_prompt.length === 20000);
+const emptyFeedback = normalizeRestoreData({
+  ...base,
+  feedbacks: [{ id: 1, group_id: 1, resident: 'R', text: '' }],
+});
+ok('пустой текст отзыва принимается', emptyFeedback.feedbacks[0].text === '', emptyFeedback.feedbacks[0].text);
+
 const n = normalizeRestoreData({
   ...base,
   groups: [{ id: 1, name: 'G', deleted_at: '2026-01-02T03:04:05.000Z', purge_at: '2026-02-03T04:05:06.000Z' }],

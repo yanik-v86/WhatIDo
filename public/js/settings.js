@@ -1081,41 +1081,72 @@ async function downloadBackup() {
   }
 }
 
+function restoreErrorText(xhr) {
+  const raw = xhr.responseText || '';
+  try {
+    const j = JSON.parse(raw);
+    if (j && j.error) return j.error;
+  } catch {}
+  const text = raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  return text.slice(0, 300) || xhr.statusText || 'сервер не вернул описание ошибки';
+}
+
 document.getElementById('restoreFile').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   if (!file) return;
+  try {
+    const ps = await (await fetch(`${API}/api/public-settings`)).json();
+    const maxMb = parseInt(ps.backup_upload_limit_mb, 10) || 500;
+    if (file.size > maxMb * 1024 * 1024) {
+      showError(`Архив ${(file.size / 1024 / 1024).toFixed(1)} МБ больше лимита ${maxMb} МБ`);
+      e.target.value = '';
+      return;
+    }
+  } catch {}
   if (!confirm('Восстановление заменит все текущие данные. Продолжить?')) { e.target.value = ''; return; }
   const st = document.getElementById('restoreStatus');
   const backupBtn = document.getElementById('backupBtn');
   const restoreBtn = document.getElementById('restoreBtn');
   st.classList.remove('err');
-  st.innerHTML = '<span class="spinner dark"></span> Восстановление...';
+  st.innerHTML = '<span class="spinner dark"></span> Загрузка архива...';
   backupBtn.disabled = true;
   restoreBtn.disabled = true;
-  const fd = new FormData();
-  fd.append('backup', file);
-  let res;
-  try {
-    res = await fetch(`${API}/api/restore`, { method: 'POST', headers: hdr(), body: fd });
-  } catch (err) {
-    st.textContent = '';
-    showError('Ошибка сети: ' + err.message);
-    e.target.value = '';
-    return;
-  } finally {
+  const finish = () => {
     backupBtn.disabled = false;
     restoreBtn.disabled = false;
-  }
-  if (res.ok) {
-    showToast('Данные восстановлены');
+    e.target.value = '';
+  };
+  const fd = new FormData();
+  fd.append('backup', file);
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', `${API}/api/restore`);
+  xhr.setRequestHeader('X-Auth-Token', token);
+  xhr.upload.onprogress = (ev) => {
+    if (!ev.lengthComputable) return;
+    st.textContent = `Загрузка архива... ${Math.round(ev.loaded / ev.total * 100)}%`;
+  };
+  xhr.upload.onload = () => {
+    st.innerHTML = '<span class="spinner dark"></span> Восстановление...';
+  };
+  xhr.onerror = () => {
     st.textContent = '';
-    loadSettings();
-  } else {
-    st.classList.add('err');
-    st.innerHTML = 'Ошибка восстановления';
-    showError(await res.text());
-  }
-  e.target.value = '';
+    showError('Ошибка сети: соединение с сервером прервано. Для больших архивов восстановление удобнее запускать на самом сервере.');
+    finish();
+  };
+  xhr.onabort = () => { st.textContent = ''; finish(); };
+  xhr.onload = () => {
+    if (xhr.status >= 200 && xhr.status < 300) {
+      st.textContent = '';
+      showToast('Данные восстановлены. Войдите заново.');
+      setTimeout(cleanupSession, 1800);
+    } else {
+      st.textContent = 'Ошибка восстановления';
+      st.classList.add('err');
+      showError(`Ошибка восстановления (HTTP ${xhr.status}): ${restoreErrorText(xhr)}`);
+    }
+    finish();
+  };
+  xhr.send(fd);
 });
 
 async function loadBans() {

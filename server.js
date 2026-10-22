@@ -10629,7 +10629,7 @@ function tlsPackageReadme(tls) {
     'Файлы в архиве',
     '  whatido-cert.cer              сертификат в двоичном формате (DER) — для двойного клика',
     '  whatido-cert.pem              тот же сертификат в текстовом формате (PEM)',
-    '  install-cert.cmd              установка в один клик (нужны права администратора)',
+    '  install-cert.cmd              установка в один клик (запросит права администратора)',
     '  install-whatido-cert.ps1      установка скриптом PowerShell, с параметрами',
     '  README.txt                    этот файл',
     '',

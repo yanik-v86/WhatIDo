@@ -978,7 +978,7 @@ function renderTlsInfo(tls) {
     ? shown.map(s => `<span class="chip">${esc(s.type)}:${esc(s.value)}</span>`).join('')
     : '<span class="chip">нет</span>';
   const sanTail = sanList.length > shown.length
-    ? `<span class="hint">и ещё ${sanList.length - shown.length} — полный список в README.txt из архива</span>`
+    ? `<span class="hint">и ещё ${sanList.length - shown.length} — полный список в серверном сертификате</span>`
     : '';
 
   const here = location.hostname;

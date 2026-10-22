@@ -1,5 +1,5 @@
 # Script: install-whatido-cert.ps1
-# Импортирует самоподписанный сертификат WhatIDo в локальное хранилище
+# Импортирует корневой сертификат WhatIDo в локальное хранилище
 # "Доверенные корневые центры сертификации" (Root), чтобы браузер перестал
 # показывать предупреждение о небезопасном подключении.
 #
@@ -17,7 +17,7 @@ param(
 
     [string] $CertPath = '',
 
-    [string] $CertUrl = 'http://127.0.0.1:3003/certs/cert.pem',
+    [string] $CertUrl = 'http://127.0.0.1:3003/certs/root-ca.pem',
 
     [string] $CheckHost = '',
 
@@ -82,7 +82,7 @@ if ($CertPath) {
 } else {
     $here = $PSScriptRoot
     if (-not $here) { $here = Split-Path -Parent $MyInvocation.MyCommand.Path }
-    foreach ($name in @('whatido-cert.cer', 'whatido-cert.pem', 'cert.pem')) {
+    foreach ($name in @('whatido-root-ca.cer', 'whatido-root-ca.pem', 'whatido-cert.cer', 'whatido-cert.pem', 'cert.pem')) {
         $candidate = Join-Path $here $name
         if (Test-Path $candidate) {
             $bytes = [System.IO.File]::ReadAllBytes($candidate)
@@ -128,20 +128,28 @@ Write-Host "Срок:     $($cert.NotBefore) - $($cert.NotAfter)" -ForegroundCol
 Write-Host "Отпечаток: $($cert.Thumbprint)" -ForegroundColor DarkGray
 
 $san = @(Get-SanValues $cert)
-Write-Host "Адреса в сертификате: $($san.Count)" -ForegroundColor Yellow
-foreach ($s in ($san | Select-Object -First 12)) { Write-Host "  $s" -ForegroundColor DarkGray }
-if ($san.Count -gt 12) { Write-Host "  ... и ещё $($san.Count - 12)" -ForegroundColor DarkGray }
+if ($san.Count -gt 0) {
+    Write-Host "Адреса в сертификате: $($san.Count)" -ForegroundColor Yellow
+    foreach ($s in ($san | Select-Object -First 12)) { Write-Host "  $s" -ForegroundColor DarkGray }
+    if ($san.Count -gt 12) { Write-Host "  ... и ещё $($san.Count - 12)" -ForegroundColor DarkGray }
+} else {
+    Write-Host "Это корневой сертификат: списка адресов у него нет." -ForegroundColor DarkGray
+}
 
 if ($cert.Subject -match 'whatido' -and $cert.Issuer -ne $cert.Subject) {
     Write-Warning "Сертификат выпущен не самим собой. Продолжайте, только если доверяете его издателю."
 }
 
 if ($CheckHost) {
-    $hit = Get-HostInSan $cert $CheckHost
-    if ($hit) {
-        Write-Host "Адрес $CheckHost покрыт сертификатом ($hit) - предупреждение браузера исчезнет." -ForegroundColor Green
+    if ($san.Count -eq 0) {
+        Write-Host "В этом сертификате нет списка адресов: это корневой CA. Адреса сервера смотрите в whatido-server.pem или в разделе «Сертификат» настроек." -ForegroundColor DarkGray
     } else {
-        Write-Warning "Адрес $CheckHost НЕ входит в сертификат. После установки предупреждение останется. Добавьте адрес в CERT_HOSTNAMES в .env и пересоздайте сертификат."
+        $hit = Get-HostInSan $cert $CheckHost
+        if ($hit) {
+            Write-Host "Адрес $CheckHost покрыт сертификатом ($hit) - предупреждение браузера исчезнет." -ForegroundColor Green
+        } else {
+            Write-Warning "Адрес $CheckHost НЕ входит в сертификат. После установки предупреждение останется. Добавьте адрес в CERT_HOSTNAMES в .env и пересоздайте сертификат."
+        }
     }
 }
 
@@ -193,7 +201,7 @@ try {
     exit 1
 }
 
-Write-Host "Сертификат добавлен в хранилище $storePath" -ForegroundColor Green
+Write-Host "Корневой сертификат добавлен в хранилище $storePath" -ForegroundColor Green
 
 # --- 5. Проверка цепочки ---
 if (Test-CertTrusted $cert) {

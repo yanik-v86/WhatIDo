@@ -867,6 +867,15 @@ app.get('/certs/cert.pem', (req, res) => {
   }
 });
 
+app.get('/certs/root-ca.pem', (req, res) => {
+  const certPath = path.join(__dirname, 'certs', 'root-ca.pem');
+  if (fs.existsSync(certPath)) {
+    res.download(certPath, 'whatido-root-ca.pem');
+  } else {
+    res.status(404).send('Root CA not found');
+  }
+});
+
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 function formatBytes(bytes) {
@@ -1009,15 +1018,19 @@ function parseCertSan(raw) {
 
 function readTlsInfo() {
   const certFile = path.join(__dirname, 'certs', 'cert.pem');
+  const rootFile = path.join(__dirname, 'certs', 'root-ca.pem');
   const base = {
     enabled: false,
     https_port: HTTPS_PORT,
     http_port: PORT,
     cert_path: 'certs/cert.pem',
     cert_url: '/certs/cert.pem',
+    root_ca_url: '/certs/root-ca.pem',
     package_url: '/api/setup/tls-package',
     cert_found: fs.existsSync(certFile),
     key_found: fs.existsSync(path.join(__dirname, 'certs', 'key.pem')),
+    root_ca_found: fs.existsSync(rootFile),
+    root_ca: null,
     subject: null,
     issuer: null,
     self_signed: null,
@@ -1032,6 +1045,24 @@ function readTlsInfo() {
     san_count: 0,
     reason: null,
   };
+  if (base.root_ca_found) {
+    try {
+      const rc = new crypto.X509Certificate(fs.readFileSync(rootFile));
+      base.root_ca = {
+        subject: rc.subject,
+        issuer: rc.issuer,
+        is_ca: !!rc.ca,
+        valid_from: rc.validFrom,
+        valid_to: rc.validTo,
+        valid_from_iso: rc.validFromDate ? rc.validFromDate.toISOString() : null,
+        valid_to_iso: rc.validToDate ? rc.validToDate.toISOString() : null,
+        days_left: rc.validToDate ? Math.round((rc.validToDate.getTime() - Date.now()) / 86400000) : null,
+        fingerprint_sha256: rc.fingerprint256,
+      };
+    } catch (err) {
+      base.root_ca = { error: err.message };
+    }
+  }
   if (!base.cert_found) {
     base.reason = 'Файл certs/cert.pem не найден — HTTPS отключён, приложение отвечает только по HTTP';
     return base;
@@ -10617,57 +10648,82 @@ app.get('/api/system-info', requireAdmin, async (_, res) => {
   }
 });
 
-function tlsPackageReadme(tls) {
+function tlsPackageReadme(tls, root) {
   const san = tls.san.map(s => `${s.type}:${s.value}`).join(', ') || '—';
-  return [
-    'WhatIDo — установка самоподписанного сертификата на Windows',
+  const hasRoot = !!(root && root.fingerprint_sha256);
+  const lines = [
+    'WhatIDo — сертификаты для HTTPS',
     '',
-    'Зачем: приложение работает по HTTPS на самоподписанном сертификате, поэтому браузер',
-    'показывает предупреждение «подключение не защищено». После импорта сертификата в',
-    'хранилище «Доверенные корневые центры сертификации» предупреждение исчезает.',
+    'Приложение работает по HTTPS. Чтобы браузер не показывал предупреждение, корневой',
+    'сертификат WhatIDo добавляется в «Доверенные корневые центры сертификации» на',
+    'клиентских машинах — вручную или через групповые политики. Серверный сертификат',
+    'подписан этим корневым, поэтому в доверенные его добавлять не нужно.',
     '',
     'Файлы в архиве',
-    '  whatido-cert.cer              сертификат в двоичном формате (DER) — для двойного клика',
-    '  whatido-cert.pem              тот же сертификат в текстовом формате (PEM)',
-    '  install-cert.cmd              установка в один клик (запросит права администратора)',
+  ];
+  if (hasRoot) {
+    lines.push(
+      '  whatido-root-ca.cer           КОРНЕВОЙ сертификат (DER) — его добавляют в доверенные / GPO',
+      '  whatido-root-ca.pem           тот же корневой сертификат (PEM)',
+      '  whatido-server.pem            серверный сертификат — для диагностики, устанавливать не нужно',
+    );
+  } else {
+    lines.push(
+      '  whatido-cert.cer              сертификат (DER) — для установки',
+      '  whatido-cert.pem              тот же сертификат (PEM)',
+    );
+  }
+  lines.push(
+    '  install-cert.cmd              установка корневого сертификата в один клик на этом ПК',
     '  install-whatido-cert.ps1      установка скриптом PowerShell, с параметрами',
     '  README.txt                    этот файл',
     '',
-    'Способ 1 — один клик',
+    'Групповые политики (домен) — один раз для всех машин',
+    '  1. Разверните whatido-root-ca.cer через GPO:',
+    '     Computer Configuration → Policies → Windows Settings → Security Settings →',
+    '     Public Key Policies → Trusted Root Certification Authorities → Import.',
+    '  2. На клиентах выполните gpupdate /force (или перезагрузите их).',
+    '  3. Полностью закройте и снова откройте браузер.',
+    '  4. Если в политике раньше был старый самоподписанный сертификат WhatIDo,',
+    '     удалите его из политики: он больше не используется.',
+    '',
+    'Установка на одном компьютере',
     '  1. Распакуйте архив в обычную папку (не запускайте из ZIP).',
     '  2. Дважды кликните install-cert.cmd — Windows запросит права администратора.',
-    '  3. Полностью закройте браузер и откройте приложение заново.',
+    '  3. Дождитесь сообщения «Проверка цепочки: сертификат доверенный».',
+    '  4. Полностью закройте браузер и откройте https://<адрес>:3443.',
     '',
-    'Если сертификат уже устанавливали раньше, а серверный сертификат пересоздавали,',
-    'в хранилище мог остаться старый отпечаток. Запустите install-cert.cmd -Uninstall,',
-    'затем установите сертификат из этого архива заново: браузер доверяет только',
-    'текущему отпечатку.',
+    'Важно',
+    '  • Открывайте HTTPS-порт 3443. На HTTP-порту 3003 предупреждение «Не защищено»',
+    '    останется всегда: там нет шифрования.',
+    '  • Серверный сертификат действует на адреса ниже. Если открыть приложение по',
+    '    другому имени/IP, добавьте его в CERT_HOSTNAMES в .env и пересоздайте серверный',
+    '    сертификат. Корневой сертификат при этом менять и заново раздавать не нужно.',
+  );
+  if (!hasRoot) {
+    lines.push('  • В этом архиве нет отдельного корневого CA: используется старый самоподписанный сертификат.');
+  }
+  lines.push(
     '',
-    'Способ 2 — без PowerShell',
-    '  1. Дважды кликните whatido-cert.cer.',
-    '  2. В мастере нажмите «Установить сертификат…».',
-    '  3. Выберите «Вручную», раздел «Доверенные корневые центры сертификации»,',
-    '     тип «Автоматически определить хранилище», завершите мастер.',
-    '',
-    'Способ 3 — вручную через PowerShell',
-    '  .\\install-whatido-cert.ps1 -StoreLocation CurrentUser   # без прав администратора',
-    '  .\\install-whatido-cert.ps1 -CheckHost 192.168.88.55      # проверить покрытие адреса',
-    '  .\\install-whatido-cert.ps1 -Uninstall                    # удалить сертификат',
-    '',
-    'ВАЖНО: сертификат действует только на перечисленные ниже адреса. Если вы открываете',
-    'приложение по другому имени или IP, предупреждение останется. Тогда укажите нужные',
-    'адреса в переменной CERT_HOSTNAMES файла .env, пересоздайте сертификат и скачайте архив заново.',
-    '',
-    `Тема:          ${tls.subject || '—'}`,
-    `Издатель:      ${tls.issuer || '—'}`,
-    `Самоподписанный: ${tls.self_signed ? 'да' : 'нет'}`,
-    `Действует до:  ${tls.valid_to || '—'}`,
+    `Серверный сертификат: ${tls.subject || '—'}`,
+    `Издатель:             ${tls.issuer || '—'}`,
+    `Действует до:         ${tls.valid_to || '—'}`,
     `Адреса (${tls.san_count}): ${san}`,
+    `Отпечаток SHA-256:    ${tls.fingerprint_sha256 || '—'}`,
+  );
+  if (hasRoot) {
+    lines.push(
+      `Корневой CA:          ${root.subject || '—'}`,
+      `Корневой действует до: ${root.valid_to || '—'}`,
+      `Отпечаток корневого SHA-256: ${root.fingerprint_sha256 || '—'}`,
+    );
+  }
+  lines.push(
     '',
-    'Отпечаток SHA-256:',
-    tls.fingerprint_sha256 || '—',
+    'Удаление корневого сертификата на этом ПК: install-cert.cmd -Uninstall',
     '',
-  ].join('\n');
+  );
+  return lines.join('\n');
 }
 
 app.get('/api/setup/tls-package', requireAdmin, async (req, res) => {
@@ -10678,22 +10734,35 @@ app.get('/api/setup/tls-package', requireAdmin, async (req, res) => {
     }
     const pem = fs.readFileSync(certFile);
     const cert = new crypto.X509Certificate(pem);
+    const rootFile = path.join(__dirname, 'certs', 'root-ca.pem');
+    const rootPem = fs.existsSync(rootFile) ? fs.readFileSync(rootFile) : null;
+    let rootCert = null;
+    if (rootPem) {
+      try { rootCert = new crypto.X509Certificate(rootPem); } catch { rootCert = null; }
+    }
     const tls = readTlsInfo();
 
     const zip = createZipWriter();
-    zip.addFile('whatido-cert.pem', pem);
-    zip.addFile('whatido-cert.cer', Buffer.from(cert.raw));
+    if (rootPem && rootCert) {
+      zip.addFile('whatido-root-ca.pem', rootPem);
+      zip.addFile('whatido-root-ca.cer', Buffer.from(rootCert.raw));
+      zip.addFile('whatido-server.pem', pem);
+    } else {
+      zip.addFile('whatido-cert.pem', pem);
+      zip.addFile('whatido-cert.cer', Buffer.from(cert.raw));
+    }
     for (const name of ['install-whatido-cert.ps1', 'install-whatido-cert.cmd']) {
       const p = path.join(__dirname, name);
       if (fs.existsSync(p)) zip.addFile(name === 'install-whatido-cert.cmd' ? 'install-cert.cmd' : name, fs.readFileSync(p));
     }
-    zip.addFile('README.txt', Buffer.from(tlsPackageReadme(tls), 'utf8'));
+    zip.addFile('README.txt', Buffer.from(tlsPackageReadme(tls, tls.root_ca), 'utf8'));
 
     const buf = zip.toBuffer();
     await logAudit(req, 'setup.tls_package', {
       subject: tls.subject,
       valid_to: tls.valid_to,
       san_count: tls.san_count,
+      root_fingerprint: tls.root_ca ? tls.root_ca.fingerprint_sha256 : null,
       size: buf.length,
     });
     res.setHeader('Content-Type', 'application/zip');

@@ -1,5 +1,5 @@
 @echo off
-rem Installs the WhatIDo self-signed certificate into Trusted Root on Windows.
+rem Installs the WhatIDo root CA certificate into Trusted Root on Windows.
 rem The script requests administrator rights automatically (UAC) unless
 rem -StoreLocation CurrentUser is passed.
 rem Examples:

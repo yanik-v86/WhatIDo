@@ -142,12 +142,12 @@ services:
 #      - NET_ADMIN
 #      - SYS_MODULE
 #    environment:
-#      SSL_CERT_FILE: /etc/tailscale/app-certs/cert.pem
+#      SSL_CERT_FILE: /etc/tailscale/app-certs/root-ca.pem
 #    volumes:
 #      - /var/lib/tailscale:/var/lib/tailscale
 #      - /dev/net/tun:/dev/net/tun
 #      - /lib/modules:/lib/modules:ro
-#      - ./certs:/etc/tailscale/app-certs:ro
+#      - ./certs/root-ca.pem:/etc/tailscale/app-certs/root-ca.pem:ro
 #      - ./start-tailscale.sh:/start-tailscale.sh:ro
 #    command: ["/bin/sh", "/start-tailscale.sh"]
 #    depends_on:

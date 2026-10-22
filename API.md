@@ -201,7 +201,7 @@ curl -N "$BASE/api/events?token=$TOKEN"
 
 - `start-tailscale.sh:16` — `tailscale funnel --bg --yes http://127.0.0.1:3003`. Funnel настроен именно на **HTTP 3003**, а не на HTTPS 3443 (в `AGENTS.md` упоминается 3443 — расхождение со скриптом).
 - Адрес внутри tailnet и в интернете через Funnel: `https://whatido.<tailnet>.ts.net`.
-- Сертификат для `.ts.net` выпускает сам Tailscale; самоподписанный `certs/cert.pem` для этого не используется.
+- Сертификат для `.ts.net` выпускает сам Tailscale; внутренний `certs/cert.pem` (серверный, подписанный `certs/root-ca.pem`) для этого не используется.
 - Альтернатива в `.env.example` — Cloudflare Tunnel: `CLOUDFLARE_TUNNEL_URL=http://app:3003` (тоже 3003).
 
 ### Глобальные middleware (порядок важен)

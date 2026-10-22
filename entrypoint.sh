@@ -43,7 +43,7 @@ if [ ! -f "$CERT_DIR/cert.pem" ] || [ ! -f "$CERT_DIR/key.pem" ]; then
     # в хранилище корневых: без него корневой сертификат считается недействительным.
     openssl req -x509 -nodes -newkey rsa:2048 -days 3650 \
         -keyout "$CERT_DIR/key.pem" -out "$CERT_DIR/cert.pem" \
-        -subj "/CN=$CERT_CN" \
+        -subj "/O=WhatIDo/CN=$CERT_CN" \
         -addext "subjectAltName=$SAN" \
         -addext "basicConstraints=critical,CA:TRUE" \
         -addext "keyUsage=critical,digitalSignature,keyEncipherment,keyCertSign"

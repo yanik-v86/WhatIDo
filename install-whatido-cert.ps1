@@ -12,7 +12,7 @@
 #   .\install-whatido-cert.ps1 -Uninstall
 
 param(
-    [ValidateSet('LocalMachine', 'CurrentUser', IgnoresCase = $false)]
+    [ValidateSet('LocalMachine', 'CurrentUser')]
     [string] $StoreLocation = 'LocalMachine',
 
     [string] $CertPath = '',
@@ -51,6 +51,18 @@ function Get-HostInSan($Cert, [string] $HostName) {
     return $null
 }
 
+function Test-CertTrusted($Cert) {
+    $chain = New-Object System.Security.Cryptography.X509Certificates.X509Chain
+    $chain.ChainPolicy.RevocationMode = [System.Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
+    $ok = $chain.Build($Cert)
+    if (-not $ok) {
+        foreach ($s in $chain.ChainStatus) {
+            Write-Warning ("Цепочка: " + $s.Status + " - " + $s.StatusInformation.Trim())
+        }
+    }
+    return $ok
+}
+
 if (-not (Test-Path $storePath)) {
     Write-Error "Хранилище не найдено: $storePath"
     exit 1
@@ -58,21 +70,6 @@ if (-not (Test-Path $storePath)) {
 
 $store = New-Object System.Security.Cryptography.X509Certificates.X509Store('Root', $StoreLocation)
 $store.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadWrite)
-
-if ($Uninstall) {
-    $targets = @($store.Certificates | Where-Object { $_.Subject -match 'whatido' })
-    if (-not $targets) {
-        Write-Host "В хранилище $storePath нет сертификатов WhatIDo." -ForegroundColor Green
-    } else {
-        foreach ($t in $targets) {
-            $store.Remove($t)
-            Write-Host "Удалён: $($t.Subject)" -ForegroundColor Yellow
-        }
-    }
-    $store.Close()
-    Write-Host "Готово. Перезапустите браузер." -ForegroundColor Cyan
-    exit 0
-}
 
 # --- 1. Получаем сертификат: файл рядом со скриптом, потом - загрузка по URL ---
 $bytes = $null
@@ -148,10 +145,40 @@ if ($CheckHost) {
     }
 }
 
+if ($Uninstall) {
+    $targets = @($store.Certificates | Where-Object {
+        $_.Thumbprint -eq $cert.Thumbprint -or $_.Subject -eq $cert.Subject -or $_.Subject -match 'O=WhatIDo'
+    })
+    if (-not $targets) {
+        Write-Host "В хранилище $storePath нет сертификатов WhatIDo." -ForegroundColor Green
+    } else {
+        foreach ($t in $targets) {
+            $store.Remove($t)
+            Write-Host "Удалён: $($t.Subject) ($($t.Thumbprint))" -ForegroundColor Yellow
+        }
+    }
+    $store.Close()
+    Write-Host "Готово. Перезапустите браузер." -ForegroundColor Cyan
+    exit 0
+}
+
+$stale = @($store.Certificates | Where-Object {
+    $_.Thumbprint -ne $cert.Thumbprint -and ($_.Subject -eq $cert.Subject -or $_.Subject -match 'O=WhatIDo')
+})
+foreach ($s in $stale) {
+    $store.Remove($s)
+    Write-Host "Удалён устаревший сертификат: $($s.Subject) ($($s.Thumbprint))" -ForegroundColor Yellow
+}
+
 # --- 3. Идемпотентность: если такой сертификат уже есть - ничего не делаем ---
 $existing = $store.Certificates | Where-Object { $_.Thumbprint -eq $cert.Thumbprint }
 if ($existing) {
     Write-Host "Сертификат уже установлен в $storePath" -ForegroundColor Green
+    if (Test-CertTrusted $cert) {
+        Write-Host "Проверка цепочки: сертификат доверенный." -ForegroundColor Green
+    } else {
+        Write-Warning "Сертификат есть в хранилище, но проверка цепочки не прошла."
+    }
     $store.Close()
     Write-Host "Перезапустите браузер." -ForegroundColor Cyan
     exit 0
@@ -168,10 +195,17 @@ try {
 
 Write-Host "Сертификат добавлен в хранилище $storePath" -ForegroundColor Green
 
-# --- 5. Итог ---
+# --- 5. Проверка цепочки ---
+if (Test-CertTrusted $cert) {
+    Write-Host "Проверка цепочки: сертификат доверенный." -ForegroundColor Green
+} else {
+    Write-Warning "Проверка цепочки не прошла: система всё ещё не доверяет сертификату."
+}
+
+# --- 6. Итог ---
 Write-Host "Теперь в хранилище:" -ForegroundColor Cyan
 $store.Certificates |
-    Where-Object { $_.NotAfter -gt (Get-Date) -and $_.Subject -match 'whatido' } |
+    Where-Object { $_.NotAfter -gt (Get-Date) -and ($_.Subject -match 'O=WhatIDo' -or $_.Thumbprint -eq $cert.Thumbprint) } |
     Select-Object -First 5 Subject, NotAfter, Thumbprint |
     Format-Table -AutoSize
 

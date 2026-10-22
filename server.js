@@ -10649,7 +10649,10 @@ app.get('/api/system-info', requireAdmin, async (_, res) => {
 });
 
 function tlsPackageReadme(tls, root) {
-  const san = tls.san.map(s => `${s.type}:${s.value}`).join(', ') || '—';
+  const oneLine = v => String(v || '—').replace(/\s*\n\s*/g, ', ');
+  const sanAll = tls.san.map(s => `${s.type}:${s.value}`);
+  const san = sanAll.slice(0, 24).join(', ') || '—';
+  const sanTail = sanAll.length > 24 ? ` … и ещё ${sanAll.length - 24} (полный список — в серверном сертификате)` : '';
   const hasRoot = !!(root && root.fingerprint_sha256);
   const lines = [
     'WhatIDo — сертификаты для HTTPS',
@@ -10705,15 +10708,15 @@ function tlsPackageReadme(tls, root) {
   }
   lines.push(
     '',
-    `Серверный сертификат: ${tls.subject || '—'}`,
-    `Издатель:             ${tls.issuer || '—'}`,
+    `Серверный сертификат: ${oneLine(tls.subject)}`,
+    `Издатель:             ${oneLine(tls.issuer)}`,
     `Действует до:         ${tls.valid_to || '—'}`,
-    `Адреса (${tls.san_count}): ${san}`,
+    `Адреса (${tls.san_count}): ${san}${sanTail}`,
     `Отпечаток SHA-256:    ${tls.fingerprint_sha256 || '—'}`,
   );
   if (hasRoot) {
     lines.push(
-      `Корневой CA:          ${root.subject || '—'}`,
+      `Корневой CA:          ${oneLine(root.subject)}`,
       `Корневой действует до: ${root.valid_to || '—'}`,
       `Отпечаток корневого SHA-256: ${root.fingerprint_sha256 || '—'}`,
     );

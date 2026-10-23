@@ -245,6 +245,8 @@ This document defines how AI agents should work with the WhatIDo codebase. Follo
 
 ### 3k. Photo-AI (`photo-ai/app.py`, `docker-compose.yml`)
 - **Сервис**: `photo-ai` (FastAPI, Real-ESRGAN + GFPGAN/CodeFormer) — опциональный контейнер; кнопка «🤖 ИИ» в галерее групп ходит в `PHOTO_AI_URL`. Веса — в томе `photo-ai-models`, загруженные модели держит `ModelPool` (LRU-кэш `entries` + счётчик занятости `in_use`)
+- **Каталог весов вынесен в `photo-ai/weights.py`** (`MODEL_WEIGHTS`/`FACE_WEIGHTS`/`FACEXLIB_WEIGHTS`, `file_ok`/`link_or_copy`/`download_weight`); `app.py` только добавляет к моделям callable `arch` через `ARCH_BUILDERS`. **Предзагрузка — отдельная стадия** `FROM python:3.10-slim AS weights` в `photo-ai/Dockerfile`: она копирует лишь `weights.py` + `fetch-weights.py` и не тянет torch, поэтому правки `app.py`/`vendor/` не инвалидируют 360-МБ слой с весами. Не возвращайте `import app` в `fetch-weights.py` — это снова привяжет скачивание к коду сервиса
+- **Сборка не должна блокировать деплой приложения**: `docker compose up -d --build` собирает и `photo-ai`; для обновления приложения — `docker compose up -d --build app` или `./scripts/deploy.sh`. `docker compose down` перед сборкой останавливает сайт на всё время сборки
 - **Простой**: `PHOTO_AI_IDLE_UNLOAD_SEC` (по умолчанию `0` — выключено) — через столько секунд без инференса фоновый поток `photo-ai-idle-unload` вызывает `unload_all()`: чистит `entries`/`in_use`, `gc.collect()`, на CUDA — `torch.cuda.empty_cache()`, возвращая RAM/VRAM системе. Проверка раз в `IDLE_POLL_SEC = 5` с, таймер простоя сбрасывает `pool.touch()` на каждом запросе. Флаг состояния — `idle_unloaded` в `/health`
 - **После каждого запроса**: `PHOTO_AI_TRIM_AFTER_EACH` (`0`/`false` — выключено) — в конце обработчика `/enhance` вызывается `pool.trim()`, который выгружает только **неиспользуемые** сейчас модели (занятые по `in_use` остаются) и лишь при наличии выгруженных делает `gc.collect()`/`empty_cache()`
 - **Наблюдаемость**: `GET /health` отдаёт `idle_unload_after_sec`, `trim_after_each`, `idle_unloaded`, `last_active_ago_sec`
@@ -625,8 +627,12 @@ guards against.
 ## Quick Commands
 
 ```bash
-# Full rebuild
-docker compose down && docker compose up -d --build
+# Обновление приложения: собирается только app, photo-ai/face-id не трогаются
+docker compose up -d --build app
+
+# Полная пересборка всех образов (включая photo-ai/face-id). Не использовать для деплоя:
+# у photo-ai тяжёлый слой с весами, а `down` перед ним останавливает сайт на всё время сборки
+docker compose up -d --build
 
 # Обновление на сервере (pull master + сборка образа с версией коммита + перезапуск app)
 ./scripts/deploy.sh

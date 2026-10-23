@@ -18,8 +18,13 @@ ALTER TABLE students ADD COLUMN IF NOT EXISTS photo_path VARCHAR(255);
 ALTER TABLE students ADD COLUMN IF NOT EXISTS profile JSONB;
 ALTER TABLE students ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'active';
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'students_status_check') THEN
-    ALTER TABLE students ADD CONSTRAINT students_status_check CHECK (status IN ('active','paused','left'));
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'students_status_check' AND conrelid = 'students'::regclass) THEN
+    ALTER TABLE students ADD CONSTRAINT students_status_check CHECK (status IN ('active','paused','left')) NOT VALID;
+  END IF;
+END $$;
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'students_status_check' AND conrelid = 'students'::regclass AND NOT convalidated) THEN
+    ALTER TABLE students VALIDATE CONSTRAINT students_status_check;
   END IF;
 END $$;
 

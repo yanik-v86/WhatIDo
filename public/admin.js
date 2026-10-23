@@ -63,6 +63,7 @@ function buildSidebar(active) {
     { page: 'files', label: 'Файлы', icon: 'folder' },
     { page: 'links', label: 'Ссылки', icon: 'link' },
     { page: 'bookmarks', label: 'Закладки', icon: 'bookmark' },
+    { page: 'docs', label: 'Документация', icon: 'book-open-text' },
     { page: 'trash', label: 'Корзина', icon: 'trash-2' },
     { page: 'notes', label: 'Заметки', icon: 'sticky-note' },
   ];

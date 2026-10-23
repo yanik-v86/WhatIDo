@@ -45,8 +45,8 @@
     .docs-chev svg { width: 14px; height: 14px; transition: transform .15s; }
     .docs-chev.closed svg { transform: rotate(-90deg); }
     .docs-section-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-    .docs-row-acts { margin-left: auto; display: none; align-items: center; gap: 2px; }
-    .docs-section-row:hover .docs-row-acts, .docs-article-row:hover .docs-row-acts { display: inline-flex; }
+    .docs-row-acts { margin-left: auto; align-items: center; gap: 2px; opacity: 0; visibility: hidden; transition: opacity .15s, visibility .15s; }
+    .docs-section-row:hover .docs-row-acts, .docs-article-row:hover .docs-row-acts { opacity: 1; visibility: visible; }
     .docs-row-acts button {
       border: none;
       background: none;

@@ -28,10 +28,11 @@
     .docs-tree { display: flex; flex-direction: column; gap: 1px; }
     .docs-node { display: flex; flex-direction: column; }
     .docs-section-row {
+      position: relative;
       display: flex;
       align-items: center;
       gap: 5px;
-      padding: 6px 8px;
+      padding: 6px 28px 6px 8px;
       border-radius: 8px;
       cursor: pointer;
       font-size: .86rem;
@@ -45,7 +46,7 @@
     .docs-chev svg { width: 14px; height: 14px; transition: transform .15s; }
     .docs-chev.closed svg { transform: rotate(-90deg); }
     .docs-section-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-    .docs-row-acts { margin-left: auto; align-items: center; gap: 2px; opacity: 0; visibility: hidden; transition: opacity .15s, visibility .15s; }
+    .docs-row-acts { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); align-items: center; gap: 2px; opacity: 0; visibility: hidden; transition: opacity .15s, visibility .15s; }
     .docs-section-row:hover .docs-row-acts, .docs-article-row:hover .docs-row-acts { opacity: 1; visibility: visible; }
     .docs-row-acts button {
       border: none;

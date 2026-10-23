@@ -23,6 +23,12 @@ function lessonAuthorText(r) {
   return upd ? `${name} · изменён ${notifyTime(r.updated_at)}` : name;
 }
 
+function canManageLesson(r) {
+  if (isAdmin()) return true;
+  if (!currentUser || r.author_id == null) return false;
+  return Number(r.author_id) === Number(currentUser.id);
+}
+
 function lessonAiBadgeHtml(r) {
   const st = r.ai_status;
   if (!st || st === 'none') return '';
@@ -38,6 +44,7 @@ function lessonItemHtml(r) {
   const isToday = String(r.lesson_date).slice(0, 10) === lessonTodayIso();
   const author = lessonAuthorText(r);
   const canRevert = !!r.text_original && r.text_original !== r.text;
+  const canManage = canManageLesson(r);
   return `
     <div class="lesson-item" data-lesson="${r.id}">
       <div class="lesson-item-head">
@@ -47,9 +54,9 @@ function lessonItemHtml(r) {
         ${lessonAiBadgeHtml(r)}
         <div class="lesson-actions">
           <button type="button" class="btn-link" data-versions="${r.id}">История</button>
-          ${canRevert ? `<button type="button" class="btn-link" data-revert="${r.id}" title="Вернуть исходный текст тьютора">↩ Оригинал</button>` : ''}
-          <button type="button" class="btn-link" data-edit="${r.id}">Редактировать</button>
-          ${isAdmin() ? `<button type="button" class="btn-link danger" data-del="${r.id}">Удалить</button>` : ''}
+          ${canRevert && canManage ? `<button type="button" class="btn-link" data-revert="${r.id}" title="Вернуть исходный текст тьютора">↩ Оригинал</button>` : ''}
+          ${canManage ? `<button type="button" class="btn-link" data-edit="${r.id}">Редактировать</button>` : ''}
+          ${canManage ? `<button type="button" class="btn-link danger" data-del="${r.id}">Удалить</button>` : ''}
         </div>
       </div>
       ${r.topic ? `<div class="lesson-topic">${esc(r.topic)}</div>` : ''}

@@ -48,6 +48,12 @@
   <div class="sidebar" id="sidebar"></div>
   <div class="main">
     <h2>Группы</h2>
+    <div class="filters">
+      <div><label>Филиал</label><select id="groupBranchFilter"><option value="">Все филиалы</option></select></div>
+      <div><label>Тьютор</label><select id="groupTutorFilter"><option value="">Все тьюторы</option></select></div>
+      <div><label>День</label><select id="groupDayFilter"><option value="">Все дни</option></select></div>
+      <div><label>&nbsp;</label><button type="button" id="groupFiltersReset" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 16px;font-size:.85rem;cursor:pointer;white-space:nowrap">Сбросить</button></div>
+    </div>
     <div class="add-row" style="align-items:center;gap:8px">
       <input type="text" id="newGroup" placeholder="Название группы" style="flex:1;max-width:300px">
       <select id="newGroupBranch" style="background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 12px;font-size:.85rem;min-width:180px"><option value="">— без филиала —</option></select>

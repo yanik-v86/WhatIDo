@@ -862,6 +862,22 @@ function showLessonDuplicate(modal, existingId) {
   row.hidden = !existingId;
 }
 
+function canManageLessonReport(r) {
+  if (isAdmin()) return true;
+  if (!currentUser || !r || r.author_id == null) return false;
+  return Number(r.author_id) === Number(currentUser.id);
+}
+
+function setLessonModalReadonly(modal, readonly) {
+  modal.querySelectorAll('#lessonGroup, #lessonDate, #lessonTime, #lessonTopic, #lessonText').forEach(el => { el.disabled = readonly; });
+  const aiRow = modal.querySelector('#lessonAiRow');
+  if (aiRow) aiRow.hidden = readonly;
+  const submit = modal.querySelector('#lessonSubmit');
+  if (submit) { submit.hidden = readonly; submit.textContent = 'Обновить'; }
+  const title = modal.querySelector('#lessonModalTitle');
+  if (title) title.textContent = readonly ? 'Просмотр отчёта о занятии' : 'Редактирование отчёта';
+}
+
 function fillLessonModalFromReport(modal, r) {
   modal.querySelector('#lessonId').value = r.id;
   if (r.lesson_time && !modal.querySelector('#lessonTime').value) {
@@ -878,8 +894,7 @@ function fillLessonModalFromReport(modal, r) {
   const aiCheck = modal.querySelector('#lessonAiCheck');
   if (aiCheck) aiCheck.checked = false;
   updateLessonAiRow(modal, r);
-  modal.querySelector('#lessonModalTitle').textContent = 'Редактирование отчёта';
-  modal.querySelector('#lessonSubmit').textContent = 'Обновить';
+  setLessonModalReadonly(modal, !canManageLessonReport(r));
 }
 
 function lessonAiStatusText(r) {
@@ -911,6 +926,7 @@ function resetLessonModalFields(modal) {
   lessonDupSeq++;
   lessonGroupTouched = false;
   modal.querySelector('#lessonId').value = '';
+  setLessonModalReadonly(modal, false);
   showLessonDuplicate(modal, null);
   modal.querySelector('#lessonDate').value = lessonTodayIso();
   modal.querySelector('#lessonTime').value = lessonNowTime();
@@ -932,6 +948,7 @@ const LESSON_VERSION_LABELS = {
 };
 
 let currentLessonVersionId = '';
+let currentLessonVersionManaged = false;
 
 function ensureLessonVersionsModal() {
   let modal = document.getElementById('lessonVersionsModal');
@@ -971,13 +988,14 @@ function lessonVersionItemHtml(v, index) {
       <div class="lesson-version-foot">
         ${who ? `<span class="lesson-version-author">${esc(who)}</span>` : ''}
         ${index === 0 ? '<span class="lesson-badge">текущая</span>' : ''}
-        ${index === 0 ? '' : `<button type="button" class="btn-link" data-restore="${v.id}" data-report="${v.lesson_report_id || currentLessonVersionId || ''}">Восстановить</button>`}
+        ${index === 0 ? '' : (currentLessonVersionManaged ? `<button type="button" class="btn-link" data-restore="${v.id}" data-report="${v.lesson_report_id || currentLessonVersionId || ''}">Восстановить</button>` : '')}
       </div>
     </div>`;
 }
 
 async function openLessonVersions(id) {
   currentLessonVersionId = String(id || '');
+  currentLessonVersionManaged = false;
   const modal = ensureLessonVersionsModal();
   const list = modal.querySelector('#lessonVersionsList');
   list.innerHTML = '<div class="empty">Загрузка…</div>';
@@ -987,6 +1005,7 @@ async function openLessonVersions(id) {
     const res = await fetch(`${API}/api/lesson-reports/${id}/versions`, { headers: hdr() });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { list.innerHTML = `<div class="empty">${esc(data.error || 'Не удалось загрузить историю')}</div>`; return; }
+    currentLessonVersionManaged = canManageLessonReport({ author_id: data.author_id });
     const items = data.items || [];
     if (!items.length) { list.innerHTML = '<div class="empty">Версий пока нет</div>'; return; }
     list.innerHTML = items.map(lessonVersionItemHtml).join('');

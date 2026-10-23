@@ -6,6 +6,73 @@ let branchesCache = [];
 let tutorsCache = [];
 let allGroups = [];
 let currentCover = null;
+const GROUPS_FILTER_KEY = 'groupsFilters';
+let groupFilters = loadGroupFilters();
+
+function loadGroupFilters() {
+  try {
+    const d = JSON.parse(localStorage.getItem(GROUPS_FILTER_KEY) || 'null');
+    if (d && typeof d === 'object') return { branch: String(d.branch ?? ''), tutor: String(d.tutor ?? ''), day: String(d.day ?? '') };
+  } catch (e) {}
+  return { branch: '', tutor: '', day: '' };
+}
+
+function saveGroupFilters() {
+  try { localStorage.setItem(GROUPS_FILTER_KEY, JSON.stringify(groupFilters)); } catch (e) {}
+}
+
+function pickFilterValue(el, value) {
+  el.value = value;
+  if (el.value !== value) el.value = '';
+  return el.value;
+}
+
+function renderGroupFilters() {
+  const branchSel = document.getElementById('groupBranchFilter');
+  const tutorSel = document.getElementById('groupTutorFilter');
+  const daySel = document.getElementById('groupDayFilter');
+  if (!branchSel || !tutorSel || !daySel) return;
+  branchSel.innerHTML = '<option value="">Все филиалы</option><option value="none">Без филиала</option>' + branchesCache.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('');
+  tutorSel.innerHTML = '<option value="">Все тьюторы</option><option value="none">Без тьютора</option>' + tutorsCache.map(t => `<option value="${t.id}">${esc(t.name || t.username)}</option>`).join('');
+  daySel.innerHTML = '<option value="">Все дни</option>' + [1, 2, 3, 4, 5, 6, 0].map(i => `<option value="${i}">${DAYS[i]}</option>`).join('') + '<option value="none">Без расписания</option>';
+  const before = JSON.stringify(groupFilters);
+  groupFilters.branch = pickFilterValue(branchSel, groupFilters.branch);
+  groupFilters.tutor = pickFilterValue(tutorSel, groupFilters.tutor);
+  groupFilters.day = pickFilterValue(daySel, groupFilters.day);
+  if (before !== JSON.stringify(groupFilters)) saveGroupFilters();
+}
+
+function groupMatchesFilters(g) {
+  if (groupFilters.branch === 'none') {
+    if (g.branch_id != null) return false;
+  } else if (groupFilters.branch && String(g.branch_id ?? '') !== groupFilters.branch) return false;
+  if (groupFilters.tutor === 'none') {
+    if (g.tutor_id != null) return false;
+  } else if (groupFilters.tutor && String(g.tutor_id ?? '') !== groupFilters.tutor) return false;
+  if (groupFilters.day === 'none') {
+    if (g.day_of_week != null) return false;
+  } else if (groupFilters.day && String(g.day_of_week ?? '') !== groupFilters.day) return false;
+  return true;
+}
+
+function initGroupFilters() {
+  [['groupBranchFilter', 'branch'], ['groupTutorFilter', 'tutor'], ['groupDayFilter', 'day']].forEach(([id, key]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('change', () => {
+      groupFilters[key] = el.value;
+      saveGroupFilters();
+      renderGroups();
+    });
+  });
+  const reset = document.getElementById('groupFiltersReset');
+  if (reset) reset.addEventListener('click', () => {
+    groupFilters = { branch: '', tutor: '', day: '' };
+    saveGroupFilters();
+    renderGroupFilters();
+    renderGroups();
+  });
+}
 
 async function loadBranchesCache() {
   const res = await fetch(`${API}/api/branches`, { headers: hdr() });
@@ -17,25 +84,36 @@ async function loadTutorsCache() {
   if (res.ok) tutorsCache = await res.json();
 }
 
-function tutorSelectHTML(selectedId) {
+function tutorSelectHTML(selectedId, disabled = false) {
   const opts = tutorsCache.map(t => `<option value="${t.id}" ${t.id === selectedId ? 'selected' : ''}>${esc(t.name || t.username)}</option>`).join('');
-  return `<div><label>Тутор</label><select class="tutor-select" style="background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:6px 8px;font-size:.8rem"><option value="">— не назначен —</option>${opts}</select></div>`;
+  return `<div><label>Тутор</label><select class="tutor-select" ${disabled ? 'disabled' : ''} style="background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:6px 8px;font-size:.8rem"><option value="">— не назначен —</option>${opts}</select></div>`;
 }
 
-function branchSelectHTML(selectedId) {
+function branchSelectHTML(selectedId, disabled = false) {
   const opts = branchesCache.map(b => `<option value="${b.id}" ${b.id === selectedId ? 'selected' : ''}>${esc(b.name)}</option>`).join('');
-  return `<div><label>Филиал</label><select class="branch-select" style="background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:6px 8px;font-size:.8rem"><option value="">— без филиала —</option>${opts}</select></div>`;
+  return `<div><label>Филиал</label><select class="branch-select" ${disabled ? 'disabled' : ''} style="background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:6px 8px;font-size:.8rem"><option value="">— без филиала —</option>${opts}</select></div>`;
 }
 
 async function loadGroups() {
   await loadBranchesCache();
   await loadTutorsCache();
   const res = await fetch(`${API}/api/groups`, { headers: hdr() });
-  const groups = await res.json();
-  allGroups = groups;
+  allGroups = await res.json();
+  renderGroupFilters();
+  renderGroups();
+}
+
+function renderGroups() {
   const list = document.getElementById('groupList');
-  if (!groups.length) { list.innerHTML = '<div style="color:var(--muted);text-align:center;padding:32px">Нет групп</div>'; return; }
+  const groups = allGroups.filter(groupMatchesFilters);
+  if (!groups.length) {
+    list.innerHTML = `<div style="color:var(--muted);text-align:center;padding:32px">${allGroups.length ? 'Нет групп по выбранным фильтрам' : 'Нет групп'}</div>`;
+    return;
+  }
   list.innerHTML = `<div class="group-grid">` + groups.map(g => {
+    const admin = isAdmin();
+    const canEdit = admin || !!currentUser;
+    const canDelete = admin || (currentUser && Number(g.tutor_id) === Number(currentUser.id));
     const schedSet = g.day_of_week != null && g.time_start && g.time_end;
     return `
     <div class="group-card" data-group-id="${g.id}">
@@ -43,28 +121,28 @@ async function loadGroups() {
         ? `<img class="group-cover" src="${thumbSrc(g.cover_path)}" data-img="${API}${g.cover_path}" loading="lazy" decoding="async" alt="">`
         : `<div class="group-cover empty-cover">📷</div>`}
       <div class="group-head">
-        <input class="name-input" id="name-${g.id}" value="${esc(g.name)}">
-        <button class="del" data-del-group="${g.id}" title="Удалить">&times;</button>
+        <input class="name-input" id="name-${g.id}" value="${esc(g.name)}" ${canEdit ? '' : 'disabled'}>
+        ${canDelete ? `<button class="del" data-del-group="${g.id}" title="Удалить">&times;</button>` : ''}
       </div>
       <div class="group-schedule">
-        ${branchSelectHTML(g.branch_id)}
-        ${tutorSelectHTML(g.tutor_id)}
+        ${branchSelectHTML(g.branch_id, !admin)}
+        ${tutorSelectHTML(g.tutor_id, !admin)}
         <div><label>День</label>
-          <select id="dow-${g.id}">
+          <select id="dow-${g.id}" ${canEdit ? '' : 'disabled'}>
             <option value="">—</option>
             ${DAYS.map((d, i) => `<option value="${i}" ${g.day_of_week === i ? 'selected' : ''}>${d}</option>`).join('')}
           </select>
         </div>
         <div><label>С</label>
-          <input type="time" id="ts-${g.id}" value="${g.time_start ? g.time_start.slice(0,5) : ''}">
+          <input type="time" id="ts-${g.id}" value="${g.time_start ? g.time_start.slice(0,5) : ''}" ${canEdit ? '' : 'disabled'}>
         </div>
         <div><label>По</label>
-          <input type="time" id="te-${g.id}" value="${g.time_end ? g.time_end.slice(0,5) : ''}">
+          <input type="time" id="te-${g.id}" value="${g.time_end ? g.time_end.slice(0,5) : ''}" ${canEdit ? '' : 'disabled'}>
         </div>
       </div>
       <div class="group-foot">
         <div style="display:flex;gap:8px">
-          <button class="save-sched" data-save-group="${g.id}">Сохранить</button>
+          ${canEdit ? `<button class="save-sched" data-save-group="${g.id}">Сохранить</button>` : ''}
           <button class="photo-btn" data-group-id="${g.id}" data-group-name="${esc(g.name)}" title="Фото группы (хронология)">Фото</button>
           <button class="btn-link" data-export-group="${g.id}" data-group-name="${esc(g.name)}" title="Экспортировать записи группы">CSV</button>
           <button class="btn-link" data-export-urls="${g.id}" data-group-name="${esc(g.name)}" title="Скачать .url файлы учеников группы">URL</button>
@@ -88,10 +166,15 @@ async function saveGroup(id) {
   const dow = document.getElementById(`dow-${id}`).value;
   const ts = document.getElementById(`ts-${id}`).value;
   const te = document.getElementById(`te-${id}`).value;
+  const payload = { name, day_of_week: dow !== '' ? parseInt(dow) : null, time_start: ts || null, time_end: te || null };
+  if (isAdmin()) {
+    payload.branch_id = branch_id || null;
+    payload.tutor_id = tutor_id;
+  }
   const res = await fetch(`${API}/api/groups/${id}`, {
     method: 'PUT',
     headers: hdrJson(),
-    body: JSON.stringify({ name, branch_id: branch_id || null, tutor_id, day_of_week: dow !== '' ? parseInt(dow) : null, time_start: ts || null, time_end: te || null })
+    body: JSON.stringify(payload)
   });
   if (res.ok) {
     loadGroups();
@@ -111,7 +194,9 @@ async function addGroup() {
   const branch_id = branchSelect ? branchSelect.value : '';
   const tutorSelect = document.getElementById('newGroupTutor');
   const tutor_id = tutorSelect && tutorSelect.value ? tutorSelect.value : null;
-  const res = await fetch(`${API}/api/groups`, { method: 'POST', headers: hdrJson(), body: JSON.stringify({ name, branch_id: branch_id || null, tutor_id }) });
+  const payload = { name, branch_id: branch_id || null };
+  if (isAdmin()) payload.tutor_id = tutor_id;
+  const res = await fetch(`${API}/api/groups`, { method: 'POST', headers: hdrJson(), body: JSON.stringify(payload) });
   if (res.ok) { input.value = ''; loadGroups(); }
   else { const e = await res.json(); alert(e.error); }
 }
@@ -891,11 +976,14 @@ async function populateNewGroupBranch() {
     const branches = await res.json();
     const sel = document.getElementById('newGroupBranch');
     sel.innerHTML = '<option value="">— без филиала —</option>' + branches.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('');
+    if (!isAdmin() && branches.length) sel.value = String(branches[0].id);
   }
+  const tSel = document.getElementById('newGroupTutor');
+  if (tSel) tSel.hidden = !isAdmin();
+  if (!isAdmin()) return;
   const tRes = await fetch(`${API}/api/users/tutors`, { headers: hdr() });
   if (tRes.ok) {
     const tutors = await tRes.json();
-    const tSel = document.getElementById('newGroupTutor');
     tSel.innerHTML = '<option value="">— не назначен —</option>' + tutors.map(t => `<option value="${t.id}">${esc(t.name || t.username)}</option>`).join('');
   }
 }
@@ -904,6 +992,7 @@ async function populateNewGroupBranch() {
   if (await checkAuth()) {
     buildSidebar(document.body.dataset.page);
     await populateNewGroupBranch();
+    initGroupFilters();
     loadGroups();
     connectFaceScanLive();
   }

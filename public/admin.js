@@ -728,7 +728,6 @@ function ensureLessonModal() {
   const submitBtn = modal.querySelector('#lessonSubmit');
 
   textEl.addEventListener('input', () => { hintEl.textContent = `${textEl.value.length} / 5000`; });
-  modal.addEventListener('click', e => { if (e.target === modal) closeLessonModal(); });
   modal.querySelector('#lessonCancel').addEventListener('click', closeLessonModal);
   modal.querySelector('#lessonVersionsBtn').addEventListener('click', () => {
     const id = modal.querySelector('#lessonId').value;
@@ -746,7 +745,6 @@ function ensureLessonModal() {
   modal.querySelector('#lessonDupGo').addEventListener('click', () => {
     const id = modal.querySelector('#lessonDup').dataset.id;
     if (!id) return;
-    closeLessonModal();
     openLessonModal({ id });
   });
     modal.querySelector('#lessonForm').addEventListener('submit', e => submitLessonModal(e));
@@ -1083,12 +1081,6 @@ function closeLessonModal() {
   const modal = document.getElementById('lessonModal');
   if (modal) modal.classList.remove('open');
 }
-
-document.addEventListener('keydown', e => {
-  if (e.key !== 'Escape') return;
-  const modal = document.getElementById('lessonModal');
-  if (modal && modal.classList.contains('open')) closeLessonModal();
-});
 
 function renderPager(el, page, totalPages, onPage) {
   if (!el) return;

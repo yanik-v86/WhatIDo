@@ -40,6 +40,11 @@
         <label for="studentGroupFilter">Группа</label>
         <select id="studentGroupFilter" class="search-input"></select>
       </div>
+      <label class="toggle stu-hidden-toggle" title="Показывать учеников со статусом «Приостановлен» или «Ушёл»">
+        <input type="checkbox" id="showHiddenStudents">
+        <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        <span class="toggle-text"><small>Показывать скрытых</small></span>
+      </label>
       <div class="stu-field stu-field-side">
         <button class="btn-link" type="button" id="exportStudentsCsvBtn" title="Скачать список учеников текущей группы в CSV"><i data-lucide="download"></i>CSV</button>
         <button class="btn-link" type="button" id="exportStudentsUrlsBtn" title="Скачать ярлыки страниц учеников"><i data-lucide="link"></i>URL-ярлыки</button>

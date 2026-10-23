@@ -2,6 +2,7 @@ let allStudents = [];
 let allGroups = [];
 let groupOptionsLoaded = false;
 let sPage = 1;
+let showHiddenStudents = false;
 const S_PAGE_SIZE = 25;
 let sSearchTimer = null;
 let aSearchTimer = null;
@@ -91,10 +92,25 @@ async function syncStudentAvatar(id, photoPath) {
   } catch (err) {}
 }
 
+const STUDENT_STATUS_LABELS = { active: 'Учится', paused: 'Приостановлен', left: 'Ушёл' };
+
+function studentStatusValue(s) {
+  return STUDENT_STATUS_LABELS[s.status] ? s.status : 'active';
+}
+
+function studentStatusOptions(current) {
+  const cur = studentStatusValue({ status: current });
+  return Object.entries(STUDENT_STATUS_LABELS)
+    .map(([value, label]) => `<option value="${value}"${value === cur ? ' selected' : ''}>${label}</option>`)
+    .join('');
+}
+
 function renderStudents() {
   const q = document.getElementById('studentSearch').value.trim().toLowerCase();
   const gid = document.getElementById('studentGroupFilter').value;
-  let filtered = q ? allStudents.filter(s => s.name.toLowerCase().includes(q)) : allStudents;
+  const hidden = allStudents.filter(s => studentStatusValue(s) !== 'active').length;
+  const visible = showHiddenStudents ? allStudents : allStudents.filter(s => studentStatusValue(s) === 'active');
+  let filtered = q ? visible.filter(s => s.name.toLowerCase().includes(q)) : visible;
   if (gid) filtered = filtered.filter(s => String(s.group_id) === gid);
   const totalPages = Math.max(1, Math.ceil(filtered.length / S_PAGE_SIZE));
   if (sPage > totalPages) sPage = 1;
@@ -103,18 +119,22 @@ function renderStudents() {
   stuBaseline.clear();
   if (!slice.length) {
     const filtering = !!(q || gid);
+    const onlyHidden = !filtering && !showHiddenStudents && hidden > 0 && !visible.length;
     list.innerHTML = `
       <div class="stu-empty">
-        <div class="stu-empty-ic"><i data-lucide="${filtering ? 'search' : 'users'}"></i></div>
-        <b>${filtering ? 'Ничего не найдено' : 'Список учеников пуст'}</b>
+        <div class="stu-empty-ic"><i data-lucide="${filtering ? 'search' : onlyHidden ? 'eye' : 'users'}"></i></div>
+        <b>${filtering ? 'Ничего не найдено' : onlyHidden ? 'Все ученики скрыты' : 'Список учеников пуст'}</b>
         <p>${filtering
           ? 'Измените поисковый запрос или выберите другую группу.'
-          : 'Добавьте первого ученика полем выше — или загрузите список целиком через «Пакетное добавление».'}</p>
+          : onlyHidden
+            ? 'У всех учеников статус «Приостановлен» или «Ушёл». Включите «Показывать скрытых», чтобы увидеть их.'
+            : 'Добавьте первого ученика полем выше — или загрузите список целиком через «Пакетное добавление».'}</p>
         ${filtering ? '<button type="button" class="btn-link" data-stu-reset="1"><i data-lucide="filter-x"></i>Сбросить фильтры</button>' : ''}
+        ${onlyHidden ? '<button type="button" class="btn-link" data-stu-show-hidden="1"><i data-lucide="eye"></i>Показать скрытых</button>' : ''}
       </div>`;
   } else {
     list.innerHTML = slice.map(s => `
-      <div class="item stu-item" data-student-id="${s.id}">
+      <div class="item stu-item${studentStatusValue(s) === 'active' ? '' : ' is-inactive'}" data-student-id="${s.id}">
         <button type="button" class="student-avatar" id="savatar-${s.id}" data-avatar-student="${s.id}" aria-label="Фото ученика"></button>
         <div class="stu-body">
           <div class="stu-name-row">
@@ -124,6 +144,8 @@ function renderStudents() {
           <div class="stu-meta">
             <span class="stu-meta-label" aria-hidden="true"><i data-lucide="users"></i></span>
             <select class="group-select" id="sgroup-${s.id}" aria-label="Группа ученика"></select>
+            <span class="stu-meta-label" aria-hidden="true"><i data-lucide="user-check"></i></span>
+            <select class="stu-status-select" id="sstatus-${s.id}" aria-label="Статус ученика">${studentStatusOptions(studentStatusValue(s))}</select>
           </div>
         </div>
         <div class="student-actions stu-actions">
@@ -145,41 +167,45 @@ function renderStudents() {
     slice.forEach(s => {
       setStudentAvatar(document.getElementById(`savatar-${s.id}`), s.photo_path, s.name);
       loadGroupOptions(document.getElementById(`sgroup-${s.id}`), s.group_id);
-      stuBaseline.set(s.id, { name: s.name, group: String(s.group_id || '') });
+      stuBaseline.set(s.id, { name: s.name, group: String(s.group_id || ''), status: studentStatusValue(s) });
     });
   }
   if (list.querySelector('[data-lucide]')) renderIcons();
   syncStudentFilters();
-  renderStuCount(filtered.length);
+  renderStuCount(filtered.length, visible.length, hidden);
   renderPager(document.getElementById('pager'), sPage, totalPages, goStudentPage);
 }
 
-function renderStuCount(shown) {
+function renderStuCount(shown, visibleTotal, hidden) {
   const el = document.getElementById('studentsCount');
   if (!el) return;
-  const total = allStudents.length;
+  const hiddenNote = hidden ? ` · неактивных ${hidden}` : '';
   if (!shown) {
-    el.textContent = `Не найдено из ${total}`;
+    el.textContent = `Не найдено из ${visibleTotal}${hiddenNote}`;
     return;
   }
-  if (shown !== total) {
-    el.textContent = `Показано ${shown} из ${total}`;
+  if (shown !== visibleTotal) {
+    el.textContent = `Показано ${shown} из ${visibleTotal}${hiddenNote}`;
     return;
   }
-  const groups = new Set(allStudents.map(s => s.group_id).filter(v => v !== null && v !== undefined && v !== '')).size;
-  el.textContent = `${total} ${stuPlural(total, 'ученик', 'ученика', 'учеников')} · ${groups} ${stuPlural(groups, 'группа', 'группы', 'групп')}`;
+  const base = showHiddenStudents ? allStudents : allStudents.filter(s => studentStatusValue(s) === 'active');
+  const groups = new Set(base.map(s => s.group_id).filter(v => v !== null && v !== undefined && v !== '')).size;
+  el.textContent = `${visibleTotal} ${stuPlural(visibleTotal, 'ученик', 'ученика', 'учеников')} · ${groups} ${stuPlural(groups, 'группа', 'группы', 'групп')}${hiddenNote}`;
 }
 
 function syncStudentFilters() {
   const q = document.getElementById('studentSearch').value.trim();
   const gid = document.getElementById('studentGroupFilter').value;
   document.getElementById('studentSearchClear').hidden = !q;
-  document.getElementById('studentFilterReset').hidden = !q && !gid;
+  document.getElementById('studentFilterReset').hidden = !q && !gid && !showHiddenStudents;
 }
 
 function resetStudentFilters() {
   document.getElementById('studentSearch').value = '';
   document.getElementById('studentGroupFilter').value = '';
+  showHiddenStudents = false;
+  const hiddenToggle = document.getElementById('showHiddenStudents');
+  if (hiddenToggle) hiddenToggle.checked = false;
   sPage = 1;
   syncStudentFilters();
   renderStudents();
@@ -197,9 +223,10 @@ function syncStudentDirty(id) {
   const row = document.querySelector(`.stu-item[data-student-id="${id}"]`);
   const nameEl = document.getElementById(`sname-${id}`);
   const groupEl = document.getElementById(`sgroup-${id}`);
-  if (!row || !nameEl || !groupEl) return;
+  const statusEl = document.getElementById(`sstatus-${id}`);
+  if (!row || !nameEl || !groupEl || !statusEl) return;
   const base = stuBaseline.get(id);
-  const dirty = !!base && (nameEl.value.trim() !== base.name || String(groupEl.value) !== base.group);
+  const dirty = !!base && (nameEl.value.trim() !== base.name || String(groupEl.value) !== base.group || statusEl.value !== base.status);
   row.classList.toggle('is-dirty', dirty);
 }
 
@@ -221,8 +248,14 @@ async function saveStudent(id) {
   const name = document.getElementById(`sname-${id}`).value.trim();
   if (!name) { showToast('Имя ученика не может быть пустым', true); return; }
   const group_id = document.getElementById(`sgroup-${id}`).value;
-  const res = await fetch(`${API}/api/students/${id}`, { method: 'PUT', headers: hdrJson(), body: JSON.stringify({ name, group_id }) });
-  if (res.ok) { loadStudents(); fillAutocomplete(); showToast(`Сохранено: ${name}`); }
+  const status = studentStatusValue({ status: document.getElementById(`sstatus-${id}`).value });
+  const res = await fetch(`${API}/api/students/${id}`, { method: 'PUT', headers: hdrJson(), body: JSON.stringify({ name, group_id, status }) });
+  if (res.ok) {
+    loadStudents();
+    fillAutocomplete();
+    if (status !== 'active' && !showHiddenStudents) showToast(`Сохранено: ${name} — скрыт из списка`);
+    else showToast(`Сохранено: ${name}`);
+  }
   else { const e = await res.json(); alert(e.error); }
 }
 
@@ -1270,6 +1303,12 @@ document.getElementById('studentSearch').addEventListener('input', () => {
   sSearchTimer = setTimeout(() => { sPage = 1; renderStudents(); }, 300);
 });
 document.getElementById('studentGroupFilter').addEventListener('change', () => { sPage = 1; renderStudents(); });
+document.getElementById('showHiddenStudents').addEventListener('change', e => {
+  showHiddenStudents = e.target.checked;
+  sPage = 1;
+  syncStudentFilters();
+  renderStudents();
+});
 
 function exportStudentsCSV() {
   const gid = document.getElementById('studentGroupFilter').value;
@@ -1407,14 +1446,18 @@ stuList.addEventListener('input', e => {
 
 stuList.addEventListener('change', e => {
   const g = e.target.closest('.group-select');
-  if (g) syncStudentDirty(parseInt(g.id.replace('sgroup-', ''), 10));
+  if (g) { syncStudentDirty(parseInt(g.id.replace('sgroup-', ''), 10)); return; }
+  const st = e.target.closest('.stu-status-select');
+  if (!st) return;
+  st.closest('.stu-item').classList.toggle('is-inactive', st.value !== 'active');
+  syncStudentDirty(parseInt(st.id.replace('sstatus-', ''), 10));
 });
 
 stuList.addEventListener('keydown', e => {
   if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') return;
-  const el = e.target.closest('.student-name-input, .group-select');
+  const el = e.target.closest('.student-name-input, .group-select, .stu-status-select');
   if (!el) return;
-  const id = parseInt(el.id.replace(/^s(name|group)-/, ''), 10);
+  const id = parseInt(el.id.replace(/^s(name|group|status)-/, ''), 10);
   if (e.key === 'Enter') {
     e.preventDefault();
     saveStudent(id);
@@ -1443,6 +1486,15 @@ stuList.addEventListener('click', e => {
     return;
   }
   if (e.target.closest('[data-stu-reset]')) { resetStudentFilters(); return; }
+  if (e.target.closest('[data-stu-show-hidden]')) {
+    showHiddenStudents = true;
+    const toggle = document.getElementById('showHiddenStudents');
+    if (toggle) toggle.checked = true;
+    sPage = 1;
+    syncStudentFilters();
+    renderStudents();
+    return;
+  }
   if (e.target.closest('.stu-actions')) closeStuMenus();
 });
 

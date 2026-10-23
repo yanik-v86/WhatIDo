@@ -255,10 +255,14 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 .stu-flag{display:none;align-items:center;gap:5px;flex-shrink:0;font-size:.72rem;font-weight:700;color:#b45309;background:rgba(245,158,11,.14);border-radius:999px;padding:3px 9px}
 .stu-flag svg{width:12px;height:12px}
 .stu-item.is-dirty .stu-flag{display:inline-flex}
-.stu-meta{display:flex;align-items:center;gap:8px;min-width:0}
+.stu-meta{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
 .stu-meta-label{font-size:.7rem;color:var(--muted);flex-shrink:0;display:flex;align-items:center}
 .stu-meta-label svg{width:13px;height:13px}
 .stu-item .group-select{max-width:230px;background:var(--bg);border:1px solid var(--border);border-radius:999px;padding:5px 11px;font-size:.78rem;font-weight:600;color:var(--text)}
+.stu-item .stu-status-select{max-width:160px;background:var(--bg);border:1px solid var(--border);border-radius:999px;padding:5px 11px;font-size:.78rem;font-weight:600;color:var(--text)}
+.stu-item.is-inactive .stu-status-select{color:#b45309;border-color:rgba(245,158,11,.5);background:rgba(245,158,11,.1)}
+.stu-item.is-inactive .student-name-input{color:var(--muted)}
+.stu-item.is-inactive .student-avatar{opacity:.6}
 .stu-actions{position:relative}
 .stu-item .btn-save{display:none;align-items:center;gap:6px;background:var(--accent);color:#fff;padding:9px 15px}
 .stu-item .btn-save svg{width:14px;height:14px}

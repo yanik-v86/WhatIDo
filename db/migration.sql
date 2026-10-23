@@ -16,6 +16,12 @@ ALTER TABLE students ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
 ALTER TABLE students ADD COLUMN IF NOT EXISTS purge_at TIMESTAMPTZ;
 ALTER TABLE students ADD COLUMN IF NOT EXISTS photo_path VARCHAR(255);
 ALTER TABLE students ADD COLUMN IF NOT EXISTS profile JSONB;
+ALTER TABLE students ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'active';
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'students_status_check') THEN
+    ALTER TABLE students ADD CONSTRAINT students_status_check CHECK (status IN ('active','paused','left'));
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,

@@ -49,7 +49,7 @@ build_app() {
 }
 
 build_app
-$DC up -d --force-recreate app
+$DC up -d --force-recreate --remove-orphans app
 
 echo ">> Проверка"
 $DC exec -T app cat /app/public/version.json

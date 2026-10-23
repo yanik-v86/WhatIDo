@@ -348,6 +348,7 @@ function normalizeRestoreData(data) {
     token: reqToken(x.token),
     path: reqUploadPath(x.path, 255),
     name: reqStr(x.name, 255),
+    size: optInt(x.size, 0, Number.MAX_SAFE_INTEGER),
     detached_at: optTs(x.detached_at),
     created_at: optTs(x.created_at),
   }));

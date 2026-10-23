@@ -188,6 +188,7 @@ CREATE TABLE IF NOT EXISTS project_files (
   token VARCHAR(64) UNIQUE NOT NULL,
   path VARCHAR(255) NOT NULL,
   name VARCHAR(255) NOT NULL,
+  size BIGINT,
   created_at TIMESTAMPTZ DEFAULT now(),
   detached_at TIMESTAMPTZ
 );

@@ -123,6 +123,14 @@ async function loadFiles() {
     if (df) p.set('date_from', df);
     if (dt) p.set('date_to', dt);
   }
+  const size = document.getElementById('sizeFilter').value;
+  if (size) {
+    const [minSize, maxSize] = size.split('-');
+    if (minSize) p.set('min_size', minSize);
+    if (maxSize) p.set('max_size', maxSize);
+  }
+  const order = document.getElementById('sortOrder').value;
+  if (order && order !== 'new') p.set('sort', order);
   p.set('limit', PAGE_SIZE);
   p.set('offset', (page - 1) * PAGE_SIZE);
   const res = await fetch(`${API}/api/files${mode === 'detached' ? '/detached' : ''}?${p}`, { headers: hdr() });
@@ -142,6 +150,8 @@ document.getElementById('studentFilter').addEventListener('change', () => { page
 document.getElementById('groupFilter').addEventListener('change', () => { page = 1; loadFiles(); });
 document.getElementById('dateFrom').addEventListener('change', () => { page = 1; loadFiles(); });
 document.getElementById('dateTo').addEventListener('change', () => { page = 1; loadFiles(); });
+document.getElementById('sizeFilter').addEventListener('change', () => { page = 1; loadFiles(); });
+document.getElementById('sortOrder').addEventListener('change', () => { page = 1; loadFiles(); });
 document.getElementById('searchInput').addEventListener('input', () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => { page = 1; loadFiles(); }, 300);

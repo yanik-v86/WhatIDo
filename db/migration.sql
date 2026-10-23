@@ -92,6 +92,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS project_files_token_key ON project_files(token
 
 ALTER TABLE project_files ALTER COLUMN entry_id DROP NOT NULL;
 ALTER TABLE project_files ADD COLUMN IF NOT EXISTS detached_at TIMESTAMPTZ;
+ALTER TABLE project_files ADD COLUMN IF NOT EXISTS size BIGINT;
 
 CREATE TABLE IF NOT EXISTS entry_photos (
   id SERIAL PRIMARY KEY,

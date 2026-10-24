@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Документация</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #1f2430;
+      --muted: #6b7280;
+      --border: #e3e6ec;
+      --accent: #2563eb;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #14161b;
+        --card: #1b1e25;
+        --text: #e6e8ee;
+        --muted: #9aa1ad;
+        --border: #2b2f39;
+        --accent: #5b8def;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      line-height: 1.6;
+    }
+    a { color: var(--accent); }
+    .dp-head {
+      border-bottom: 1px solid var(--border);
+      background: var(--card);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .dp-wrap { max-width: 1220px; margin: 0 auto; padding: 0 20px; }
+    .dp-head .dp-wrap { display: flex; align-items: center; gap: 12px; height: 58px; }
+    .dp-brand { font-weight: 700; font-size: 1.02rem; }
+    .dp-head-sub { color: var(--muted); font-size: .8rem; }
+    .dp-layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 24px; align-items: start; padding-top: 24px; padding-bottom: 60px; }
+    .dp-side {
+      position: sticky;
+      top: 82px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px;
+      max-height: calc(100dvh - 110px);
+      overflow: auto;
+    }
+    .dp-tree { display: flex; flex-direction: column; gap: 1px; }
+    .dp-section-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      font-size: .86rem;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+    }
+    .dp-section-row:hover { background: rgba(127,127,127,.1); }
+    .dp-chev { border: none; background: none; color: var(--muted); padding: 0; display: inline-flex; cursor: pointer; }
+    .dp-chev svg { width: 14px; height: 14px; transition: transform .15s; }
+    .dp-chev.closed svg { transform: rotate(-90deg); }
+    .dp-chev svg, .dp-section-row svg { stroke: currentColor; }
+    .dp-section-row .dp-folder { width: 15px; height: 15px; flex: none; color: var(--muted); }
+    .dp-section-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dp-article-row a {
+      display: block;
+      padding: 6px 8px;
+      border-radius: 8px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: .84rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .dp-article-row a:hover { background: rgba(127,127,127,.08); }
+    .dp-article-row a.active { background: rgba(37,99,235,.13); color: var(--accent); font-weight: 600; }
+    .dp-empty { color: var(--muted); font-size: .85rem; padding: 14px 8px; text-align: center; }
+    .dp-article { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 28px 34px; min-height: 320px; }
+    .dp-crumbs { font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 8px; }
+    .dp-article h1 { font-size: 1.65rem; line-height: 1.25; margin: 0 0 18px; word-break: break-word; }
+    .dp-body { font-size: .96rem; line-height: 1.68; overflow-wrap: anywhere; }
+    .dp-body h1, .dp-body h2, .dp-body h3, .dp-body h4 { margin: 1.4em 0 .5em; line-height: 1.3; }
+    .dp-body h1 { font-size: 1.5rem; }
+    .dp-body h2 { font-size: 1.25rem; }
+    .dp-body h3 { font-size: 1.08rem; }
+    .dp-body p { margin: 0 0 .85em; }
+    .dp-body ul, .dp-body ol { margin: 0 0 .9em; padding-left: 1.5em; }
+    .dp-body li { margin: 0 0 .25em; }
+    .dp-body img { max-width: 100%; border-radius: 10px; border: 1px solid var(--border); cursor: zoom-in; margin: 6px 0; }
+    .dp-body blockquote { margin: 0 0 1em; padding: 8px 14px; border-left: 3px solid var(--accent); background: rgba(127,127,127,.07); border-radius: 0 8px 8px 0; color: var(--muted); }
+    .dp-body code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .86em; background: rgba(127,127,127,.14); padding: 1px 5px; border-radius: 5px; }
+    .dp-body pre { background: rgba(127,127,127,.12); border-radius: 10px; padding: 12px 14px; overflow: auto; margin: 0 0 1em; }
+    .dp-body pre code { background: none; padding: 0; }
+    .dp-body hr { border: none; border-top: 1px solid var(--border); margin: 1.4em 0; }
+    .dp-body .md-table-wrap { overflow: auto; margin: 0 0 1em; }
+    .dp-body table { border-collapse: collapse; min-width: 60%; }
+    .dp-body th, .dp-body td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; font-size: .88rem; }
+    .dp-body th { background: rgba(127,127,127,.09); }
+    .dp-lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.82); display: none; align-items: center; justify-content: center; z-index: 100; padding: 24px; }
+    .dp-lightbox.open { display: flex; }
+    .dp-lightbox img { max-width: 95vw; max-height: 92dvh; border-radius: 10px; }
+    @media (max-width: 900px) {
+      .dp-layout { grid-template-columns: 1fr; }
+      .dp-side { position: static; max-height: none; }
+      .dp-article { padding: 20px 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="dp-head">
+    <div class="dp-wrap">
+      <div class="dp-brand">Документация</div>
+      <span class="dp-head-sub" id="dpHeadSub"></span>
+    </div>
+  </header>
+  <main class="dp-wrap dp-layout">
+    <aside class="dp-side"><div id="dpTree" class="dp-tree"></div></aside>
+    <article class="dp-article" id="dpArticle"></article>
+  </main>
+  <div class="dp-lightbox" id="dpLightbox"><img id="dpLightboxImg" alt=""></div>
+  <script src="js/md.js"></script>
+  <script src="js/docs-public.js"></script>
+</body>
+</html>

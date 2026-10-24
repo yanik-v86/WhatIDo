@@ -369,6 +369,36 @@ This document defines how AI agents should work with the WhatIDo codebase. Follo
 - **Новую переменную `CERT_*` документируют в четырёх местах**: `entrypoint.sh`, `docker-compose.yml` (app → `environment`), `.env.example`, `README.md` (раздел «Сертификат и HTTPS») и здесь
 - **Перевыпуск серверного сертификата** = `rm certs/cert.pem certs/key.pem && docker compose up -d --force-recreate app` (или изменение `CERT_HOSTNAMES` — хеш в `certs/.san` заставит entrypoint перевыпустить его сам). Корневой CA остаётся тем же, поэтому доверие у клиентов не теряется и GPO менять не нужно. **Полная замена корневого CA** = удалить `root-ca.pem`, `root-ca-key.pem`, `cert.pem`, `key.pem` и пересоздать контейнер; после этого старый корневой сертификат в GPO/хранилищах надо удалить, а новый — раздать заново. Если меняете SAN или корневой CA у себя на стенде — предупредите пользователя явно, а не меняйте молча
 
+### 3r. Документация (`lib/docs.js`, `server.js`, `public/docs.html`, `public/js/md.js`)
+
+- **Назначение**: внутренняя справка — дерево разделов и статьи в Markdown. Структуру (разделы, порядок) создаёт только админ; писать статьи может админ и тьютор в разделах с `tutor_edit = true`. Публичный доступ по умолчанию выключен, но есть флаг `is_public` и страница `docs-public.html`
+- **Таблицы**:
+  - `doc_sections` (`parent_id` — самоссылка `ON DELETE CASCADE`, `title`, `sort_order`, `tutor_edit`, `is_public`) — дерево любой глубины
+  - `doc_articles` (`section_id`, `slug UNIQUE`, `title`, `body` — Markdown, `sort_order`, `is_published`, `is_public`, `author_id` c `ON DELETE SET NULL`)
+  - `doc_images` (`article_id` **nullable**, `path`, `uploaded_by`) — реестр картинок для `sweepOrphanedUploads()`
+- **Схема в трёх местах**: `db/init.sql`, `db/migration.sql`, `ensureDocsTables(pool)` в `lib/docs.js` — вызывается из `ensureUsersAndFirstAdmin()` **с аргументом `pool`** (без него падает `Cannot read properties of undefined (reading 'query')`, таблицы не создаются, а `sweepOrphanedUploads()` затем валится на `doc_images`). Cхема в `init.sql` нужна только для свежих БД; `ensureDocsTables` досоздаёт всё на существующих
+- **Сид**: если `doc_sections` пуста, `ensureDocsTables` создаёт раздел «Начало работы» (`tutor_edit = true`) и статью `intro` — только на пустой БД, повторно не перезаписывает
+- **Права** (в `lib/docs.js`: `canWriteSection`, `canEditArticle`, проверки внутри `createArticle`/`updateArticle`/`deleteArticle`):
+  - админ — любые разделы и статьи, управление структурой и `is_public`;
+  - тьютор — создаёт статью только в разделе с `tutor_edit = true`, правит/удаляет **только свои** статьи в таком разделе; `is_public` ему недоступен (сервер сохраняет текущее значение);
+  - `can_edit`/`can_write` приходят в `GET /api/docs/tree`, фронт по ним рисует кнопки, но сервер проверяет права заново;
+  - не-admin видит только `is_published = true` или свои черновики
+- **Роуты** (валидация в `server.js`, логика в `lib/docs.js`, ошибки через `docsError`):
+  - `GET /api/docs/tree`, `GET /api/docs/search?q=`, `GET /api/docs/articles/:slug|:id`
+  - `POST/PUT/DELETE /api/docs/sections…` + `PUT /api/docs/sections/reorder` — `requireAdmin`; `reorder` **регистрируется до** `/:id`
+  - `POST/PUT/DELETE /api/docs/articles…` + `PUT /api/docs/articles/reorder` — `requireAuth`; `reorder` до `/:id`
+  - `POST /api/docs/images` — `requireAuth`, multer `upload.single('image')`, `convertPhoto`, `registerDocImage`; файл сохраняется в `uploads/` (как обычно) и строкой в `doc_images` с `article_id = NULL`
+  - `GET /api/docs/public/tree`, `GET /api/docs/public/articles/:slug` — **без авторизации**, под `apiLimiter`; статья отдаётся только если `is_public` у статьи, у её раздела и у всех родителей
+- **Связывание картинок с статьёй — по пути**: при `POST/PUT` статьи `linkImages()` обновляет `doc_images.article_id` для всех `NULL`-строк, чей `path` встречается в теле (`/uploads/<name>`); `pruneImages()` удаляет строки статьи, которых больше нет в Markdown, и возвращает пути — роут вызывает `safeUnlink` + `thumbUnlinkFor`. Поэтому картинку можно вставить до первого сохранения статьи (в том числе из буфера обмена), и она не потеряется
+- **`doc_images.path` обязателен в `sweepOrphanedUploads()`** и в `BROKEN_IMAGE_SOURCES` — иначе sweep удалит картинки, на которые ссылается только Markdown, или они не попадут в отчёт о битых изображениях
+- **Бэкап**: `doc_sections`/`doc_articles`/`doc_images` входят в `BACKUP_TABLES` и `BACKUP_SEQUENCE_TABLES`, в `buildBackupArchive`, в `normalizeRestoreData` (`docSections`/`docArticles`/`docImages`, путь — `optUploadPath`) и в restore. Restore вставляет разделы сначала с `parent_id = NULL`, затем отдельным проходом проставляет родителей (иначе FK на ещё не вставленного родителя); у статей `author_id` и у картинок `article_id`/`uploaded_by` берутся через `(SELECT id …)`, отсутствующая ссылка даёт `NULL` (колонки nullable). `doc_images` удаляется/вставляется вместе с остальными таблицами и до `users`
+- **Markdown-рендерер — свой, без зависимостей**: `public/js/md.js` (`window.WhatIDoMD.render`). Разрешены заголовки h1–h4, параграфы, списки (в т.ч. вложенные и чекбоксы), цитаты, код (inline и блок), таблицы, `hr`, ссылки и картинки. HTML экранируется **до** разметки, URL пропускает только `http(s)` и `/uploads/<name>` — хранимый XSS через тело статьи невозможен, `DOMPurify`/`marked` не нужны. Картинки рендерятся через `thumbUrl()` (`thumbSrc`, если доступен) с полным путём в `data-img` — лайтбокс открывает оригинал
+- **Страницы**:
+  - `public/docs.html` + `public/js/docs.js` — дерево слева (сворачивание в `localStorage`, поиск, стрелки порядка у админа), просмотр статьи справа, инлайн-редактор с панелью Markdown и живым предпросмотром. Картинки вставляются кнопкой, Ctrl+V и drag&drop; `Ctrl/Cmd+S` сохраняет, `beforeunload` предупреждает о несохранённых правках. Статья в адресе — `#a=<slug>`
+  - `public/docs-public.html` + `public/js/docs-public.js` — самостоятельная публичная страница без `admin.js`, тот же рендерер; `?slug=`
+  - пункт сайдбара `docs` («Документация», иконка `book-open-text`) — в массиве `base` в `public/admin.js`
+- **Новая страница/поле**: не забудьте про `data-page="docs"`, `buildSidebar()` и `renderIcons()` после перерисовки дерева; иконки для `data-lucide` брать из уже используемых в `public/` имён (бандл Lucide 1.44 — PascalCase-экспорты)
+
 ### 4. API Patterns
 - **Middleware**: `requireAuth` — читает `X-Auth-Token`, 401 без валидной активной сессии. `requireAdmin` — самодостаточный (внутри вызывает `requireAuth`, если `req.user` ещё нет), 403 при `role !== 'admin'`. `optionalAuth` — для публичных страниц с персонализацией
 - **Филиалы**: `branchScope(user)` / `branchWhere(user, alias)` — для не-admin `user.branch_ids` (из `user_branches`) ограничивают выборку; у `admin` `ids = null` и фильтр не добавляется

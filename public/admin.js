@@ -63,6 +63,7 @@ function buildSidebar(active) {
     { page: 'files', label: 'Файлы', icon: 'folder' },
     { page: 'links', label: 'Ссылки', icon: 'link' },
     { page: 'bookmarks', label: 'Закладки', icon: 'bookmark' },
+    { page: 'docs', label: 'Документация', icon: 'book-open-text' },
     { page: 'trash', label: 'Корзина', icon: 'trash-2' },
     { page: 'notes', label: 'Заметки', icon: 'sticky-note' },
   ];
@@ -525,6 +526,17 @@ function showImg(src) {
   const img = document.getElementById('imgModalSrc');
   const m = document.getElementById('imgModal');
   if (img && m) { img.src = src; m.classList.add('open'); }
+}
+
+const imgModalEl = document.getElementById('imgModal');
+if (imgModalEl) {
+  imgModalEl.addEventListener('click', e => {
+    if (e.target === imgModalEl) {
+      imgModalEl.classList.remove('open');
+      const srcEl = document.getElementById('imgModalSrc');
+      if (srcEl) srcEl.removeAttribute('src');
+    }
+  });
 }
 
 async function fillAutocomplete() {

@@ -879,3 +879,45 @@ CREATE TABLE IF NOT EXISTS broken_images (
 );
 
 CREATE INDEX IF NOT EXISTS idx_broken_images_purge ON broken_images(purge_at);
+
+CREATE TABLE IF NOT EXISTS doc_sections (
+  id SERIAL PRIMARY KEY,
+  parent_id INT REFERENCES doc_sections(id) ON DELETE CASCADE,
+  title VARCHAR(200) NOT NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  tutor_edit BOOLEAN NOT NULL DEFAULT false,
+  is_public BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_doc_sections_parent ON doc_sections(parent_id, sort_order, id);
+
+CREATE TABLE IF NOT EXISTS doc_articles (
+  id SERIAL PRIMARY KEY,
+  section_id INT NOT NULL REFERENCES doc_sections(id) ON DELETE CASCADE,
+  slug VARCHAR(140) NOT NULL UNIQUE,
+  title VARCHAR(200) NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  sort_order INT NOT NULL DEFAULT 0,
+  is_published BOOLEAN NOT NULL DEFAULT true,
+  is_public BOOLEAN NOT NULL DEFAULT false,
+  author_id INT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_doc_articles_section ON doc_articles(section_id, sort_order, id);
+CREATE INDEX IF NOT EXISTS idx_doc_articles_author ON doc_articles(author_id);
+
+CREATE TABLE IF NOT EXISTS doc_images (
+  id SERIAL PRIMARY KEY,
+  article_id INT REFERENCES doc_articles(id) ON DELETE CASCADE,
+  path TEXT NOT NULL,
+  uploaded_by INT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_doc_images_article ON doc_images(article_id);
+CREATE INDEX IF NOT EXISTS idx_doc_images_path ON doc_images(path);
+

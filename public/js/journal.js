@@ -2435,7 +2435,7 @@ async function saveEnhance() {
     let engineLabel = 'клиент';
     if (enhanceAiResultPath && isDefaultEnhanceParams()) {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 45000);
+      const timer = setTimeout(() => ctrl.abort(), 15000);
       try {
         await applyAiResult(ctrl.signal);
       } finally {
@@ -2446,7 +2446,7 @@ async function saveEnhance() {
     } else if (enhanceEngine !== 'client' && !enhanceAiResultPath) {
       try {
         const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 45000);
+        const timer = setTimeout(() => ctrl.abort(), 8000);
         const res = await fetch(`${API}/api/entries/${entryId}/photo/enhance`, {
           method: 'PUT',
           headers: hdrJson(),
@@ -2475,7 +2475,7 @@ async function saveEnhance() {
       const fd = new FormData();
       fd.append('photo', blob, 'enhanced.jpg');
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), Math.min(300000, Math.max(90000, blob.size * 40)));
+      const timer = setTimeout(() => ctrl.abort(), 30000);
       let res;
       try {
         res = await fetch(`${API}/api/entries/${entryId}/photo/enhance`, { method: 'PUT', headers: hdr(), body: fd, signal: ctrl.signal });

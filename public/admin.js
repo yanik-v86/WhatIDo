@@ -145,7 +145,11 @@ function buildSidebar(active) {
   loadBrand();
   initNotifications();
   loadChatUnread();
-  setTimeout(connectChatStream, 1500);
+  if (document.body.dataset.page === 'chat') {
+    setTimeout(() => connectChatStream(), 1500);
+  } else {
+    setInterval(loadChatUnread, 30000);
+  }
 }
 
 async function loadBrand() {

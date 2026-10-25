@@ -753,7 +753,7 @@ const entryLimiter = rateLimit({
 
 const fileLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 300,
+  max: Math.max(1, parseInt(process.env.FILE_LIMIT_MAX || '1200', 10) || 1200),
   standardHeaders: true,
   legacyHeaders: false,
   store: cache.rateLimitStore('file', 15 * 60 * 1000),

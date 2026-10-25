@@ -145,7 +145,7 @@ function buildSidebar(active) {
   loadBrand();
   initNotifications();
   loadChatUnread();
-  connectChatStream();
+  setTimeout(connectChatStream, 1500);
 }
 
 async function loadBrand() {
@@ -473,7 +473,7 @@ function initNotifications() {
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) toggleNotifyPanel(false); });
   loadNotifications();
-  connectNotifyStream();
+  setTimeout(connectNotifyStream, 3000);
 }
 
 // --- Common UI ---

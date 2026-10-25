@@ -17,14 +17,27 @@ function mPlural(n, one, few, many) {
   return many;
 }
 
+function moduleLoadError(list, msg) {
+  if (!list) return;
+  list.innerHTML = `<div class="empty">${msg}. <button type="button" class="btn-link" data-retry-modules>Повторить</button></div>`;
+  const btn = list.querySelector('[data-retry-modules]');
+  if (btn) btn.addEventListener('click', () => { list.innerHTML = '<div class="empty">Загрузка…</div>'; loadModules(); });
+}
+
 async function loadModules() {
   const p = new URLSearchParams();
   const q = document.getElementById('moduleSearch').value.trim();
   if (q) p.set('search', q);
   p.set('limit', M_PAGE_SIZE);
   p.set('offset', (mPage - 1) * M_PAGE_SIZE);
-  const res = await fetch(`${API}/api/modules?${p}`, { headers: hdr() });
-  if (!res.ok) return;
+  const list = document.getElementById('moduleList');
+  let res;
+  try {
+    res = await fetch(`${API}/api/modules?${p}`, { headers: hdr() });
+  } catch (e) {
+    return moduleLoadError(list, 'Ошибка загрузки модулей — сеть недоступна');
+  }
+  if (!res.ok) return moduleLoadError(list, `Ошибка загрузки модулей (${res.status})`);
   const data = await res.json();
   modulesList = data.modules || [];
   const totalPages = Math.max(1, Math.ceil(data.total / M_PAGE_SIZE));

@@ -77,6 +77,7 @@ const { pipeline } = require('stream/promises');
 types.setTypeParser(1082, v => v);
 
 const app = express();
+app.set('etag', false);
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 20, connectionTimeoutMillis: 10000 });
 const UPLOADS_DIR = path.join(__dirname, 'uploads');
 const storage = createStorage({ dir: UPLOADS_DIR });
@@ -862,7 +863,7 @@ app.get('/uploads/.originals/:name', fileLimiter, async (req, res) => {
 app.use((req, res, next) => {
   const p = req.path;
   if (!p.startsWith('/uploads') && !p.startsWith('/vendor')) {
-    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Cache-Control', 'no-store');
   }
   next();
 });

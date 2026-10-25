@@ -719,6 +719,20 @@ async function loadStudentOptions() {
   studentsLoaded = true;
 }
 
+function renderGridLoadError(msg) {
+  const grid = document.getElementById('grid');
+  if (!grid) return;
+  if (grid.querySelector('.empty') && grid.children.length === 1 && !seenEntryIds.size) grid.innerHTML = `<div class="empty">${esc(msg)} <button type="button" class="btn-link" data-retry-entries>Повторить</button></div>`;
+  const btn = grid.querySelector('[data-retry-entries]');
+  if (btn) btn.addEventListener('click', () => gridErrorRetry(btn));
+}
+
+function gridErrorRetry(btn) {
+  const grid = document.getElementById('grid');
+  if (grid && grid.querySelector('[data-retry-entries]') === btn) grid.innerHTML = '<div class="empty">Загрузка...</div>';
+  loadEntries();
+}
+
 async function loadEntries() {
   const p = new URLSearchParams();
   const q = document.getElementById('searchInput').value;
@@ -734,8 +748,24 @@ async function loadEntries() {
   if (moduleFilterId) p.set('module_id', moduleFilterId);
   p.set('limit', PAGE_SIZE);
   p.set('offset', (page - 1) * PAGE_SIZE);
-  const res = await fetch(`${API}/api/entries?${p}`, { headers: hdr() });
-  const data = await res.json();
+  let res;
+  try {
+    res = await fetch(`${API}/api/entries?${p}`, { headers: hdr() });
+  } catch (e) {
+    return renderGridLoadError('Не удалось загрузить записи — сеть недоступна');
+  }
+  if (!res.ok) {
+    return renderGridLoadError(`Не удалось загрузить записи (${res.status})`);
+  }
+  let data;
+  try {
+    data = await res.json();
+  } catch (e) {
+    return renderGridLoadError('Не удалось загрузить записи — некорректный ответ сервера');
+  }
+  if (!data || !Array.isArray(data.entries)) {
+    return renderGridLoadError('Не удалось загрузить записи — некорректный ответ сервера');
+  }
   const firstLoad = seenEntryIds.size === 0;
   const newIds = firstLoad ? [] : data.entries.filter(e => !seenEntryIds.has(e.id)).map(e => e.id);
   if (newIds.length) {

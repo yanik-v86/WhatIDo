@@ -70,7 +70,7 @@
           <div class="ic"><i data-lucide="palette"></i></div>
           <h3>Брендинг</h3>
         </div>
-        <p class="hint">Название и логотип отображаются в админ-панели, на форме ответа ученика, странице входа и в отчёте.</p>
+        <p class="hint">Название, логотип и favicon отображаются в админ-панели, на форме ответа ученика, странице входа и в отчёте.</p>
         <div class="settings-field">
           <label for="systemName">Название системы</label>
           <input type="text" id="systemName" class="settings-input" maxlength="60" placeholder="WhatIDo">
@@ -90,6 +90,24 @@
               <input type="file" id="logoInput" accept="image/*" style="display:none">
               <div class="logo-upload-status" id="logoUploadStatus"></div>
               <span class="hint">Рекомендуется широкое изображение с прозрачным фоном (PNG/WebP), не более 1 МБ</span>
+            </div>
+          </div>
+        </div>
+        <div class="settings-field">
+          <label>Favicon</label>
+          <div class="logo-picker">
+            <div class="logo-preview" id="faviconPreview">
+              <span id="faviconPreviewFallback">—</span>
+              <img id="faviconPreviewImg" alt="Favicon">
+            </div>
+            <div class="logo-picker-actions">
+              <div class="logo-picker-btns">
+                <button class="btn-primary ghost" id="faviconUploadBtn" type="button"><i data-lucide="upload"></i> Загрузить favicon</button>
+                <button class="btn-primary danger-ghost" id="faviconRemoveBtn" type="button" hidden><i data-lucide="trash-2"></i> Удалить</button>
+              </div>
+              <input type="file" id="faviconInput" accept=".ico,.png,.jpg,.jpeg,.gif,.webp,image/*" style="display:none">
+              <div class="logo-upload-status" id="faviconUploadStatus"></div>
+              <span class="hint">Квадратный значок браузера (.ico или .png), 32–128 px, не более 512 КБ</span>
             </div>
           </div>
         </div>

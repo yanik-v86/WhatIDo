@@ -10,7 +10,9 @@ const BAN_REASONS = {
 };
 
 let currentLogo = '';
-let logoOriginal = '';
+
+let currentFavicon = '';
+let faviconOriginal = '';
 let currentSystemName = '';
 let photoAiService = null;
 
@@ -85,6 +87,18 @@ function renderLogoPreview() {
   fb.style.display = hasLogo ? 'none' : '';
   if (hasLogo) img.src = currentLogo;
   rm.hidden = !hasLogo;
+}
+
+function renderFaviconPreview() {
+  const img = document.getElementById('faviconPreviewImg');
+  const fb = document.getElementById('faviconPreviewFallback');
+  const rm = document.getElementById('faviconRemoveBtn');
+  if (!img || !fb || !rm) return;
+  const has = !!currentFavicon;
+  img.style.display = has ? 'block' : 'none';
+  fb.style.display = has ? 'none' : '';
+  if (has) img.src = currentFavicon;
+  rm.hidden = !has;
 }
 
 function fieldValue(el) {
@@ -191,6 +205,8 @@ function revertChanges() {
   });
   currentLogo = logoOriginal;
   renderLogoPreview();
+  currentFavicon = faviconOriginal;
+  renderFaviconPreview();
   clearFieldError('spamInterval');
   updateSpamUi();
   renderTimePreview();
@@ -272,6 +288,9 @@ async function loadSettings() {
   currentLogo = s.system_logo || '';
   logoOriginal = currentLogo;
   renderLogoPreview();
+  currentFavicon = s.system_favicon || '';
+  faviconOriginal = currentFavicon;
+  renderFaviconPreview();
   if (s.spam_interval_min !== undefined) document.getElementById('spamInterval').value = s.spam_interval_min;
   document.getElementById('trashPurgeDays').value = s.trash_purge_days !== undefined ? s.trash_purge_days : '30';
   const tzSel = document.getElementById('timezone');
@@ -1383,6 +1402,64 @@ document.getElementById('logoRemoveBtn').addEventListener('click', async () => {
     }
   } catch {
     logoStatusText('<span class="fail">Ошибка сети</span>');
+  }
+});
+
+function faviconStatusText(html) {
+  const st = document.getElementById('faviconUploadStatus');
+  if (st) st.innerHTML = html;
+}
+
+document.getElementById('faviconUploadBtn').addEventListener('click', () => document.getElementById('faviconInput').click());
+
+document.getElementById('faviconInput').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const btn = document.getElementById('faviconUploadBtn');
+  if (file.size > 512 * 1024) {
+    e.target.value = '';
+    showError('Favicon не должен превышать 512 КБ');
+    return;
+  }
+  btn.disabled = true;
+  faviconStatusText('<span class="spinner dark"></span> Загрузка...');
+  try {
+    const fd = new FormData();
+    fd.append('favicon', file);
+    const res = await fetch(`${API}/api/settings/favicon`, { method: 'POST', headers: hdr(), body: fd });
+    const d = await res.json().catch(() => ({}));
+    if (res.ok) {
+      currentFavicon = d.system_favicon || '';
+      renderFaviconPreview();
+      faviconStatusText('');
+      showToast('Favicon обновлён');
+    } else {
+      faviconStatusText(`<span class="fail">${esc(d.error || 'Ошибка загрузки')}</span>`);
+    }
+  } catch {
+    faviconStatusText('<span class="fail">Ошибка сети</span>');
+  } finally {
+    btn.disabled = false;
+    e.target.value = '';
+  }
+});
+
+document.getElementById('faviconRemoveBtn').addEventListener('click', async () => {
+  if (!confirm('Удалить favicon?')) return;
+  faviconStatusText('<span class="spinner dark"></span> Удаление...');
+  try {
+    const res = await fetch(`${API}/api/settings/favicon`, { method: 'DELETE', headers: hdr() });
+    if (res.ok) {
+      currentFavicon = '';
+      faviconOriginal = '';
+      renderFaviconPreview();
+      faviconStatusText('');
+      showToast('Favicon удалён');
+    } else {
+      faviconStatusText('<span class="fail">Ошибка удаления</span>');
+    }
+  } catch {
+    faviconStatusText('<span class="fail">Ошибка сети</span>');
   }
 });
 

@@ -367,6 +367,9 @@ let profilePhotos = [];
 let pfState = null;
 let pfBaseline = '';
 let pfActiveTab = 'general';
+let achRecords = [];
+let achTypes = [];
+let achEditId = null;
 
 const PF_CONTACT_ICONS = ['mail', 'send', 'phone', 'github', 'globe', 'link', 'at-sign'];
 
@@ -587,6 +590,9 @@ function openProfileData(id) {
   document.getElementById('profileDataModal').classList.add('open');
   loadGroupOptions();
   loadStudentPhotos(id);
+  resetAchForm();
+  loadAchRecords(id);
+  loadAchTypes();
   fetch(`${API}/api/students/${id}/profile`, { headers: hdr() })
     .then(r => (r.ok ? r.json() : Promise.reject(new Error('load'))))
     .then(data => {
@@ -607,6 +613,124 @@ function closeProfileData(skipCheck) {
   profileDataId = null;
   pfState = null;
   return true;
+}
+
+function achTypeSelect(selected) {
+  const act = achTypes.filter(t => t.is_active);
+  const opts = ['<option value="">Выберите тип…</option>'].concat(
+    act.map(t => `<option value="${pfE(t.name)}"${selected === t.name ? ' selected' : ''}>${esc(t.name)}</option>`)
+  );
+  if (selected && !act.some(t => t.name === selected)) {
+    opts.push(`<option value="${pfE(selected)}" selected>${esc(selected)} (недоступен)</option>`);
+  }
+  return opts.join('');
+}
+
+function openAchForm(rec) {
+  const form = document.getElementById('pfAchForm');
+  if (!form) return;
+  achEditId = rec ? rec.id : null;
+  document.getElementById('pfAchType').innerHTML = achTypeSelect(rec ? rec.type_name : '');
+  document.getElementById('pfAchValue').value = rec ? (rec.value || '') : '';
+  document.getElementById('pfAchDate').value = rec ? (rec.achieved_at || '') : todayIso();
+  document.getElementById('pfAchNote').value = rec ? (rec.note || '') : '';
+  form.hidden = false;
+  document.getElementById('pfAchType').focus();
+}
+
+function resetAchForm() {
+  const form = document.getElementById('pfAchForm');
+  if (form) form.hidden = true;
+  achEditId = null;
+}
+
+function pfAchItemHtml(a) {
+  return `<div class="pf-ach-row">
+    <div class="pf-ach-main">
+      <div class="pf-ach-top">
+        <span class="pf-ach-type">${esc(a.type_name)}</span>
+        ${a.value ? `<b class="pf-ach-value">${esc(a.value)}</b>` : ''}
+        <span class="pf-ach-when">${a.achieved_at ? esc(fmtDateOnlyIso(a.achieved_at)) : ''}</span>
+      </div>
+      ${a.note ? `<div class="pf-ach-note">${esc(a.note)}</div>` : ''}
+    </div>
+    <div class="pf-ach-acts">
+      <button type="button" class="icon-btn" data-ach-edit="${a.id}" title="Редактировать"><i data-lucide="pencil"></i></button>
+      <button type="button" class="icon-btn" data-ach-del="${a.id}" title="Удалить"><i data-lucide="trash-2"></i></button>
+    </div>
+  </div>`;
+}
+
+function pfAchRender() {
+  const wrap = document.getElementById('pfAchRecords');
+  if (!wrap) return;
+  wrap.innerHTML = achRecords.length ? achRecords.map(pfAchItemHtml).join('') : '<div class="pf-ach-empty">Достижений пока нет</div>';
+  const cnt = document.getElementById('pfCountAch');
+  if (cnt) cnt.textContent = achRecords.length ? String(achRecords.length) : '';
+  renderIcons();
+}
+
+async function loadAchRecords(id) {
+  achRecords = [];
+  pfAchRender();
+  try {
+    const res = await fetch(`${API}/api/students/${id}/achievements`, { headers: hdr() });
+    const d = await res.json();
+    achRecords = res.ok && Array.isArray(d.items) ? d.items : [];
+  } catch {
+    achRecords = [];
+  }
+  pfAchRender();
+}
+
+async function loadAchTypes() {
+  try {
+    const res = await fetch(`${API}/api/achievement-types`, { headers: hdr() });
+    const d = await res.json();
+    achTypes = res.ok && Array.isArray(d.items) ? d.items : [];
+  } catch {
+    achTypes = [];
+  }
+  const form = document.getElementById('pfAchForm');
+  if (form && !form.hidden && achEditId == null) {
+    document.getElementById('pfAchType').innerHTML = achTypeSelect('');
+  }
+}
+
+async function onAchSubmit(e) {
+  e.preventDefault();
+  if (!profileDataId) return;
+  const typeName = document.getElementById('pfAchType').value.trim();
+  if (!typeName) { showToast('Выберите тип достижения', true); return; }
+  const body = {
+    type_name: typeName,
+    value: document.getElementById('pfAchValue').value.trim(),
+    achieved_at: document.getElementById('pfAchDate').value || null,
+    note: document.getElementById('pfAchNote').value.trim(),
+  };
+  const btn = document.getElementById('pfAchSaveBtn');
+  btn.disabled = true;
+  try {
+    const url = achEditId
+      ? `${API}/api/students/${profileDataId}/achievements/${achEditId}`
+      : `${API}/api/students/${profileDataId}/achievements`;
+    const res = await fetch(url, {
+      method: achEditId ? 'PUT' : 'POST',
+      headers: { ...hdr(), 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Не удалось сохранить достижение');
+    }
+    showToast(achEditId ? 'Достижение обновлено' : 'Достижение добавлено');
+    resetAchForm();
+    await loadAchRecords(profileDataId);
+  } catch (err) {
+    showToast(err.message || 'Не удалось сохранить достижение', true);
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 async function openStudentFaces(id, name) {
@@ -1592,6 +1716,39 @@ document.getElementById('profileDataForm').addEventListener('click', e => {
     pfState.tags.splice(parseInt(tagDel.dataset.pfTagDel, 10), 1);
     pfRenderTags();
     pfMarkDirty();
+  }
+});
+
+document.getElementById('pfAchAddBtn').addEventListener('click', () => openAchForm(null));
+document.getElementById('pfAchSaveBtn').addEventListener('click', onAchSubmit);
+document.getElementById('pfAchForm').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.shiftKey) return;
+  if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || e.target.tagName === 'BUTTON') return;
+  e.preventDefault();
+  onAchSubmit(e);
+});
+document.getElementById('pfAchCancelBtn').addEventListener('click', resetAchForm);
+document.getElementById('pfAchRecords').addEventListener('click', async e => {
+  const edit = e.target.closest('[data-ach-edit]');
+  if (edit) {
+    const rec = achRecords.find(x => String(x.id) === edit.dataset.achEdit);
+    if (rec) openAchForm(rec);
+    return;
+  }
+  const del = e.target.closest('[data-ach-del]');
+  if (del) {
+    if (!profileDataId) return;
+    const rec = achRecords.find(x => String(x.id) === del.dataset.achDel);
+    if (!rec) return;
+    if (!confirm(`Удалить «${rec.type_name}${rec.value ? ' — ' + rec.value : ''}»?`)) return;
+    try {
+      const res = await fetch(`${API}/api/students/${profileDataId}/achievements/${rec.id}`, { method: 'DELETE', headers: hdr() });
+      if (!res.ok) throw new Error('Не удалось удалить достижение');
+      showToast('Достижение удалено');
+      await loadAchRecords(profileDataId);
+    } catch (err) {
+      showToast(err.message || 'Не удалось удалить достижение', true);
+    }
   }
 });
 

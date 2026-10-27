@@ -5,6 +5,24 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Настройки — Админ-панель</title>
 <link rel="stylesheet" href="admin.css">
+<style>
+  .se-ach-list{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-top:10px}
+  .se-ach-row{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--border)}
+  .se-ach-row:last-child{border-bottom:none}
+  .se-ach-row.is-off .se-ach-name{opacity:.45;text-decoration:line-through}
+  .se-ach-drag{cursor:grab;color:var(--muted);font-weight:700;user-select:none;line-height:1}
+  .se-ach-name{flex:1;min-width:0;font-size:.9rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .se-ach-name-input{flex:1;min-width:0;font:inherit;font-size:.88rem;padding:5px 10px;border:1px solid var(--accent);border-radius:8px;background:var(--card);color:var(--text)}
+  .se-ach-on{background:var(--bg);border:1px solid var(--border);border-radius:999px;color:var(--muted);font-size:.68rem;font-weight:700;padding:3px 10px;cursor:pointer;transition:all .15s;flex:0 0 auto}
+  .se-ach-on.on{color:var(--accent);border-color:rgba(37,99,235,.35);background:rgba(37,99,235,.08)}
+  .se-ach-btn{border:none;background:none;color:var(--muted);cursor:pointer;padding:4px;display:flex}
+  .se-ach-btn:hover{color:var(--text)}
+  .se-ach-btn.danger:hover{color:#ef4444}
+  .se-ach-btn svg{width:15px;height:15px}
+  .se-ach-add{display:flex;gap:10px;margin-top:10px}
+  .se-ach-add .settings-input{flex:1;min-width:0}
+  .se-ach-empty{padding:16px 12px;color:var(--muted);font-size:.85rem;text-align:center}
+</style>
 </head>
 <body data-page="settings">
 <div class="layout">
@@ -32,6 +50,7 @@
         <a href="#sec-ai" data-nav="sec-ai"><i data-lucide="bot"></i> ИИ</a>
         <a href="#sec-lesson-ai" data-nav="sec-lesson-ai"><i data-lucide="notebook-pen"></i> Шаблон отчёта</a>
         <a href="#sec-faces" data-nav="sec-faces"><i data-lucide="scan-face"></i> Библиотека лиц</a>
+        <a href="#sec-achievements" data-nav="sec-achievements"><i data-lucide="trophy"></i> Достижения</a>
         <a href="#sec-notes-ai" data-nav="sec-notes-ai"><i data-lucide="sticky-note"></i> Заголовки заметок</a>
         <a href="#sec-tls" data-nav="sec-tls"><i data-lucide="key-round"></i> Сертификат</a>
         <a href="#sec-backup" data-nav="sec-backup"><i data-lucide="database"></i> Бэкапы</a>
@@ -263,6 +282,19 @@
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:4px">
           <button type="button" class="btn-primary ghost" id="faceRematchBtn"><i data-lucide="refresh-cw"></i> Пересчитать лица по всем фото</button>
           <span class="hint" id="faceRematchHint">Сопоставляет уже найденные лица с эталонами — сервис face-id не нужен, работает по сохранённым эмбеддингам. Запускается автоматически после добавления эталона. Ручные привязки не трогает.</span>
+        </div>
+      </div>
+
+      <div class="settings-card" id="sec-achievements">
+        <div class="card-head">
+          <div class="ic"><i data-lucide="trophy"></i></div>
+          <h3>Достижения</h3>
+        </div>
+        <p class="hint">Каталог типов персональных достижений учеников: скорость печати, результаты олимпиад и т.п. Тип выбирается при добавлении достижения — на странице ученика (вкладка «Достижения») или в профиле. Переименование типа обновляет уже внесённые записи; при удалении типа записи сохраняют его название. Выключенный тип не предлагается для новых достижений.</p>
+        <div class="se-ach-list" id="seAchList"></div>
+        <div class="se-ach-add">
+          <input type="text" id="seAchNewName" class="settings-input" maxlength="150" placeholder="Новый тип: Скорость печати">
+          <button type="button" class="btn-primary" id="seAchAddBtn"><i data-lucide="plus"></i> Добавить</button>
         </div>
       </div>
 

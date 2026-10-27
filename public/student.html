@@ -93,6 +93,23 @@
   .sp-loading{display:flex;align-items:center;justify-content:center;gap:10px;color:var(--muted);padding:60px 16px}
   .sp-loading svg{width:20px;height:20px;animation:spin 1s linear infinite}
   .sp-error{text-align:center;padding:60px 16px;color:#ef4444}
+  .sp-ach-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .sp-ach-hint{color:var(--muted);font-size:.78rem}
+  .sp-ach-form{display:grid;grid-template-columns:minmax(170px,250px) minmax(180px,1fr) minmax(140px,170px);gap:10px;border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:16px}
+  .sp-ach-form[hidden]{display:none}
+  .sp-ach-form input,.sp-ach-form select,.sp-ach-form textarea{width:100%;box-sizing:border-box;font:inherit;font-size:.88rem;padding:9px 12px;border:1px solid var(--border);border-radius:9px;background:var(--bg);color:var(--text)}
+  .sp-ach-form input:focus,.sp-ach-form select:focus,.sp-ach-form textarea:focus{border-color:var(--accent);outline:none}
+  .sp-ach-form textarea{grid-column:1/-1;resize:vertical}
+  .sp-ach-acts{grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end}
+  .sp-ach-list{display:flex;flex-direction:column;gap:10px}
+  .sp-ach-item{border:1px solid var(--border);border-radius:14px;padding:13px 15px;display:flex;flex-direction:column;gap:7px}
+  .sp-ach-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .sp-ach-type{display:inline-flex;align-items:center;gap:6px;font-size:.72rem;font-weight:700;padding:3px 10px;border-radius:999px;background:rgba(37,99,235,.08);border:1px solid rgba(37,99,235,.2);color:var(--accent)}
+  .sp-ach-type svg{width:12px;height:12px}
+  .sp-ach-value{font-weight:700;font-size:.92rem}
+  .sp-ach-date{margin-left:auto;color:var(--muted);font-size:.78rem;display:inline-flex;align-items:center;gap:4px}
+  .sp-ach-note{color:var(--muted);font-size:.84rem;white-space:pre-wrap;overflow-wrap:anywhere}
+  @media (max-width:720px){.sp-ach-form{grid-template-columns:1fr}}
 </style>
 </head>
 <body data-page="students">

@@ -169,6 +169,7 @@
         <button type="button" class="pf-tab" data-pf-tab="skills"><i data-lucide="sparkles"></i>Навыки<span class="pf-tab-count" id="pfCountSkills"></span></button>
         <button type="button" class="pf-tab" data-pf-tab="about"><i data-lucide="briefcase"></i>Опыт<span class="pf-tab-count" id="pfCountAbout"></span></button>
         <button type="button" class="pf-tab" data-pf-tab="contacts"><i data-lucide="at-sign"></i>Контакты<span class="pf-tab-count" id="pfCountContacts"></span></button>
+        <button type="button" class="pf-tab" data-pf-tab="ach"><i data-lucide="trophy"></i>Достижения<span class="pf-tab-count" id="pfCountAch"></span></button>
         <button type="button" class="pf-tab" data-pf-tab="media"><i data-lucide="image"></i>Фото и лица</button>
       </nav>
 
@@ -270,6 +271,27 @@
             <button type="button" class="pf-add" id="pfContactsAdd"><i data-lucide="plus"></i>Добавить контакт</button>
           </div>
           <div class="pf-list" id="pfContacts"></div>
+        </section>
+
+        <section class="pf-pane" data-pf-pane="ach">
+          <div class="pf-pane-head">
+            <div>
+              <h4>Достижения</h4>
+              <p class="hint">Персональные результаты: скорость печати, олимпиады и т.п. Типы задаёт администратор в настройках.</p>
+            </div>
+            <button type="button" class="pf-add" id="pfAchAddBtn"><i data-lucide="plus"></i>Добавить</button>
+          </div>
+          <div class="pf-ach-form" id="pfAchForm" hidden>
+            <label class="pf-f"><span>Тип</span><select id="pfAchType"></select></label>
+            <label class="pf-f pf-mid"><span>Результат</span><input type="text" id="pfAchValue" maxlength="200" placeholder="271 знак/мин, 1 место"></label>
+            <label class="pf-f pf-mid"><span>Дата</span><input type="date" id="pfAchDate"></label>
+            <label class="pf-f pf-row-wide"><span>Комментарий</span><textarea id="pfAchNote" maxlength="800" rows="2" placeholder="Необязательно"></textarea></label>
+            <div class="pf-ach-actions">
+              <button type="button" class="btn-primary ghost" id="pfAchCancelBtn">Отмена</button>
+              <button type="button" class="btn-primary" id="pfAchSaveBtn">Сохранить</button>
+            </div>
+          </div>
+          <div class="pf-list pf-ach-rows" id="pfAchRecords"></div>
         </section>
 
         <section class="pf-pane" data-pf-pane="media">

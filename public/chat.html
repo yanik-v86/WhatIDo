@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Чаты — Админ-панель</title>
 <link rel="stylesheet" href="admin.css">
+<style>
+.chat-new-user-list{position:absolute;z-index:50;left:0;right:0;top:100%;max-height:240px;overflow:auto;background:#fff;border:1px solid var(--border,#ddd);border-radius:8px;margin-top:4px;box-shadow:0 6px 20px rgba(0,0,0,.12)}
+.chat-new-user-item{padding:8px 12px;cursor:pointer;display:flex;flex-direction:column}
+.chat-new-user-item:hover,.chat-new-user-item.active{background:var(--hover,#f0f4ff)}
+.chat-new-user-item .cn-name{font-weight:600}
+.chat-new-user-item .cn-sub{font-size:12px;opacity:.7}
+.chat-new-modal .settings-field{position:relative}
+</style>
 </head>
 <body data-page="chat">
 <div class="layout">
@@ -23,7 +31,7 @@
           <span class="chat-side-title">Диалоги</span>
           <span class="grow"></span>
           <button class="btn-primary ghost chat-side-toggle" id="chatHiddenBtn" type="button" hidden title="Показать скрытые диалоги"><i data-lucide="archive"></i><span class="chat-hidden-count" id="chatHiddenCount" hidden></span></button>
-          <button class="btn-primary ghost chat-new-btn" id="chatNewBtn" type="button" hidden title="Начать диалог с тьютором"><i data-lucide="user-plus"></i> Начать диалог</button>
+          <button class="btn-primary ghost chat-new-btn" id="chatNewBtn" type="button" title="Начать диалог"><i data-lucide="user-plus"></i> Начать диалог</button>
         </div>
         <div class="chat-side-hint" id="chatHiddenHint" hidden>Скрытые диалоги. Новое сообщение от тьютора вернёт диалог в список.</div>
         <div class="chat-thread-list" id="chatThreadList"></div>
@@ -77,8 +85,10 @@
   <div class="edit-modal chat-new-modal">
     <h3>Начать диалог</h3>
     <div class="settings-field">
-      <label>Тьютор</label>
-      <select id="chatNewUser" class="settings-input"></select>
+      <label>Собеседник</label>
+      <input id="chatNewUser" class="settings-input" type="text" placeholder="Поиск по имени или логину…" autocomplete="off" />
+      <div id="chatNewUserList" class="chat-new-user-list" hidden></div>
+      <input id="chatNewUserId" type="hidden" />
     </div>
     <div class="card-foot" style="justify-content:flex-end;gap:8px">
       <button type="button" class="btn-primary ghost" id="chatNewCancel">Отмена</button>

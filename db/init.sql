@@ -398,14 +398,16 @@ CREATE INDEX IF NOT EXISTS idx_notification_reads_user ON notification_reads(use
 
 CREATE TABLE IF NOT EXISTS chat_threads (
   id SERIAL PRIMARY KEY,
-  tutor_id INT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  tutor_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  peer_id INT REFERENCES users(id) ON DELETE CASCADE,
   last_message_at TIMESTAMPTZ DEFAULT now(),
   last_message_text VARCHAR(300),
   tutor_unread INT NOT NULL DEFAULT 0,
   admin_unread INT NOT NULL DEFAULT 0,
   deleted_at TIMESTAMPTZ,
   purge_at TIMESTAMPTZ,
-  created_at TIMESTAMPTZ DEFAULT now()
+  created_at TIMESTAMPTZ DEFAULT now(),
+  UNIQUE (tutor_id, peer_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_chat_threads_last_message ON chat_threads(last_message_at DESC);
@@ -684,6 +686,7 @@ INSERT INTO settings (key, value) VALUES ('face_scan_on_upload', 'true') ON CONF
 INSERT INTO settings (key, value) VALUES ('notify_face_scan_done', 'false') ON CONFLICT (key) DO NOTHING;
 INSERT INTO settings (key, value) VALUES ('notify_face_recognized', 'true') ON CONFLICT (key) DO NOTHING;
 INSERT INTO settings (key, value) VALUES ('notify_face_scan_error', 'true') ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('notify_chat_message', 'true') ON CONFLICT (key) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS achievement_types (
   id SERIAL PRIMARY KEY,

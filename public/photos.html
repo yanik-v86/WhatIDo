@@ -20,6 +20,10 @@
 .ph-card.ph-broken img{filter:grayscale(1);opacity:.55;cursor:default}
 .ph-broken-tag{align-self:flex-start;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.35);color:#ef4444;border-radius:999px;padding:2px 8px;font-size:.68rem;font-weight:700}
 .ph-broken-btn{align-self:flex-start}
+.ph-card{position:relative}
+.ph-faces-btn{position:absolute;top:6px;right:6px;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border-radius:6px;background:rgba(0,0,0,.55);color:#fff;font-size:.7rem;line-height:1;backdrop-filter:blur(2px)}
+.ph-faces-btn:hover{background:rgba(0,0,0,.75)}
+.ph-faces-btn svg,.ph-faces-btn i{width:14px;height:14px}
 </style>
 </head>
 <body data-page="photos">
@@ -38,6 +42,34 @@
     </div>
     <div class="ph-grid" id="grid"><div class="empty" style="grid-column:1/-1">Загрузка...</div></div>
     <div class="pager" id="pager"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="faceViewerModal">
+  <div class="edit-modal" style="max-width:1000px;width:96%;max-height:94dvh">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px">
+      <h3 style="font-size:1.05rem;font-weight:600">Распознанные лица</h3>
+      <div style="display:flex;align-items:center;gap:8px">
+        <button type="button" class="btn-primary ghost" id="faceViewerRescanBtn" title="Распознать лица заново на текущем разрешении фото">Переиндексировать</button>
+        <button type="button" class="btn-primary ghost" id="faceViewerCloseBtn">Закрыть</button>
+      </div>
+    </div>
+    <div id="faceViewerWarn" hidden style="margin-bottom:10px;padding:8px 10px;border-radius:8px;background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.5);font-size:.84rem;color:#f59e0b"></div>
+    <div id="faceViewerBody" style="display:flex;justify-content:center"></div>
+    <p class="hint" style="margin-top:10px">Синяя рамка — лицо привязано автоматически, в подписи процент сходства; «вручную» — привязано вами. Оранжевая пунктирная — похоже на известного ученика, но сходство ниже порога. Серая — не опознано. Клик по любой рамке — привязать или сменить ученика.</p>
+  </div>
+</div>
+
+<div class="modal-overlay" id="faceAssignModal">
+  <div class="edit-modal" style="max-width:460px">
+    <h3 style="font-size:1.05rem;font-weight:600;margin-bottom:12px">Привязать лицо к ученику</h3>
+    <input type="text" id="faceAssignSearch" class="settings-input" placeholder="Поиск ученика или группы..." autocomplete="off">
+    <p class="hint" style="margin:6px 0 0">Поиск по всем группам — на фото может быть ученик из другой группы. Сначала идут ученики текущей группы.</p>
+    <div class="attach-list" id="faceAssignList" style="margin-top:10px;max-height:44vh;overflow:auto"></div>
+    <div class="card-foot" style="justify-content:flex-end;gap:8px;margin-top:12px">
+      <button type="button" class="btn-primary ghost" id="faceUnassignBtn">Снять привязку</button>
+      <button type="button" class="btn-primary ghost" id="faceAssignCancelBtn">Отмена</button>
+    </div>
   </div>
 </div>
 

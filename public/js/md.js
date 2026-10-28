@@ -30,7 +30,7 @@
     text = text.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, src) => {
       const url = safeUrl(src.replace(/&amp;/g, '&'));
       if (!url) return alt;
-      return `<img src="${esc(thumbUrl(url))}" data-img="${esc(url)}" alt="${esc(alt)}" loading="lazy">`;
+      return `<img src="${esc(thumbUrl(url))}" data-img="${esc(url)}" alt="${esc(alt)}" loading="lazy" onerror="this.onerror=null;this.src='${esc(url)}'">`;
     });
     text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, href) => {
       const url = safeUrl(href.replace(/&amp;/g, '&'));

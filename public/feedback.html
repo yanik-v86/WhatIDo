@@ -192,12 +192,13 @@
             <select id="fbModel" class="settings-input"></select>
           </div>
         </div>
-        <div class="settings-field">
-          <label class="toggle" style="align-items:center">
+        <div class="settings-field" style="display:flex;align-items:center;gap:10px">
+          <label class="toggle" style="align-items:center;margin:0">
             <input type="checkbox" id="fbPastCheck">
             <span class="toggle-track"><span class="toggle-thumb"></span></span>
             <span class="toggle-text">В промпт прошлый отзыв</span>
           </label>
+          <button type="button" class="btn-primary" id="fbImgbbBtn" style="flex:none">Картинка из работ</button>
         </div>
         <div class="settings-field" id="fbPastReviewWrap" style="display:none">
           <label id="fbPastReviewLabel">Прошлый отзыв</label>
@@ -312,9 +313,33 @@
 
   <div class="modal-overlay" id="imgModal"><img id="imgModalSrc" alt=""></div>
 
+  <div class="modal-overlay" id="fbImgbbModal">
+    <div class="edit-modal" style="max-width:900px;width:92%;max-height:85dvh;overflow-y:auto">
+      <div class="fb-modal-head">
+        <h3 id="fbImgbbModalTitle">Картинка из работ</h3>
+        <button type="button" class="icon-btn" id="fbImgbbModalClose" title="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <div class="settings-field">
+        <label>Ученик</label>
+        <input type="text" id="fbImgbbResident" class="settings-input" placeholder="Фамилия Имя" readonly>
+        <div class="hint">Работы берутся из записей журнала по выбранному ученику</div>
+      </div>
+      <div class="settings-field" style="margin-top:8px">
+        <label>Работы с фото</label>
+        <div id="fbImgbbList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;max-height:45dvh;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:8px;background:var(--panel)"></div>
+        <div id="fbImgbbEmpty" class="hint" style="margin-top:8px;color:var(--muted)">Нет работ с фото для этого ученика</div>
+      </div>
+      <div class="card-foot" style="justify-content:flex-end;gap:8px">
+        <button type="button" class="btn-primary ghost" id="fbImgbbModalCancel">Отмена</button>
+        <button type="button" class="btn-primary" id="fbImgbbModalOk" disabled>Использовать</button>
+      </div>
+    </div>
+  </div>
+
   <script src="vendor/lucide.min.js"></script>
   <script src="js/datetime.js"></script>
   <script src="admin.js"></script>
+  <script src="js/imgbb.js"></script>
   <script src="js/feedback.js"></script>
 </body>
 </html>

@@ -951,3 +951,6 @@ CREATE TABLE IF NOT EXISTS student_achievements (
 );
 CREATE INDEX IF NOT EXISTS idx_student_achievements_student ON student_achievements(student_id);
 
+INSERT INTO settings (key, value) VALUES ('feedback_imgbb_url','') ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('feedback_imgbb_key','') ON CONFLICT (key) DO NOTHING;
+

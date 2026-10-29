@@ -543,6 +543,8 @@ INSERT INTO settings (key, value) VALUES ('feedback_ai_prompt','Ты — пом�
 
 ФОРМАТ ОТВЕТА: только текст отзыва, без лишних элементов.') ON CONFLICT (key) DO NOTHING;
 INSERT INTO settings (key, value) VALUES ('notify_feedback_ai_ready','false') ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('feedback_imgbb_url','') ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('feedback_imgbb_key','') ON CONFLICT (key) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS short_messages (
   id SERIAL PRIMARY KEY,

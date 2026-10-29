@@ -635,6 +635,80 @@
     } catch (e) {}
   }
 
+  async function loadImgbbConfig() {
+    try {
+      const r = await fetch(`${API}/api/public-settings`);
+      if (!r.ok) return;
+      const s = await r.json();
+      if (window.WhatIDoImgBB) {
+        window.WhatIDoImgBB.configure(s.feedback_imgbb_url || '', s.feedback_imgbb_key || '');
+      }
+    } catch (e) {}
+  }
+
+  let fbImgbbSelected = null;
+  async function openImgbbPicker() {
+    const resident = document.getElementById('fbResident').value.trim();
+    const inp = document.getElementById('fbImgbbResident');
+    const list = document.getElementById('fbImgbbList');
+    const empty = document.getElementById('fbImgbbEmpty');
+    const ok = document.getElementById('fbImgbbModalOk');
+    if (!inp || !list || !empty || !ok) return;
+    inp.value = resident;
+    fbImgbbSelected = null;
+    ok.disabled = true;
+    list.innerHTML = '';
+    empty.hidden = true;
+    document.getElementById('fbImgbbModal').classList.add('open');
+    if (!resident) { empty.hidden = false; empty.textContent = 'Укажите ученика в поле «Фамилия/Имя резидента»'; return; }
+    try {
+      const p = new URLSearchParams({ student_name: resident, limit: '200' });
+      const r = await fetch(`${API}/api/entries?${p}`, { headers: hdr() });
+      if (!r.ok) { empty.hidden = false; empty.textContent = 'Не удалось загрузить работы'; return; }
+      const d = await r.json();
+      const entries = (d.items || d.entries || []).filter(e => {
+        const files = (e.files || []).filter(f => fbIsImageFile(f.name));
+        return files.length > 0;
+      });
+      renderImgbbWorks(entries);
+    } catch (e) { empty.hidden = false; empty.textContent = 'Ошибка загрузки работ'; }
+  }
+
+  function renderImgbbWorks(entries) {
+    const list = document.getElementById('fbImgbbList');
+    const empty = document.getElementById('fbImgbbEmpty');
+    if (!list) return;
+    list.innerHTML = '';
+    if (!entries.length) { empty.hidden = false; return; }
+    empty.hidden = true;
+    entries.forEach(e => {
+      const files = (e.files || []).filter(f => fbIsImageFile(f.name));
+      if (!files.length) return;
+      const f = files[0];
+      const url = `${API}/api/files/${f.token}`;
+      const item = document.createElement('div');
+      item.className = 'fb-imgbb-item';
+      item.style.cssText = 'border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--bg);cursor:pointer;display:flex;flex-direction:column;align-items:center';
+      item.dataset.url = url;
+      item.dataset.name = f.name || '';
+      item.innerHTML = `<img src="${escapeHtml(thumbSrc(url))}" alt="${escapeHtml(f.name)}" style="width:100%;height:120px;object-fit:cover;display:block"><div style="padding:6px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%;box-sizing:border-box">${escapeHtml(f.name || '')}</div>`;
+      item.addEventListener('click', () => {
+        document.querySelectorAll('.fb-imgbb-item').forEach(x => { x.style.borderColor = 'var(--border)'; x.style.background = 'var(--bg)'; });
+        item.style.borderColor = 'var(--accent)';
+        item.style.background = 'rgba(99,102,241,.08)';
+        fbImgbbSelected = { url: item.dataset.url, name: item.dataset.name };
+        document.getElementById('fbImgbbModalOk').disabled = false;
+      });
+      list.appendChild(item);
+    });
+  }
+
+  function closeImgbbPicker() {
+    document.getElementById('fbImgbbModal').classList.remove('open');
+    fbImgbbSelected = null;
+    document.getElementById('fbImgbbModalOk').disabled = true;
+  }
+
   function applyMarkStripe() {
     const el = document.getElementById('fbMarkStripe');
     if (!el) return;
@@ -908,6 +982,7 @@
     await loadAiProfiles();
     await loadResidentNames();
     await loadWorkMarks();
+    await loadImgbbConfig();
     await loadStudentPhotos();
     loadTopics();
     loadFeedbacks();
@@ -1023,6 +1098,37 @@
     document.getElementById('fbPastCheck').addEventListener('change', e => {
       document.getElementById('fbPastReviewWrap').style.display = e.target.checked ? '' : 'none';
       if (e.target.checked) loadLastPastReview();
+    });
+    document.getElementById('fbImgbbBtn').addEventListener('click', () => openImgbbPicker());
+    document.getElementById('fbImgbbModalClose').addEventListener('click', closeImgbbPicker);
+    document.getElementById('fbImgbbModal').addEventListener('click', e => { if (e.target.id === 'fbImgbbModal') closeImgbbPicker(); });
+    document.getElementById('fbImgbbModalCancel').addEventListener('click', closeImgbbPicker);
+    document.getElementById('fbImgbbModalOk').addEventListener('click', async () => {
+      if (!fbImgbbSelected) return;
+      const text = document.getElementById('fbText');
+      const hint = document.getElementById('fbTextHint');
+      const ok = document.getElementById('fbImgbbModalOk');
+      const btn = document.getElementById('fbImgbbBtn');
+      if (!window.WhatIDoImgBB || !window.WhatIDoImgBB.configured()) {
+        alert('ImgBB не настроен: укажите URL и ключ API в настройках системы (feedback_imgbb_url / feedback_imgbb_key).');
+        return;
+      }
+      const prev = ok.textContent;
+      ok.disabled = true;
+      ok.textContent = 'Загрузка…';
+      try {
+        const res = await window.WhatIDoImgBB.uploadFromUrl(fbImgbbSelected.url, fbImgbbSelected.name);
+        closeImgbbPicker();
+        const cur = text.value || '';
+        const add = (cur ? '\n' : '') + 'Последня работа.\n' + res.url;
+        text.value = cur + add;
+        if (hint) hint.textContent = `${text.value.length} / 5000`;
+      } catch (err) {
+        alert('Не удалось загрузить картинку: ' + (err && err.message ? err.message : err));
+      } finally {
+        ok.disabled = false;
+        ok.textContent = prev;
+      }
     });
     document.getElementById('fbText').addEventListener('input', () => {
       document.getElementById('fbTextHint').textContent = `${document.getElementById('fbText').value.length} / 5000`;

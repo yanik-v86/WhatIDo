@@ -47,6 +47,7 @@
         <a href="#sec-photo" data-nav="sec-photo"><i data-lucide="camera"></i> Фото</a>
         <a href="#sec-photo-ai" data-nav="sec-photo-ai"><i data-lucide="sparkles"></i> Фото-ИИ</a>
         <a href="#sec-notify" data-nav="sec-notify"><i data-lucide="bell"></i> Уведомления</a>
+        <a href="#sec-external-services" data-nav="sec-external-services"><i data-lucide="share-2"></i> Сторонние сервисы</a>
         <a href="#sec-ai" data-nav="sec-ai"><i data-lucide="bot"></i> ИИ</a>
         <a href="#sec-lesson-ai" data-nav="sec-lesson-ai"><i data-lucide="notebook-pen"></i> Шаблон отчёта</a>
         <a href="#sec-faces" data-nav="sec-faces"><i data-lucide="scan-face"></i> Библиотека лиц</a>
@@ -500,6 +501,23 @@
         <div class="notify-types" id="notifyTypes"><span class="hint">Загрузка…</span></div>
       </div>
 
+      <div class="settings-card" id="sec-external-services">
+        <div class="card-head">
+          <div class="ic"><i data-lucide="share-2"></i></div>
+          <h3>Сторонние сервисы</h3>
+        </div>
+        <p class="hint">Настройки интеграции с внешними сервисами. Используются в модалке обратной связи для загрузки картинок работ учеников.</p>
+        <div class="settings-field">
+          <label for="imgbbUrl">ImgBB URL API</label>
+          <input type="text" id="imgbbUrl" class="settings-input" placeholder="https://api.imgbb.com/1/upload">
+          <span class="hint">Адрес сервиса загрузки картинок (по умолчанию https://api.imgbb.com/1/upload)</span>
+        </div>
+        <div class="settings-field">
+          <label for="imgbbKey">ImgBB API-ключ</label>
+          <input type="text" id="imgbbKey" class="settings-input" placeholder="ключ из личного кабинета ImgBB">
+          <span class="hint">Ключ API сервиса загрузки картинок. Возвращается только при создании ключа на imgbb.com</span>
+        </div>
+      </div>
       <div class="settings-card" id="sec-bans">
         <div class="card-head">
           <div class="ic"><i data-lucide="shield-off"></i></div>

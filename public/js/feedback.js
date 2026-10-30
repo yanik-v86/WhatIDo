@@ -600,20 +600,19 @@
     if (!el) return;
     const k = normName(document.getElementById('fbResident').value);
     const p = k ? studentPhotos.get(k) : '';
+    const img = el.querySelector('img');
     if (!p) {
       el.hidden = true;
       el.removeAttribute('data-img');
       delete el.dataset.photoPath;
-      el.innerHTML = fbPhotoStripeHtml();
+      if (img) img.src = '';
       return;
     }
     if (el.dataset.photoPath !== p) {
       el.dataset.photoPath = p;
       el.dataset.img = fbPhotoFull(p);
       el.title = 'Увеличить фото';
-      el.innerHTML = `${fbPhotoStripeHtml()}<img src="${escapeHtml(fbStudentThumb(p))}" alt="" loading="lazy">`;
-      const img = el.querySelector('img');
-      if (img) img.addEventListener('error', () => { el.hidden = true; el.removeAttribute('data-img'); delete el.dataset.photoPath; el.innerHTML = fbPhotoStripeHtml(); }, { once: true });
+      if (img) img.src = fbStudentThumb(p);
     }
     el.hidden = false;
   }

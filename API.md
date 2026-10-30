@@ -1002,16 +1002,33 @@ off = parseInt(offset, 10); if (off > 0) { OFFSET $n }
 ### `POST /api/backup`
 
 - **Доступ:** `requireAdmin`. **Тело/Query:** нет.
-- **Ответ 200:** `{ url: '/api/backup/<token>', filename, size, expires_at, counts, format_version }` — `url` ведёт на тикет, `counts` = количества строк по таблицам `BACKUP_TABLES` + `files`, `format_version` = `BACKUP_FORMAT_VERSION`.
-- **Ошибки:** 500 `{error: err.message}` (ошибка сборки архива); 401 / 403.
-- **Примечания:** архив `tar.gz` (`data.json` + `uploads/`) кладётся в `BACKUP_DIR`, тикет (`token` = 24 байта hex) хранится в **in-memory `Map`** на `BACKUP_TTL_MS` = 30 мин; одновременно живых тикетов не больше `BACKUP_TICKETS_MAX` = 3 (`pruneBackupTickets`; файлы добиваются `sweepBackupStorage` с запасом 5 мин, всё чистится раз в минуту). После рестарта приложения ссылка даёт 404 — это ожидаемо. Аудит `backup.download {size, counts}`, уведомление `backup.create` (`adminOnly: true`). В бэкап **не входят** `sessions` и `api_keys`; входят `audit_log`, `notifications`, `notification_reads`, `banned_ips`.
+- **Ответ 200:** `{ token, status: 'building', format_version }` — архив формируется **фоновым заданием** (`runBackupJob` в `lib/backup-tickets.js`), ответ отдаётся сразу. Готовность — по `status` записи в `GET /api/backup/tickets` или по уведомлению `backup.create`; ссылка скачивания — `GET /api/backup/<token>`. Если другой архив ещё формируется — **409** «Архив уже формируется».
+- **Ошибки:** 409 (уже строится); 500 `{error: err.message}` (не удалось создать запись); 401 / 403.
+- **Примечания:** архив `tar.gz` (`data.json` + `uploads/`) кладётся в `BACKUP_DIR`; запись задания хранится в таблице **`backup_tickets`** (DDL в `db/init.sql` + `db/migration.sql`, `ensureBackupTicketsTable(pool)` из `lib/backup-tickets.js`, вызывается из `ensureUsersAndFirstAdmin()`): `status` = `building | ready | error`, `expires_at`, `pinned`. Успех — `status='ready'` + аудит `backup.create {size, counts}` + уведомление `backup.create` (`adminOnly: true`); сбой — `status='error'` + `error` + аудит `backup.create.error`. По завершении `expires_at` перезапускается на полные `BACKUP_TTL_MS` = 30 мин. `pruneBackupTickets` удаляет истёкшие записи (кроме `building`) и держит не больше `BACKUP_TICKETS_MAX` = 3 не-pinned; `sweepBackupStorage` добивает файлы старше TTL+5 мин, на которые не ссылается живая запись — раз в минуту. Записи переживают рестарт приложения. В бэкап **не входят** `sessions`, `api_keys` и сама `backup_tickets`; входят `audit_log`, `notifications`, `notification_reads`, `banned_ips`.
+
+### `GET /api/backup/tickets`
+
+- **Доступ:** `requireAdmin`. **Тело/Query:** нет.
+- **Ответ 200:** `{ items, active, ttl_ms }` — последние `BACKUP_HISTORY_LIMIT` = 10 записей: `token`, `name`, `size`, `pinned`, `status`, `error`, `counts` (JSONB-состав архива; заполняется при `finishBackupJob`), `created_at`, `expires_at`, `file_exists`.
+- **Примечания:** источник истории и статуса фонового построения для UI (`public/js/settings.js` опрашивает раз в 30 с, при `status='building'` — раз в 2 с).
+
+### `POST /api/backup/tickets/:token/pin`
+
+- **Доступ:** `requireAdmin`. **Тело:** `{ pinned: true | false }` (без тела → `true`).
+- **Ответ 200:** `{ token, pinned }`. **Ошибки:** 404 «Запись о бэкапе не найдена».
+- **Примечания:** фиксация — pinned запись не удаляется ни `pruneBackupTickets`, ни `sweepBackupStorage`, срок жизни не считается. Аудит `backup.pin` / `backup.unpin`.
+
+### `DELETE /api/backup/tickets/:token`
+
+- **Доступ:** `requireAdmin`. **Тело/Query:** нет. **Ответ 200:** `{ ok: true }`. **Ошибки:** 404.
+- **Примечания:** удаляет запись и файл (`fs.rmSync`); штатный способ убрать pinned-архив. Аудит `backup.ticket.delete`.
 
 ### `GET /api/backup/:token`
 
 - **Доступ:** публичный (`apiLimiter`), авторизации по токену нет — знание тикета и есть доступ. **Тело/Query:** нет.
-- **Ответ 200:** бинарный архив — `res.download(...)` с `Cache-Control: no-store`, имя файла из тикета.
-- **Ошибки:** 404 «Ссылка на бэкап устарела. Сформируйте архив заново.» (тикета нет или истёк — истёкший тикет удаляется); 410 «Файл бэкапа больше недоступен. Сформируйте архив заново.» (файла на диске нет); 500 «Не удалось отправить бэкап»; 429.
-- **Примечания:** тикет не «сжигается» чтением — скачивание можно повторять, в том числе после обрыва связи и F5 (и HEAD, т.к. Express 4 отдаёт HEAD через GET-хендлер).
+- **Ответ 200:** бинарный архив — `res.download(...)` с `Cache-Control: no-store`, имя файла из записи.
+- **Ошибки:** 404 (записи нет или истёкшая не-pinned — запись удаляется); 409 «Архив ещё формируется»; 500 «Не удалось сформировать архив…» (задание упало, `error` в теле); 410 «Файл бэкапа больше недоступен…» (файла на диске нет; у не-pinned записи удаляется); 500 «Не удалось отправить бэкап»; 429.
+- **Примечания:** тикет не «сжигается» чтением — скачивание можно повторять, в том числе после обрыва связи, F5 и рестарта приложения (источник истины — `backup_tickets` в БД; HEAD отдаётся через GET-хендлер Express 4 и ссылку не тратит).
 
 ### `GET /api/backup`
 

@@ -45,6 +45,23 @@ const {
   tarEntryFilter,
   sweepRestoreTempDirs,
 } = require('./lib/restore');
+const {
+  BACKUP_TTL_MS,
+  BACKUP_HISTORY_LIMIT,
+  BACKUP_DIR,
+  ensureBackupTicketsTable,
+  hasBuildingJob,
+  createBackupJob,
+  finishBackupJob,
+  failBackupJob,
+  runBackupJob,
+  getBackupTicket,
+  listBackupTickets,
+  setBackupTicketPinned,
+  deleteBackupTicket,
+  pruneBackupTickets,
+  sweepBackupStorage,
+} = require('./lib/backup-tickets');
 const { normalizeStudentStatus, ensureStudentsTable } = require('./lib/students');
 const { lessonReportWriteBlocked } = require('./lib/lesson-reports');
 const { groupOwnedBy } = require('./lib/groups');
@@ -2840,6 +2857,7 @@ async function ensureUsersAndFirstAdmin() {
   await ensureBookmarksTable();
   await ensureAchievementsTables();
   await ensureDocsTables(pool);
+  await ensureBackupTicketsTable(pool);
   await ensureFirstAdmin();
 }
 
@@ -6494,44 +6512,6 @@ function backupUploadGuard(req, res, next) {
 }
 
 
-const BACKUP_TTL_MS = 30 * 60 * 1000;
-const BACKUP_TICKETS_MAX = 3;
-const BACKUP_DIR = path.join(os.tmpdir(), 'wido-backups');
-const backupTickets = new Map();
-
-function dropBackupTicket(token) {
-  const t = backupTickets.get(token);
-  if (!t) return;
-  backupTickets.delete(token);
-  try { fs.rmSync(t.file, { force: true }); } catch (e) {
-    console.error('backup cleanup failed:', e.message);
-  }
-}
-
-function pruneBackupTickets() {
-  const now = Date.now();
-  for (const [token, t] of backupTickets) {
-    if (t.expiresAt <= now) dropBackupTicket(token);
-  }
-  if (backupTickets.size <= BACKUP_TICKETS_MAX) return;
-  const live = [...backupTickets.entries()].sort((a, b) => a[1].expiresAt - b[1].expiresAt);
-  for (const [token] of live.slice(0, live.length - BACKUP_TICKETS_MAX)) dropBackupTicket(token);
-}
-
-function sweepBackupStorage() {
-  try {
-    if (!fs.existsSync(BACKUP_DIR)) return;
-    const cutoff = Date.now() - BACKUP_TTL_MS - 5 * 60 * 1000;
-    for (const f of fs.readdirSync(BACKUP_DIR)) {
-      const fp = path.join(BACKUP_DIR, f);
-      const st = fs.statSync(fp);
-      if (st.isFile() && st.mtimeMs < cutoff) fs.rmSync(fp, { force: true });
-    }
-  } catch (e) {
-    console.error('backup sweep failed:', e.message);
-  }
-}
-
 async function buildBackupArchive() {
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'wido-bk-'));
   try {
@@ -6622,26 +6602,23 @@ function sendBackupArchive(res, archive, onDone) {
 
 app.post('/api/backup', requireAdmin, async (req, res) => {
   try {
-    const archive = await buildBackupArchive();
-    const token = crypto.randomBytes(24).toString('hex');
-    const expiresAt = Date.now() + BACKUP_TTL_MS;
-    backupTickets.set(token, { file: archive.file, name: archive.name, size: archive.size, expiresAt });
-    pruneBackupTickets();
-    await logAudit(req, 'backup.download', { size: archive.size, counts: archive.counts });
-    await pushNotification({
-      type: 'backup.create',
-      title: 'Создан архив бэкапа',
-      body: `${archive.name} · ${(archive.size / 1024 / 1024).toFixed(1)} МБ`,
-      link: 'settings.html#sec-backup',
-      adminOnly: true,
-    });
-    res.json({
-      url: `/api/backup/${token}`,
-      filename: archive.name,
-      size: archive.size,
-      expires_at: new Date(expiresAt).toISOString(),
-      counts: archive.counts,
-      format_version: BACKUP_FORMAT_VERSION,
+    if (await hasBuildingJob(pool)) {
+      return res.status(409).json({ error: 'Архив уже формируется, дождитесь завершения' });
+    }
+    const name = `whatido-backup-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.tar.gz`;
+    const created = await createBackupJob(pool, name);
+    if (!created) {
+      return res.status(409).json({ error: 'Архив уже формируется, дождитесь завершения' });
+    }
+    await pruneBackupTickets(pool);
+    await logAudit(req, 'backup.download', { token: created.token });
+    res.json({ token: created.token, status: 'building', format_version: BACKUP_FORMAT_VERSION });
+    setImmediate(() => {
+      runBackupJob(pool, created.token, {
+        build: buildBackupArchive,
+        audit: (action, target) => logAudit(req, action, target),
+        notify: pushNotification,
+      }).catch(err => console.error('backup job failed:', err.message));
     });
   } catch (err) {
     console.error(err);
@@ -6649,18 +6626,74 @@ app.post('/api/backup', requireAdmin, async (req, res) => {
   }
 });
 
-app.get('/api/backup/:token', apiLimiter, (req, res) => {
+app.get('/api/backup/tickets', requireAdmin, async (req, res) => {
+  try {
+    const items = await listBackupTickets(pool, BACKUP_HISTORY_LIMIT);
+    const now = Date.now();
+    const active = items.filter(t => t.pinned || new Date(t.expires_at).getTime() > now).length;
+    res.json({ items, active, ttl_ms: BACKUP_TTL_MS });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/backup/tickets/:token/pin', requireAdmin, async (req, res) => {
   const token = typeof req.params.token === 'string' ? req.params.token : '';
-  const ticket = backupTickets.get(token);
-  if (!ticket || ticket.expiresAt <= Date.now()) {
-    if (ticket) dropBackupTicket(token);
-    return res.status(404).json({ error: 'Ссылка на бэкап устарела. Сформируйте архив заново.' });
+  try {
+    const ticket = await getBackupTicket(pool, token);
+    if (!ticket) return res.status(404).json({ error: 'Запись о бэкапе не найдена' });
+    const pinned = !(req.body && req.body.pinned === false);
+    const updated = await setBackupTicketPinned(pool, token, pinned);
+    await logAudit(req, pinned ? 'backup.pin' : 'backup.unpin', { name: updated.name, size: Number(updated.size) });
+    res.json({ token, pinned: updated.pinned });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message });
   }
-  if (!fs.existsSync(ticket.file)) {
-    dropBackupTicket(token);
-    return res.status(410).json({ error: 'Файл бэкапа больше недоступен. Сформируйте архив заново.' });
+});
+
+app.delete('/api/backup/tickets/:token', requireAdmin, async (req, res) => {
+  const token = typeof req.params.token === 'string' ? req.params.token : '';
+  try {
+    const ticket = await getBackupTicket(pool, token);
+    if (!ticket) return res.status(404).json({ error: 'Запись о бэкапе не найдена' });
+    if (ticket.status === 'building') return res.status(409).json({ error: 'Архив ещё формируется, дождитесь завершения' });
+    await deleteBackupTicket(pool, token);
+    await logAudit(req, 'backup.ticket.delete', { name: ticket.name, size: Number(ticket.size) });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message });
   }
-  sendBackupArchive(res, ticket);
+});
+
+app.get('/api/backup/:token', apiLimiter, async (req, res) => {
+  const token = typeof req.params.token === 'string' ? req.params.token : '';
+  try {
+    const ticket = await getBackupTicket(pool, token);
+    if (!ticket) {
+      return res.status(404).json({ error: 'Ссылка на бэкап не найдена. Сформируйте архив заново.' });
+    }
+    if (ticket.status === 'building') {
+      return res.status(409).json({ error: 'Архив ещё формируется, попробуйте позже' });
+    }
+    if (ticket.status === 'error') {
+      return res.status(500).json({ error: 'Не удалось сформировать архив' + (ticket.error ? `: ${ticket.error}` : '') });
+    }
+    if (!ticket.pinned && new Date(ticket.expires_at).getTime() <= Date.now()) {
+      await deleteBackupTicket(pool, token);
+      return res.status(404).json({ error: 'Ссылка на бэкап устарела. Сформируйте архив заново.' });
+    }
+    if (!fs.existsSync(ticket.file)) {
+      if (!ticket.pinned) await deleteBackupTicket(pool, token);
+      return res.status(410).json({ error: 'Файл бэкапа больше недоступен. Сформируйте архив заново.' });
+    }
+    sendBackupArchive(res, ticket);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message });
+  }
 });
 
 app.get('/api/backup', requireAdmin, async (req, res) => {
@@ -6681,8 +6714,8 @@ app.get('/api/backup', requireAdmin, async (req, res) => {
   }
 });
 
-sweepBackupStorage();
-setInterval(() => { pruneBackupTickets(); sweepBackupStorage(); }, 60 * 1000).unref();
+sweepBackupStorage(pool);
+setInterval(() => { pruneBackupTickets(pool); sweepBackupStorage(pool); }, 60 * 1000).unref();
 
 function cleanupUpload(req) {
   removeTempDir(req?.file?.destination || req?._uploadDir);

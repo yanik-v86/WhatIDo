@@ -196,6 +196,23 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token);
 CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);
 
+CREATE TABLE IF NOT EXISTS backup_tickets (
+  token VARCHAR(48) PRIMARY KEY,
+  file TEXT NOT NULL,
+  name TEXT NOT NULL,
+  size BIGINT NOT NULL DEFAULT 0,
+  pinned BOOLEAN NOT NULL DEFAULT FALSE,
+  status VARCHAR(16) NOT NULL DEFAULT 'ready',
+  error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL
+);
+ALTER TABLE backup_tickets ADD COLUMN IF NOT EXISTS status VARCHAR(16) NOT NULL DEFAULT 'ready';
+ALTER TABLE backup_tickets ADD COLUMN IF NOT EXISTS error TEXT;
+ALTER TABLE backup_tickets ADD COLUMN IF NOT EXISTS counts JSONB;
+
+CREATE INDEX IF NOT EXISTS idx_backup_tickets_created ON backup_tickets(created_at DESC);
+
 CREATE TABLE IF NOT EXISTS user_notes (
   id SERIAL PRIMARY KEY,
   user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

@@ -22,6 +22,22 @@
   .se-ach-add{display:flex;gap:10px;margin-top:10px}
   .se-ach-add .settings-input{flex:1;min-width:0}
   .se-ach-empty{padding:16px 12px;color:var(--muted);font-size:.85rem;text-align:center}
+  .ban-chip.bk-chip{flex:1 1 260px;max-width:100%;min-width:0;margin-left:0;margin-right:0;padding:6px 8px 6px 12px;align-items:stretch;gap:2px;cursor:pointer}
+  .ban-chip.bk-chip .bk-head{display:flex;align-items:center;gap:2px;min-width:0}
+  .ban-chip.bk-chip .bk-head b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:.82rem}
+  .ban-chip.bk-chip .chip-sub{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.7rem}
+  .ban-chip.bk-chip .chip-acts{display:inline-flex;gap:0;margin-left:auto;flex-shrink:0}
+  .bk-counts{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;max-height:50vh;overflow-y:auto;padding:4px 0}
+  #bkCountsBody > .chip-sub{display:block;font-size:.8rem}
+  #bkCountsBody > .bk-err{margin-top:6px}
+  .bk-stat{font-size:.68rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bk-stat b{color:var(--text);font-weight:600}
+  .bk-err{color:#ef4444;white-space:normal}
+  .se-bk-btn{border:none;background:none;color:var(--muted);cursor:pointer;padding:4px;display:flex;flex-shrink:0}
+  .se-bk-btn:hover{color:var(--accent)}
+  .se-bk-btn.pinned{color:var(--accent)}
+  .se-bk-btn.danger:hover{color:#ef4444}
+  .se-bk-btn svg{width:15px;height:15px}
 </style>
 </head>
 <body data-page="settings">
@@ -363,6 +379,7 @@
         </div>
         <div class="restore-status" id="restoreStatus"></div>
         <div class="restore-status" id="backupStatus"></div>
+        <div class="data-stats" id="backupTickets"><span class="chip">Загрузка истории бэкапов…</span></div>
       </div>
 
       <div class="settings-card" id="sec-form">
@@ -568,6 +585,16 @@
       <button class="btn-primary" id="aiProfileSaveBtn" type="button">Сохранить</button>
       <button class="btn-primary ghost" id="aiProfileTestBtn" type="button"><i data-lucide="plug-zap"></i> Проверить</button>
       <button class="btn-primary ghost" id="aiProfileCancelBtn" type="button">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="bkCountsModal">
+  <div class="edit-modal" style="max-width:480px">
+    <h3 id="bkCountsTitle">Состав архива</h3>
+    <div id="bkCountsBody"></div>
+    <div class="actions">
+      <button class="btn-primary ghost" id="bkCountsCloseBtn" type="button">Закрыть</button>
     </div>
   </div>
 </div>

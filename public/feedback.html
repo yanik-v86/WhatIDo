@@ -176,9 +176,17 @@
         <div class="settings-field">
           <label>Текст отзыва</label>
           <textarea id="fbText" class="settings-input" rows="5" maxlength="5000" placeholder="Текст отзыва (может быть сгенерирован ИИ)"></textarea>
-          <div class="hint"><span id="fbTextHint">0 / 5000</span></div>
+          <div class="hint" style="display:flex;justify-content:space-between;align-items:center"><span id="fbTextHint">0 / 5000</span><button type="button" class="btn-primary" id="fbImgbbBtn" style="font-size:.8rem;padding:4px 8px">Картинка из работ</button></div>
         </div>
-        <div class="settings-stack-grid" style="align-items:start">
+        <div class="settings-stack-grid" style="align-items:start;grid-template-columns:repeat(3,minmax(0,1fr))">
+          <div class="settings-field">
+            <label>Прошлый отзыв</label>
+            <label class="toggle" style="align-items:center;margin:0">
+              <input type="checkbox" id="fbPastCheck">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              <span class="toggle-text">Добавить</span>
+            </label>
+          </div>
           <div class="settings-field">
             <label for="fbAiCheck">Сгенерировать отзыв ИИ</label>
             <label class="toggle" style="align-items:center">
@@ -191,14 +199,6 @@
             <label>Модель ИИ</label>
             <select id="fbModel" class="settings-input"></select>
           </div>
-        </div>
-        <div class="settings-field" style="display:flex;align-items:center;gap:10px">
-          <label class="toggle" style="align-items:center;margin:0">
-            <input type="checkbox" id="fbPastCheck">
-            <span class="toggle-track"><span class="toggle-thumb"></span></span>
-            <span class="toggle-text">В промпт прошлый отзыв</span>
-          </label>
-          <button type="button" class="btn-primary" id="fbImgbbBtn" style="flex:none">Картинка из работ</button>
         </div>
         <div class="settings-field" id="fbPastReviewWrap" style="display:none">
           <label id="fbPastReviewLabel">Прошлый отзыв</label>

@@ -868,7 +868,10 @@ document.getElementById('aiProfilesList').addEventListener('click', e => {
 });
 
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && document.getElementById('aiProfileModal').classList.contains('open')) closeAiProfileForm();
+  if (e.key === 'Escape') {
+    if (document.getElementById('bkCountsModal').classList.contains('open')) closeBackupCountsModal();
+    else if (document.getElementById('aiProfileModal').classList.contains('open')) closeAiProfileForm();
+  }
 });
 
 function notifySettingsPayload(retentionDays) {
@@ -1077,9 +1080,11 @@ function formatBackupSize(b) {
 async function downloadBackup() {
   const btn = document.getElementById('backupBtn');
   const st = document.getElementById('backupStatus');
-  btn.dataset.loadingText = 'Формирование...';
+  if (btn.disabled || btn.dataset.busyLock) return;
+  btn.dataset.busyLock = '1';
+  btn.dataset.loadingText = 'Заказ...';
   setBtnLoading(btn, true);
-  if (st) { st.classList.remove('err'); st.textContent = 'Формирование архива на сервере…'; }
+  if (st) { st.classList.remove('err'); st.textContent = 'Заказ формирования архива…'; }
   try {
     const res = await fetch(`${API}/api/backup`, { method: 'POST', headers: hdr() });
     const data = await res.json().catch(() => ({}));
@@ -1088,34 +1093,190 @@ async function downloadBackup() {
       showError('Ошибка формирования бэкапа: ' + (data.error || res.status));
       return;
     }
-    const size = formatBackupSize(data.size);
     if (st) {
       st.classList.remove('err');
-      st.innerHTML = '';
-      const link = document.createElement('a');
-      link.href = data.url;
-      link.download = data.filename || 'whatido-backup.tar.gz';
-      link.textContent = data.filename || 'whatido-backup.tar.gz';
-      link.style.color = 'var(--accent)';
-      st.appendChild(link);
-      const note = document.createElement('span');
-      note.textContent = `${size ? ` (${size})` : ''} — ссылка активна 30 минут, скачивание можно повторить`;
-      st.appendChild(note);
+      st.innerHTML = '<span class="spinner dark"></span> Архив формируется в фоне… Ссылка появится в списке ниже; страницу можно закрыть — в колокольчике придёт уведомление.';
     }
-    const a = document.createElement('a');
-    a.href = data.url;
-    a.download = data.filename || 'whatido-backup.tar.gz';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    showToast('Бэкап сформирован' + (size ? ': ' + size : ''));
+    showToast('Формирование бэкапа запущено');
+    scheduleBackupTicketsPoll(1000);
   } catch (err) {
     if (st) { st.classList.add('err'); st.textContent = 'Не удалось сформировать бэкап: ' + err.message; }
     showError('Ошибка сети при формировании бэкапа');
   } finally {
     setBtnLoading(btn, false);
+    delete btn.dataset.busyLock;
   }
 }
+
+let backupTicketsTimer = null;
+
+function scheduleBackupTicketsPoll(delayMs) {
+  clearTimeout(backupTicketsTimer);
+  backupTicketsTimer = setTimeout(loadBackupTickets, delayMs);
+}
+
+function backupTicketStatus(t, now) {
+  if (t.status === 'building') return 'формируется…';
+  if (t.status === 'error') return 'ошибка' + (t.error ? `: ${t.error}` : '');
+  if (!t.file_exists) return t.pinned ? 'зафиксирован · файл недоступен' : 'файл недоступен';
+  if (t.pinned) return 'зафиксирован';
+  const left = new Date(t.expires_at).getTime() - now;
+  if (left <= 0) return 'истёк';
+  const min = Math.floor(left / 60000);
+  return `активна · осталось ${min >= 1 ? min + ' мин' : Math.max(1, Math.floor(left / 1000)) + ' с'}`;
+}
+
+function backupCountsHtml(t) {
+  if (t.status === 'building') return '<span class="chip-sub">Состав будет доступен после завершения</span>';
+  if (t.status === 'error') return `<span class="chip-sub bk-err">${esc(t.error || 'Не удалось сформировать архив')}</span>`;
+  const counts = t.counts && typeof t.counts === 'object' ? t.counts : null;
+  if (!counts) return '<span class="chip-sub">Данные о составе отсутствуют</span>';
+  const rows = Object.keys(counts)
+    .sort((a, b) => Number(counts[b]) - Number(counts[a]) || a.localeCompare(b))
+    .map(k => `<span class="bk-stat"><b>${esc(formatCount(Number(counts[k]) || 0))}</b> ${esc(k)}</span>`)
+    .join('');
+  return `<div class="bk-counts">${rows}</div>`;
+}
+
+function formatCount(n) {
+  if (n >= 1000000) return (n / 1000000).toFixed(1) + ' млн';
+  if (n >= 10000) return Math.round(n / 1000) + ' тыс';
+  return n;
+}
+
+let backupTicketsState = [];
+
+function renderBackupTickets() {
+  const el = document.getElementById('backupTickets');
+  if (!el) return;
+  const items = backupTicketsState;
+  const now = Date.now();
+  el.innerHTML = items.map(t => {
+    const dl = t.file_exists
+      ? `<button type="button" class="se-bk-btn" data-bk-dl="${esc(t.token)}" title="Скачать архив" aria-label="Скачать ${esc(t.name)}"><i data-lucide="download"></i></button>`
+      : '';
+    const pin = t.status !== 'building'
+      ? `<button type="button" class="se-bk-btn${t.pinned ? ' pinned' : ''}" data-bk-pin="${esc(t.token)}" data-pinned="${t.pinned ? '1' : ''}" title="${t.pinned ? 'Отвязать — вернётся автоочистка' : 'Зафиксировать — автоочистка не удалит архив'}" aria-label="${t.pinned ? 'Отвязать' : 'Зафиксировать'} ${esc(t.name)}"><i data-lucide="${t.pinned ? 'pin-off' : 'pin'}"></i></button>`
+      : '';
+    const del = t.status !== 'building' ? `<button type="button" class="se-bk-btn danger" data-bk-del="${esc(t.token)}" title="Удалить запись и файл" aria-label="Удалить ${esc(t.name)}"><i data-lucide="trash-2"></i></button>` : '';
+    const busyIcon = t.status === 'building' ? '<span class="spinner dark"></span>' : '';
+    const sub = `${fmtDateTime(t.created_at)}${t.status === 'ready' && t.size ? ' · ' + formatBackupSize(Number(t.size)) : ''} · ${backupTicketStatus(t, now)}`;
+    return `<span class="chip ban-chip bk-chip" data-chip="${esc(t.token)}" title="Показать состав архива">
+      <span class="bk-head">${busyIcon}<b title="${esc(t.name)}">${esc(t.name)}</b><span class="chip-acts">${dl}${pin}${del}</span></span>
+      <span class="chip-sub" title="${esc(sub)}">${esc(sub)}</span>
+    </span>`;
+  }).join('');
+  if (el.querySelector('[data-lucide]') && typeof renderIcons === 'function') renderIcons();
+}
+
+async function loadBackupTickets() {
+  const el = document.getElementById('backupTickets');
+  if (!el) return;
+  let data;
+  try {
+    const res = await fetch(`${API}/api/backup/tickets`, { headers: hdr() });
+    if (!res.ok) throw new Error(res.status);
+    data = await res.json();
+  } catch {
+    el.innerHTML = '<span class="chip">Не удалось загрузить историю бэкапов</span>';
+    scheduleBackupTicketsPoll(30000);
+    return;
+  }
+  const items = Array.isArray(data.items) ? data.items : [];
+  const busy = items.some(t => t.status === 'building');
+  const prevBusy = backupTicketsState.some(t => t.status === 'building');
+  backupTicketsState = items;
+  const bb = document.getElementById('backupBtn');
+  if (bb && !bb.dataset.busyLock) bb.disabled = busy;
+  const st = document.getElementById('backupStatus');
+  if (prevBusy && !busy && st && !st.classList.contains('err')) {
+    st.textContent = '';
+    showToast('Бэкап сформирован — доступен в списке ниже');
+  }
+  if (busy && st) {
+    st.classList.remove('err');
+    st.innerHTML = '<span class="spinner dark"></span> Архив формируется в фоне… Ссылка появится в списке ниже; страницу можно закрыть — в колокольчике придёт уведомление.';
+  }
+  if (!items.length) {
+    el.innerHTML = '<span class="chip">Бэкапы ещё не формировались</span>';
+    scheduleBackupTicketsPoll(30000);
+    return;
+  }
+  if (document.querySelector('#backupTickets .bk-chip[data-confirming="1"]')) {
+    scheduleBackupTicketsPoll(busy ? 2000 : 30000);
+    return;
+  }
+  renderBackupTickets();
+  scheduleBackupTicketsPoll(busy ? 2000 : 30000);
+}
+
+document.getElementById('backupTickets').addEventListener('click', e => {
+  const holder = e.target.closest('[data-chip]');
+  if (!holder) return;
+  const token = holder.dataset.chip;
+  const pinBtn = e.target.closest('[data-bk-pin]');
+  if (pinBtn) {
+    const want = pinBtn.dataset.pinned !== '1';
+    fetch(`${API}/api/backup/tickets/${encodeURIComponent(token)}/pin`, {
+      method: 'POST',
+      headers: { ...hdr(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pinned: want }),
+    }).then(res => {
+      if (res.ok) { showToast(want ? 'Бэкап зафиксирован' : 'Бэкап отвязан'); loadBackupTickets(); }
+      else showError('Не удалось изменить фиксацию бэкапа');
+    });
+    return;
+  }
+  const delBtn = e.target.closest('[data-bk-del]');
+  if (delBtn) {
+    if (!holder.dataset.confirming) {
+      holder.dataset.confirming = '1';
+      holder.classList.add('confirming');
+      delBtn.outerHTML = `
+        <span class="chip-confirm">
+          Удалить?
+          <button type="button" class="chip-yes" data-bk-del-yes>Да</button>
+          <button type="button" class="chip-no" data-bk-del-no>Нет</button>
+        </span>`;
+      holder.querySelector('[data-bk-del-yes]').addEventListener('click', () => {
+        fetch(`${API}/api/backup/tickets/${encodeURIComponent(token)}`, { method: 'DELETE', headers: hdr() })
+          .then(res => {
+            if (res.ok) { showToast('Бэкап удалён'); loadBackupTickets(); }
+            else showError('Не удалось удалить бэкап');
+          });
+      });
+      holder.querySelector('[data-bk-del-no]').addEventListener('click', () => loadBackupTickets());
+    }
+    return;
+  }
+  const dlBtn = e.target.closest('[data-bk-dl]');
+  if (dlBtn) {
+    const a = document.createElement('a');
+    a.href = `${API}/api/backup/${encodeURIComponent(token)}`;
+    a.download = '';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    return;
+  }
+  if (e.target.closest('.chip-confirm')) return;
+  openBackupCountsModal(token);
+});
+
+function openBackupCountsModal(token) {
+  const t = backupTicketsState.find(x => x.token === token);
+  if (!t) return;
+  document.getElementById('bkCountsTitle').textContent = t.name;
+  document.getElementById('bkCountsBody').innerHTML = backupCountsHtml(t);
+  document.getElementById('bkCountsModal').classList.add('open');
+}
+
+function closeBackupCountsModal() {
+  document.getElementById('bkCountsModal').classList.remove('open');
+}
+
+document.getElementById('bkCountsCloseBtn').addEventListener('click', closeBackupCountsModal);
+document.getElementById('bkCountsModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeBackupCountsModal(); });
 
 function restoreErrorText(xhr) {
   const raw = xhr.responseText || '';
@@ -1658,5 +1819,6 @@ async function initAchievementTypes() {
     }
     initAchievementTypes();
     loadBans();
+    loadBackupTickets();
   }
 })();

@@ -13,7 +13,7 @@
     },
     upload: function(file) {
       if (!this.configured()) {
-        return Promise.reject(new Error('ImgBB не настроен: укажите URL и ключ API в настройках системы'));
+        return Promise.reject(new Error('Загрузка картинок не настроена: укажите URL и ключ API в настройках системы'));
       }
       if (!file || !(file instanceof File)) {
         return Promise.reject(new Error('Нет файла для загрузки'));

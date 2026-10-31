@@ -198,7 +198,7 @@
         ${f.group_name ? `<span class="lesson-group">${esc(f.group_name)}</span>` : ''}
         ${f.sent_at ? '<span class="ai-badge ai-badge-sent">Отправлено</span>' : aiBadge(f.ai_status)}
       </div>
-      ${f.text ? `<div class="lesson-text">${esc(f.text)}</div>` : '<div class="lesson-text" style="color:var(--muted)">Без текста</div>'}
+      ${f.text ? `<div class="lesson-text">${linkifyTextHtml(f.text)}</div>` : '<div class="lesson-text" style="color:var(--muted)">Без текста</div>'}
     </div>`).join('')}</div>${moreHint(data.feedbacks.total, items.length)}`;
   }
 

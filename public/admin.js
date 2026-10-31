@@ -4,6 +4,23 @@ let currentUser = null;
 function hdr() { return { 'X-Auth-Token': token }; }
 function hdrJson() { return { 'Content-Type': 'application/json', 'X-Auth-Token': token }; }
 function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+function linkifyTextHtml(text) {
+  const escaped = esc(String(text == null ? '' : text));
+  let inlined = 0;
+  return escaped.replace(/https?:\/\/[^\s"'`<>()]+/g, function (m) {
+    let tail = '';
+    const t = m.match(/[.,;:!?]+$/);
+    let url = m;
+    if (t) { tail = t[0]; url = m.slice(0, m.length - tail.length); }
+    let html = `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>${tail}`;
+    if (inlined < 12 && /\.(jpe?g|png|webp|gif|bmp)(\?|$)/i.test(url)) {
+      inlined++;
+      html += `<br><img class="text-inline-img" src="${url}" data-img="${url}" loading="lazy" alt="">`;
+    }
+    return html;
+  });
+}
 function thumbSrc(p) {
   if (!p) return p;
   if (p.startsWith('/uploads/.originals/')) return `${API}${p}`;

@@ -76,7 +76,7 @@
     .fb-ai-pop pre { margin:0; max-height:240px; overflow:auto; white-space:pre-wrap; word-break:break-word; font-size:12px; line-height:1.45; background:rgba(127,127,127,.08); border:1px solid var(--border); border-radius:8px; padding:8px 10px; }
     .fb-ai-err { font-size:.83rem; line-height:1.4; color:#ef4444; background:rgba(239,68,68,.08); border:1px solid rgba(239,68,68,.3); border-radius:8px; padding:8px 10px; white-space:pre-wrap; }
     .fb-ai-empty { font-size:.83rem; color:var(--muted); }
-    .fb-att-info { font-size:.82rem; color:var(--muted); margin-top:4px; }
+    .fb-att-info { font-size:.82rem; color:var(--muted); margin:2px 0 0 0; }
     .fb-att-info a { color:var(--accent); text-decoration:underline; }
     .fb-works { display:flex; flex-wrap:wrap; gap:8px; }
     .fb-works .fb-work { position:relative; display:flex; flex-direction:column; gap:6px; border:1px solid var(--border); border-radius:10px; padding:8px; background:rgba(127,127,127,.05); flex:1 1 160px; min-width:0; }
@@ -134,6 +134,7 @@
     <div class="edit-modal" style="max-width:960px;width:96%;max-height:92dvh;overflow-y:auto">
       <div class="fb-modal-head">
         <h3 id="fbModalTitle">Добавить отзыв</h3>
+        <div class="fb-att-info" id="fbResidentAtt" hidden></div>
         <button type="button" class="icon-btn" id="fbPromptBtn" title="Настройки ИИ-промпта"><i data-lucide="settings"></i></button>
       </div>
       <form id="fbForm" class="settings-stack" autocomplete="off">
@@ -156,7 +157,6 @@
               <button type="button" id="fbResidentPhoto" class="fb-resident-photo" hidden title="Увеличить фото"><span class="fb-mark-stripe" id="fbMarkStripe" hidden></span><img src="" alt="" loading="lazy"></button>
             </div>
             <datalist id="fbResidentList"></datalist>
-            <div class="fb-att-info" id="fbResidentAtt" hidden></div>
           </div>
           <div class="settings-field">
             <label>Тема занятия</label>

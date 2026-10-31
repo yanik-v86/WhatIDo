@@ -66,6 +66,7 @@ const { normalizeStudentStatus, ensureStudentsTable } = require('./lib/students'
 const { lessonReportWriteBlocked } = require('./lib/lesson-reports');
 const { groupOwnedBy } = require('./lib/groups');
 const { ensureProjectFileSizeColumn, backfillProjectFileSizes } = require('./lib/file-sizes');
+const { resolveImgbbEndpoint, friendlyApiError } = require('./lib/feedback-imgbb');
 const {
   ensureDocsTables,
   docsTree,
@@ -4479,31 +4480,40 @@ app.post('/api/feedback/imgbb-upload', requireAuth, imgbbUpload.single('image'),
   const s = {};
   rows.forEach(r => { s[r.key] = r.value; });
   if (!s.feedback_imgbb_url || !s.feedback_imgbb_key) {
-    return res.status(400).json({ error: 'ImgBB не настроен: укажите URL и ключ API в настройках системы' });
+    return res.status(400).json({ error: 'Загрузка картинок не настроена: укажите URL и ключ API в настройках системы' });
   }
   if (!req.file) return res.status(400).json({ error: 'Нет файла для загрузки' });
+  let target;
+  try {
+    target = resolveImgbbEndpoint(s.feedback_imgbb_url);
+  } catch (e) {
+    return res.status(400).json({ error: e.message });
+  }
   const form = new FormData();
   form.append('key', s.feedback_imgbb_key);
-  form.append('image', new Blob([req.file.buffer], { type: req.file.mimetype || 'application/octet-stream' }), req.file.originalname || 'image.jpg');
+  if (target.field === 'source') form.append('action', 'upload');
+  form.append(target.field, new Blob([req.file.buffer], { type: req.file.mimetype || 'application/octet-stream' }), req.file.originalname || 'image.jpg');
   try {
-    const r = await fetch(s.feedback_imgbb_url, { method: 'POST', body: form });
+    const r = await fetch(target.url, { method: 'POST', body: form });
     if (!r.ok) {
       const t = await r.text().catch(() => '');
-      return res.status(r.status).json({ error: 'ImgBB вернул ' + r.status + (t ? ': ' + t : '') });
+      const msg = friendlyApiError(r.status, t);
+      return res.status(r.status).json({ error: 'Сервер загрузки вернул ' + r.status + (msg ? ': ' + msg : '') });
     }
     const j = await r.json().catch(() => ({}));
-    if (!j || !j.data || !j.data.url) {
-      return res.status(502).json({ error: 'Некорректный ответ ImgBB', detail: JSON.stringify(j).slice(0, 500) });
+    const img = (j && j.image) ? j.image : (j.data || {});
+    if (!img || !img.url) {
+      return res.status(502).json({ error: 'Некорректный ответ сервера загрузки', detail: JSON.stringify(j).slice(0, 500) });
     }
     res.json({
-      url: j.data.url,
-      deleteUrl: j.data.delete_url || '',
-      size: j.data.size || 0,
-      name: j.data.name || req.file.originalname || 'image.jpg'
+      url: img.url,
+      deleteUrl: img.delete_url || '',
+      size: img.size || 0,
+      name: img.name || img.original_filename || req.file.originalname || 'image.jpg'
     });
   } catch (e) {
-    console.error('ImgBB upload error:', e);
-    return res.status(502).json({ error: 'Ошибка загрузки на ImgBB: ' + e.message });
+    console.error('Image upload error:', e);
+    return res.status(502).json({ error: 'Ошибка загрузки на сервер картинок: ' + e.message });
   }
 }));
 

@@ -60,7 +60,7 @@
           ${f.topic ? `<div class="lesson-topic">${escapeHtml(f.topic)}</div>` : ''}
         </div>
       </div>
-      ${text ? `<div class="lesson-text">${escapeHtml(text)}</div>` : ''}
+      ${text ? `<div class="lesson-text">${linkifyTextHtml(text)}</div>` : ''}
       <div class="fb-card-foot">
         ${aiBadge(f.ai_status)}
         ${f.sent_at ? '<span class="ai-badge ai-badge-sent">Отправлено</span>' : ''}
@@ -1109,7 +1109,7 @@
       const ok = document.getElementById('fbImgbbModalOk');
       const btn = document.getElementById('fbImgbbBtn');
       if (!window.WhatIDoImgBB || !window.WhatIDoImgBB.configured()) {
-        alert('ImgBB не настроен: укажите URL и ключ API в настройках системы (feedback_imgbb_url / feedback_imgbb_key).');
+        alert('Загрузка картинок не настроена: укажите URL и ключ API в настройках системы.');
         return;
       }
       const prev = ok.textContent;
@@ -1119,7 +1119,7 @@
         const res = await window.WhatIDoImgBB.uploadFromUrl(fbImgbbSelected.url, fbImgbbSelected.name);
         closeImgbbPicker();
         const cur = text.value || '';
-        const add = (cur ? '\n' : '') + 'Последня работа.\n' + res.url;
+        const add = (cur ? '\n' : '') + 'Работа резидента:\n' + res.url;
         text.value = cur + add;
         if (hint) hint.textContent = `${text.value.length} / 5000`;
       } catch (err) {

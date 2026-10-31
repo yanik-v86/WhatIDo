@@ -868,13 +868,19 @@ function thumbUnlinkFor(key) {
 }
 
 async function sendImageThumb(res, key) {
+  const tp = thumbFileFor(key);
+  try {
+    if (fs.existsSync(tp)) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      return res.sendFile(tp);
+    }
+  } catch {}
   const local = await storage.localize(key);
   if (!local) return res.status(404).end();
   if (!sharp) {
     res.setHeader('Cache-Control', 'public, max-age=3600');
     return res.sendFile(local);
   }
-  const tp = thumbFileFor(key);
   try {
     if (!fs.existsSync(tp)) {
       const tmp = tp + '.' + crypto.randomBytes(4).toString('hex') + '.tmp';
@@ -1761,7 +1767,7 @@ async function removeEntryFiles(entryId) {
 async function sweepOrphanedUploads() {
   const dir = UPLOADS_DIR;
   try { fs.mkdirSync(dir, { recursive: true }); } catch {}
-  const [{ rows: photos }, { rows: files }, { rows: gphotos }, { rows: gporiginals }, { rows: ephotos }, { rows: pendingJobs }, { rows: mphotos }, { rows: sphotos }, { rows: logos }, { rows: studentAvatars }, { rows: groupCovers }, { rows: originals }, { rows: jobBefore }, { rows: chatFiles }, { rows: bmarkPhotos }, { rows: faceRefs }, { rows: docPhotos }] = await Promise.all([
+  const [{ rows: photos }, { rows: files }, { rows: gphotos }, { rows: gporiginals }, { rows: ephotos }, { rows: pendingJobs }, { rows: mphotos }, { rows: sphotos }, { rows: logos }, { rows: studentAvatars }, { rows: userAvatars }, { rows: groupCovers }, { rows: originals }, { rows: jobBefore }, { rows: chatFiles }, { rows: bmarkPhotos }, { rows: faceRefs }, { rows: docPhotos }] = await Promise.all([
     pool.query('SELECT photo_path AS p FROM entries WHERE photo_path IS NOT NULL'),
     pool.query('SELECT path AS p FROM project_files'),
     pool.query('SELECT photo_path AS p FROM group_photos'),
@@ -1782,7 +1788,7 @@ async function sweepOrphanedUploads() {
     pool.query('SELECT path AS p FROM doc_images'),
   ]);
   const refs = new Set();
-  [...photos, ...files, ...gphotos, ...gporiginals, ...ephotos, ...pendingJobs, ...mphotos, ...sphotos, ...logos, ...studentAvatars, ...groupCovers, ...originals, ...jobBefore, ...chatFiles, ...bmarkPhotos, ...faceRefs, ...docPhotos].forEach(r => {
+  [...photos, ...files, ...gphotos, ...gporiginals, ...ephotos, ...pendingJobs, ...mphotos, ...sphotos, ...logos, ...studentAvatars, ...userAvatars, ...groupCovers, ...originals, ...jobBefore, ...chatFiles, ...bmarkPhotos, ...faceRefs, ...docPhotos].forEach(r => {
     const key = storage.keyFromPath(r.p);
     if (key) refs.add(key);
   });

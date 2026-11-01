@@ -39,6 +39,7 @@
     .fb-mark-wrap { position:relative; }
     .fb-mark-stripe { position:absolute; left:2px; right:2px; bottom:-6px; height:3px; border-radius:999px; z-index:0; transition:background .25s ease, box-shadow .25s ease; }
     #fbResidentPhoto .fb-mark-stripe { position:absolute; left:0; right:0; top:0; bottom:0; border-radius:50%; pointer-events:none; z-index:3; overflow:hidden; box-sizing:border-box; background:transparent; transition:border-color .25s ease, box-shadow .25s ease; }
+    #fbResidentPhoto .fb-mark-stripe img { position:absolute; left:0; right:0; top:0; bottom:0; width:100%; height:100%; object-fit:cover; display:block; border-radius:50%; }
     .fb-mark-stripe[hidden] { display:none; }
     .fb-card-resident { display:flex; align-items:center; gap:10px; min-width:0; }
     .fb-card-meta { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; }
@@ -163,7 +164,7 @@
               <div class="fb-mark-wrap" style="flex:1;">
                 <input type="text" id="fbResident" class="settings-input" required maxlength="200" placeholder="Иванов Иван" list="fbResidentList" autocomplete="off">
               </div>
-              <button type="button" id="fbResidentPhoto" class="fb-resident-photo" hidden title="Увеличить фото"><span class="fb-mark-stripe" id="fbMarkStripe" hidden></span><img src="" alt="" loading="lazy"></button>
+              <button type="button" id="fbResidentPhoto" class="fb-resident-photo" hidden title="Увеличить фото"><span class="fb-mark-stripe" id="fbMarkStripe"><img src="" alt="" loading="lazy"></span></button>
             </div>
             <datalist id="fbResidentList"></datalist>
           </div>

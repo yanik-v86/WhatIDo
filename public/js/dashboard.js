@@ -123,6 +123,80 @@ function renderPhotos(rows) {
     </div>`).join('');
 }
 
+const POST_TASK_DISMISSED_KEY = 'dashboard.postLessonTasks.dismissed';
+const POST_TASK_STEPS_KEY = 'dashboard.postLessonTasks.stepOverrides';
+function getPostTaskDismissed() {
+  try { return new Set(JSON.parse(localStorage.getItem(POST_TASK_DISMISSED_KEY) || '[]')); } catch (e) { return new Set(); }
+}
+function savePostTaskDismissed(set) {
+  try { localStorage.setItem(POST_TASK_DISMISSED_KEY, JSON.stringify([...set])); } catch (e) {}
+}
+function getPostTaskStepOverrides() {
+  try { return JSON.parse(localStorage.getItem(POST_TASK_STEPS_KEY) || '{}') || {}; } catch (e) { return {}; }
+}
+function savePostTaskStepOverrides(obj) {
+  try { localStorage.setItem(POST_TASK_STEPS_KEY, JSON.stringify(obj || {})); } catch (e) {}
+}
+function togglePostTaskStep(taskKey, stepKey) {
+  const overrides = getPostTaskStepOverrides();
+  if (!overrides[taskKey]) overrides[taskKey] = {};
+  overrides[taskKey][stepKey] = !overrides[taskKey][stepKey];
+  if (!overrides[taskKey][stepKey]) delete overrides[taskKey][stepKey];
+  if (!Object.keys(overrides[taskKey]).length) delete overrides[taskKey];
+  savePostTaskStepOverrides(overrides);
+  loadDashboard();
+}
+function dismissPostTask(key) {
+  const dismissed = getPostTaskDismissed();
+  dismissed.add(key);
+  savePostTaskDismissed(dismissed);
+  loadDashboard();
+}
+let currentPostTasks = [];
+
+function renderPostLessonTasks(rows) {
+  const el = document.getElementById('postLessonTasks');
+  const summary = document.getElementById('postLessonTasksSummary');
+  if (!el) return;
+  const dismissed = getPostTaskDismissed();
+  const visible = (rows || []).filter(t => !dismissed.has(t.key));
+  currentPostTasks = visible;
+  if (!visible.length) {
+    el.innerHTML = '<div class="dash-empty">Нет задач после занятий</div>';
+    if (summary) summary.textContent = '';
+    return;
+  }
+  const pendingCount = visible.filter(t => !t.all_done).length;
+  const overdueCount = visible.filter(t => t.overdue && !t.all_done).length;
+  if (summary) summary.textContent = `Невыполненных: ${pendingCount} · просроченных: ${overdueCount}`;
+  const overrides = getPostTaskStepOverrides();
+  el.innerHTML = visible.map(t => {
+    const taskOverride = overrides[t.key] || {};
+    const steps = t.steps.map(s => ({ ...s, done: s.done || !!taskOverride[s.key] }));
+    const completed = steps.filter(s => s.done).length;
+    const allDone = completed === steps.length;
+    const nextIdx = steps.findIndex(s => !s.done);
+    const link = steps[nextIdx >= 0 ? nextIdx : 0].link;
+    return `
+    <div class="post-task ${allDone ? 'all-done' : ''} ${t.overdue && !allDone ? 'overdue' : ''}" data-task-key="${esc(t.key)}" data-task-link="${esc(link)}" style="cursor:pointer">
+      <div class="post-task-head">
+        <div>
+          <div class="post-task-title">${esc(t.group_name)} · ${esc(t.lesson_date)}</div>
+          <div class="post-task-meta">${esc(t.lesson_time)}${t.tutor_name ? ' · ' + esc(t.tutor_name) : ''}${t.overdue && !allDone ? ' · долг' : ''}</div>
+        </div>
+        <span class="top-count">${completed}/${steps.length}</span>
+      </div>
+      <div class="post-task-steps">
+        ${steps.map((s, i) => `<span class="post-task-step ${s.done ? 'done' : ''} ${i === nextIdx ? 'next' : ''}" data-task-key="${esc(t.key)}" data-step-key="${esc(s.key)}" style="cursor:pointer" title="Нажмите, чтобы переключить статус">${s.done ? '✓' : '○'} ${esc(s.label)}</span>`).join('')}
+      </div>
+      <div class="post-task-actions">
+        <button type="button" class="btn-xs post-task-close" data-close-task="${esc(t.key)}" title="Закрыть задачу">Закрыть</button>
+      </div>
+    </div>`;
+  }).join('');
+  renderIcons();
+}
+
 function renderLessons(rows) {
   const el = document.getElementById('lessonList');
   if (!el) return;
@@ -153,6 +227,7 @@ async function loadDashboard() {
   renderWorkMarks(d.work_marks || []);
   renderPhotos(d.photos);
   renderLessons(d.recent_lessons || []);
+  renderPostLessonTasks(d.post_lesson_tasks || []);
   renderIcons();
 }
 
@@ -168,6 +243,43 @@ function onLessonReportSaved() {
 document.addEventListener('click', e => {
   const item = e.target.closest('[data-lesson]');
   if (item && !e.target.closest('button')) openLessonModal({ id: item.dataset.lesson });
+});
+
+const postTasksContainer = document.getElementById('postLessonTasks');
+if (postTasksContainer) {
+  postTasksContainer.addEventListener('click', (e) => {
+    const closeBtn = e.target.closest('[data-close-task]');
+    if (closeBtn) {
+      e.stopPropagation();
+      dismissPostTask(closeBtn.dataset.closeTask);
+      return;
+    }
+    const step = e.target.closest('[data-step-key]');
+    if (step) {
+      e.stopPropagation();
+      togglePostTaskStep(step.dataset.taskKey, step.dataset.stepKey);
+      return;
+    }
+    const card = e.target.closest('.post-task[data-task-link]');
+    if (card && card.dataset.taskLink) {
+      window.location.href = card.dataset.taskLink;
+    }
+  });
+}
+
+const closeDoneTasksBtn = document.getElementById('closeDoneTasksBtn');
+if (closeDoneTasksBtn) closeDoneTasksBtn.addEventListener('click', () => {
+  const dismissed = getPostTaskDismissed();
+  currentPostTasks.filter(t => t.all_done).forEach(t => dismissed.add(t.key));
+  savePostTaskDismissed(dismissed);
+  loadDashboard();
+});
+const closeAllTasksBtn = document.getElementById('closeAllTasksBtn');
+if (closeAllTasksBtn) closeAllTasksBtn.addEventListener('click', () => {
+  const dismissed = getPostTaskDismissed();
+  currentPostTasks.forEach(t => dismissed.add(t.key));
+  savePostTaskDismissed(dismissed);
+  loadDashboard();
 });
 
 (async () => {

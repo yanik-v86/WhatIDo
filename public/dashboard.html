@@ -5,6 +5,21 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Дашборд — Админ-панель</title>
 <link rel="stylesheet" href="admin.css">
+<style>
+  @keyframes postTaskBlink { 0%,100% { opacity:1; transform:scale(1); } 50% { opacity:.45; transform:scale(1.03); } }
+  .post-task { border-left:3px solid #f59e0b; padding:8px 10px; margin-bottom:10px; border-radius:8px; background:rgba(245,158,11,.05); }
+  .post-task.all-done { border-left-color:#22c55e; background:rgba(34,197,94,.05); opacity:.75; }
+  .post-task.overdue { border-left-color:#ef4444; background:rgba(239,68,68,.05); }
+  .post-task-head { display:flex; justify-content:space-between; gap:8px; align-items:center; margin-bottom:6px; }
+  .post-task-title { font-weight:600; font-size:13px; }
+  .post-task-meta { font-size:12px; opacity:.75; }
+  .post-task-steps { display:flex; flex-wrap:wrap; gap:6px; }
+  .post-task-step { display:inline-flex; align-items:center; gap:4px; padding:3px 8px; border-radius:999px; font-size:12px; background:rgba(0,0,0,.05); }
+  .post-task-step.done { color:#16a34a; text-decoration:line-through; opacity:.7; }
+  .post-task-step.next { animation:postTaskBlink 1.1s ease-in-out infinite; font-weight:600; background:rgba(245,158,11,.18); color:#b45309; }
+  .post-task-actions { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  .post-task-actions .btn-xs { padding:4px 10px; font-size:12px; }
+</style>
 </head>
 <body data-page="dashboard">
 <div class="layout">
@@ -59,6 +74,15 @@
         <div class="dash-card">
           <h3><span class="ic"><i data-lucide="activity"></i></span> Активные сейчас группы</h3>
           <div class="active-list" id="activeList"></div>
+        </div>
+        <div class="dash-card">
+          <h3><span class="ic"><i data-lucide="list-checks"></i></span> Задачи после занятия</h3>
+          <div class="dash-list" id="postLessonTasks"></div>
+          <div class="post-task-actions">
+            <button type="button" class="btn-xs" id="closeDoneTasksBtn">Закрыть выполненные</button>
+            <button type="button" class="btn-xs" id="closeAllTasksBtn">Закрыть все</button>
+          </div>
+          <div class="dash-link-row"><span id="postLessonTasksSummary" class="dash-empty"></span></div>
         </div>
         <div class="dash-card">
           <h3><span class="ic"><i data-lucide="trophy"></i></span> Топ учеников</h3>

@@ -38,7 +38,7 @@
     .fb-tpl-row button:disabled { opacity:.5; cursor:default; }
     .fb-mark-wrap { position:relative; }
     .fb-mark-stripe { position:absolute; left:2px; right:2px; bottom:-6px; height:3px; border-radius:999px; z-index:0; transition:background .25s ease, box-shadow .25s ease; }
-    #fbResidentPhoto .fb-mark-stripe { left:0; right:0; top:0; bottom:0; height:auto; border-radius:50%; pointer-events:none; z-index:3; display:flex; align-items:center; justify-content:center; overflow:hidden; transition:border-color .25s ease, box-shadow .25s ease; }
+    #fbResidentPhoto .fb-mark-stripe { left:0; right:0; top:0; bottom:0; height:auto; border-radius:50%; pointer-events:none; z-index:3; display:flex; align-items:center; justify-content:center; overflow:hidden; box-sizing:border-box; transition:border-color .25s ease, box-shadow .25s ease; }
     #fbResidentPhoto .fb-mark-stripe img { width:100%; height:100%; object-fit:cover; display:block; border-radius:50%; }
     .fb-mark-stripe[hidden] { display:none; }
     .fb-card-resident { display:flex; align-items:center; gap:10px; min-width:0; }

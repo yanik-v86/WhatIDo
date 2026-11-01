@@ -183,6 +183,33 @@
       .docs-side { position: static; max-height: none; }
       .docs-article { padding: 20px 16px; }
     }
+    .docs-files { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+    .docs-files-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .docs-files-title { font-weight: 700; font-size: .9rem; }
+    .docs-files-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .docs-files-hint { font-size: .78rem; color: var(--muted); }
+    .docs-files-table-wrap { overflow: auto; }
+    .docs-files-table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+    .docs-files-table th, .docs-files-table td { border: 1px solid var(--border); padding: 6px 8px; text-align: left; vertical-align: middle; }
+    .docs-files-table th { background: rgba(127,127,127,.09); font-weight: 600; }
+    .docs-files-acts { display: flex; gap: 4px; flex-wrap: wrap; }
+    .docs-files-acts button { padding: 3px 8px; font-size: .75rem; }
+    .docs-attachments { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--border); }
+    .docs-attachments-title { font-weight: 700; font-size: .9rem; margin-bottom: 6px; }
+    .docs-attachments-list { margin: 0; padding-left: 18px; }
+    .docs-attachments-list li { margin: 0 0 4px; font-size: .9rem; }
+    .docs-attach-size { color: var(--muted); font-size: .78rem; margin-left: 6px; }
+    .docs-imglib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; max-height: 420px; overflow: auto; padding: 4px 0; }
+    .docs-imglib-item { border: 1px solid var(--border); border-radius: 8px; padding: 4px; cursor: pointer; background: var(--bg); }
+    .docs-imglib-item:hover { border-color: var(--accent); }
+    .docs-imglib-item img { width: 100%; height: 90px; object-fit: cover; border-radius: 6px; display: block; }
+    .docs-imglib-name { font-size: .72rem; color: var(--muted); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .docs-caption-row { display: flex; gap: 4px; margin-top: 4px; }
+    .docs-caption-input { flex: 1; font-size: .75rem; padding: 3px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); }
+    .docs-caption-row button { padding: 3px 8px; font-size: .75rem; }
+    .md-figure { margin: 6px 0; text-align: center; }
+    .md-figure img { max-width: 100%; border-radius: 10px; border: 1px solid var(--border); cursor: zoom-in; }
+    .md-figure figcaption { font-size: .82rem; color: var(--muted); margin-top: 4px; font-style: italic; }
   </style>
 </head>
 <body data-page="docs">
@@ -237,6 +264,7 @@
             <span class="sep"></span>
             <button type="button" data-md="link" title="Ссылка">Ссылка</button>
             <button type="button" data-md="image" title="Картинка">Картинка</button>
+            <button type="button" id="docsImgLibBtn" title="Все изображения документации">Библиотека</button>
           </div>
           <div class="docs-edit-grid">
             <div class="docs-edit-area">
@@ -244,7 +272,25 @@
             </div>
             <div class="docs-preview"><div class="docs-body" id="docsPreview"></div></div>
           </div>
+          <div class="docs-files" id="docsFilesPanel">
+            <div class="docs-files-head">
+              <span class="docs-files-title">Вложения</span>
+              <div class="docs-files-actions">
+                <button type="button" class="btn-primary ghost" id="docsFileUploadBtn"><i data-lucide="paperclip"></i> Прикрепить файл</button>
+                <button type="button" class="btn-primary ghost" id="docsFilePickerBtn" title="Выбрать из уже загруженных"><i data-lucide="folder-open"></i> Из загруженных</button>
+                <button type="button" class="btn-primary ghost" id="docsFileAllBtn" title="Показать все вложения"><i data-lucide="layers"></i> Все</button>
+              </div>
+            </div>
+            <div class="docs-files-hint" id="docsFilesHint">Файлы, прикреплённые к статье. Вставить в текст — кнопка «Вставить» вставляет ссылку в Markdown.</div>
+            <div class="docs-files-table-wrap">
+              <table class="docs-files-table" id="docsFilesTable">
+                <thead><tr><th>Имя</th><th>Размер</th><th>Статус</th><th>Действия</th></tr></thead>
+                <tbody id="docsFilesBody"></tbody>
+              </table>
+            </div>
+          </div>
           <input type="file" id="docsImageFile" class="docs-file-input" accept="image/*">
+          <input type="file" id="docsFileInput" class="docs-file-input" multiple>
         </section>
       </div>
     </div>
@@ -277,6 +323,15 @@
 
   <div class="toast" id="toast"></div>
 
+  <div class="modal-overlay" id="docsImageLibModal">
+    <div class="edit-modal" style="max-width:720px">
+      <h3>Все изображения документации</h3>
+      <div class="docs-imglib-grid" id="docsImgLibGrid"></div>
+      <div class="card-foot">
+        <button type="button" class="btn-primary ghost" id="docsImgLibClose">Закрыть</button>
+      </div>
+    </div>
+  </div>
   <script src="vendor/lucide.min.js"></script>
   <script src="js/datetime.js"></script>
   <script src="admin.js"></script>

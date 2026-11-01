@@ -24,12 +24,17 @@ function isImageFile(name) {
   return /\.(jpe?g|jfif|png|gif|webp|bmp|avif|svg|ico)$/i.test(name || '');
 }
 
+function fileExtLabel(name) {
+  const m = String(name || '').match(/\.[^.\/]+$/);
+  return m ? m[0].toLowerCase() : esc(name || '');
+}
+
 function filesHTML(files) {
   if (!files || !files.length) return '';
   return `<div class="entry-files">${files.map(f =>
     isImageFile(f.name)
-      ? `<a class="f-link" href="#" data-img="${API}/api/files/${f.token}" title="Открыть">${esc(f.name)}</a>`
-      : `<a class="f-link" href="${API}/api/files/${f.token}" download title="Скачать">${esc(f.name)}</a>`
+      ? `<a class="f-link" href="#" data-img="${API}/api/files/${f.token}" title="${esc(f.name)}">${fileExtLabel(f.name)}</a>`
+      : `<a class="f-link" href="${API}/api/files/${f.token}" download title="${esc(f.name)}">${fileExtLabel(f.name)}</a>`
   ).join('')}</div>`;
 }
 

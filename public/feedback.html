@@ -61,6 +61,8 @@
     .fb-resident-photo img { width:100%; height:100%; object-fit:cover; display:block; }
     #fbPromptModal { overflow:auto; align-items:flex-start; padding:4vh 16px; }
     #fbPromptModal > .edit-modal { margin:auto; }
+    #fbQuickModal { z-index:105; }
+    #fbImgbbModal { z-index:110; }
     .feedback-item { position:relative; }
     .feedback-item.fb-ai-made { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 130 100'%3E%3Ctext x='128' y='92' text-anchor='end' font-family='Arial,Helvetica,sans-serif' font-weight='800' font-size='104' fill='%23808080' fill-opacity='0.1'%3EAI%3C/text%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 6px bottom 2px; background-size:auto 148px; }
     .fb-author { display:inline-flex; align-items:center; gap:6px; min-width:0; font-size:.78rem; color:var(--muted); border:1px solid var(--border); border-radius:999px; background:rgba(127,127,127,.08); padding:2px 10px 2px 2px; }
@@ -88,6 +90,12 @@
     .fb-works .fb-work-files .fb-work-thumb img { display:block; width:56px; height:56px; object-fit:cover; border-radius:8px; cursor:zoom-in; }
     .fb-works .fb-work-files .fb-work-file { flex:none; max-width:none; font-size:12px; line-height:1.3; color:var(--accent); text-decoration:underline; white-space:nowrap; }
     .fb-works-empty { font-size:.83rem; color:var(--muted); }
+    .fb-quick-head { display:flex; align-items:center; gap:12px; }
+    .fb-quick-head .fb-card-photo { cursor:pointer; }
+    .fb-quick-meta { min-width:0; }
+    .fb-quick-resident { font-weight:600; font-size:1.05rem; overflow-wrap:anywhere; }
+    .fb-quick-topic { font-size:.9rem; color:var(--text); margin-top:2px; overflow-wrap:anywhere; }
+    .fb-quick-date { font-size:.82rem; color:var(--muted); margin-top:2px; }
   </style>
 </head>
 <body data-page="feedback">
@@ -327,6 +335,34 @@
       <div class="card-foot" style="justify-content:flex-end;gap:8px">
         <button type="button" class="btn-primary ghost" id="fbImgbbModalCancel">Отмена</button>
         <button type="button" class="btn-primary" id="fbImgbbModalOk" disabled>Использовать</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="fbQuickModal">
+    <div class="edit-modal" style="max-width:760px;width:96%;max-height:92dvh;overflow-y:auto">
+      <div class="fb-modal-head">
+        <h3>Быстрое редактирование отзыва</h3>
+        <button type="button" class="icon-btn" id="fbQuickClose" title="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <div class="settings-stack">
+        <div class="fb-quick-head" id="fbQuickHead">
+          <div id="fbQuickPhotoWrap"></div>
+          <div class="fb-quick-meta">
+            <div class="fb-quick-resident" id="fbQuickResident">—</div>
+            <div class="fb-quick-topic" id="fbQuickTopic" hidden></div>
+            <div class="fb-quick-date" id="fbQuickDate"></div>
+          </div>
+        </div>
+        <div class="settings-field">
+          <label>Текст отзыва</label>
+          <textarea id="fbQuickText" class="settings-input" rows="8" maxlength="5000" placeholder="Текст отзыва"></textarea>
+          <div class="hint" style="display:flex;justify-content:space-between;align-items:center"><span id="fbQuickTextHint">0 / 5000</span><button type="button" class="btn-primary" id="fbQuickImgbbBtn" style="font-size:.8rem;padding:4px 8px">Картинка из работ</button></div>
+        </div>
+        <div class="card-foot" style="justify-content:flex-end;gap:8px">
+          <button type="button" class="btn-primary ghost" id="fbQuickCancel">Отмена</button>
+          <button type="button" class="btn-primary" id="fbQuickSave">Сохранить</button>
+        </div>
       </div>
     </div>
   </div>

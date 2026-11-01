@@ -944,6 +944,22 @@ CREATE TABLE IF NOT EXISTS doc_images (
 CREATE INDEX IF NOT EXISTS idx_doc_images_article ON doc_images(article_id);
 CREATE INDEX IF NOT EXISTS idx_doc_images_path ON doc_images(path);
 
+ALTER TABLE doc_images ADD COLUMN IF NOT EXISTS caption TEXT;
+
+CREATE TABLE IF NOT EXISTS doc_files (
+  id SERIAL PRIMARY KEY,
+  article_id INT REFERENCES doc_articles(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  path TEXT NOT NULL,
+  size_bytes BIGINT,
+  mime TEXT,
+  uploaded_by INT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_doc_files_article ON doc_files(article_id);
+CREATE INDEX IF NOT EXISTS idx_doc_files_path ON doc_files(path);
+
 CREATE TABLE IF NOT EXISTS achievement_types (
   id SERIAL PRIMARY KEY,
   name VARCHAR(150) NOT NULL,

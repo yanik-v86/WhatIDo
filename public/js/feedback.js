@@ -43,6 +43,7 @@
     const actions = canWrite ? `${hasAiInfo ? `<button type="button" class="btn-link" data-aiinfo="${f.id}">AI</button>` : ''}
           ${f.ai_status === 'error' ? `<button type="button" class="btn-link" data-retry="${f.id}">Повторить</button>` : ''}
           ${f.deleted_at ? '' : `<button type="button" class="btn-link" data-sent="${f.id}">${f.sent_at ? 'Вернуть' : 'Отправлено'}</button>`}
+          ${aiMade ? `<button type="button" class="icon-btn" data-quick="${f.id}" title="Быстрое редактирование"><i data-lucide="zap"></i></button>` : ''}
           <button type="button" class="icon-btn" data-edit="${f.id}" title="Изменить"><i data-lucide="pencil"></i></button>
           <button type="button" class="icon-btn danger" data-del="${f.id}" title="${f.deleted_at ? 'Удалить навсегда' : 'Удалить'}"><i data-lucide="trash-2"></i></button>
           ${f.deleted_at ? `<button type="button" class="btn-link" data-restore="${f.id}">Восстановить</button>` : ''}` : '';
@@ -646,8 +647,10 @@
   }
 
   let fbImgbbSelected = null;
-  async function openImgbbPicker() {
-    const resident = document.getElementById('fbResident').value.trim();
+  let fbImgbbTextBox = 'fbText';
+  async function openImgbbPicker(textId, residentName) {
+    fbImgbbTextBox = textId || 'fbText';
+    const resident = residentName != null ? String(residentName) : document.getElementById('fbResident').value.trim();
     const inp = document.getElementById('fbImgbbResident');
     const list = document.getElementById('fbImgbbList');
     const empty = document.getElementById('fbImgbbEmpty');
@@ -933,6 +936,72 @@
     } catch (e) {}
   }
 
+  let quickFeedback = null;
+
+  function setQuickTextHint() {
+    const ta = document.getElementById('fbQuickText');
+    const hint = document.getElementById('fbQuickTextHint');
+    if (ta && hint) hint.textContent = `${ta.value.length} / 5000`;
+  }
+
+  async function openQuickModal(id) {
+    const m = document.getElementById('fbQuickModal');
+    const f = feedbacks.find(x => x.id === id);
+    if (!m || !f) return;
+    quickFeedback = f;
+    m.classList.add('open');
+    try { await loadStudentPhotos(); } catch (e) {}
+    const wrap = document.getElementById('fbQuickPhotoWrap');
+    if (wrap) wrap.innerHTML = cardResidentPhoto(f.resident);
+    const res = document.getElementById('fbQuickResident');
+    if (res) res.textContent = f.resident || 'Резидент не указан';
+    const topic = document.getElementById('fbQuickTopic');
+    if (topic) { topic.textContent = f.topic || ''; topic.hidden = !f.topic; }
+    const date = document.getElementById('fbQuickDate');
+    if (date) date.textContent = fmtDate(f.feedback_date);
+    const ta = document.getElementById('fbQuickText');
+    if (ta) ta.value = f.text || '';
+    setQuickTextHint();
+    if (window.lucide) lucide.createIcons();
+  }
+
+  function closeQuickModal() {
+    const m = document.getElementById('fbQuickModal');
+    if (m) m.classList.remove('open');
+    quickFeedback = null;
+  }
+
+  async function saveQuickFeedback() {
+    if (!quickFeedback) return;
+    const ta = document.getElementById('fbQuickText');
+    if (!ta) return;
+    const id = quickFeedback.id;
+    const body = {
+      feedback_date: quickFeedback.feedback_date || todayIso(),
+      group_id: quickFeedback.group_id,
+      resident: quickFeedback.resident || '',
+      topic: quickFeedback.topic || '',
+      past_review: quickFeedback.past_review || null,
+      text: ta.value.trim(),
+      ai_check: false,
+      ai_profile: quickFeedback.ai_profile || null,
+      short_message_ids: Array.isArray(quickFeedback.short_message_ids) ? quickFeedback.short_message_ids : [],
+    };
+    const btn = document.getElementById('fbQuickSave');
+    const prev = btn ? btn.textContent : '';
+    try {
+      if (btn) { btn.disabled = true; btn.textContent = 'Сохранение...'; }
+      const r = await fetch(`${API}/api/feedbacks/${id}`, { method: 'PUT', headers: {...hdr(), 'Content-Type':'application/json'}, body: JSON.stringify(body) });
+      if (r.ok) { closeQuickModal(); loadFeedbacks(); return; }
+      const err = await r.json().catch(() => null);
+      alert((err && err.error) || `Ошибка ${r.status}`);
+    } catch (e) {
+      alert('Ошибка сети');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = prev; }
+    }
+  }
+
   async function loadFeedbacks() {
     const el = document.getElementById('feedbackList');
     const st = document.getElementById('feedbackState');
@@ -1098,14 +1167,14 @@
       document.getElementById('fbPastReviewWrap').style.display = e.target.checked ? '' : 'none';
       if (e.target.checked) loadLastPastReview();
     });
-    document.getElementById('fbImgbbBtn').addEventListener('click', () => openImgbbPicker());
+    document.getElementById('fbImgbbBtn').addEventListener('click', () => openImgbbPicker('fbText'));
     document.getElementById('fbImgbbModalClose').addEventListener('click', closeImgbbPicker);
     document.getElementById('fbImgbbModal').addEventListener('click', e => { if (e.target.id === 'fbImgbbModal') closeImgbbPicker(); });
     document.getElementById('fbImgbbModalCancel').addEventListener('click', closeImgbbPicker);
     document.getElementById('fbImgbbModalOk').addEventListener('click', async () => {
       if (!fbImgbbSelected) return;
-      const text = document.getElementById('fbText');
-      const hint = document.getElementById('fbTextHint');
+      const text = document.getElementById(fbImgbbTextBox);
+      const hint = document.getElementById(fbImgbbTextBox + 'Hint');
       const ok = document.getElementById('fbImgbbModalOk');
       const btn = document.getElementById('fbImgbbBtn');
       if (!window.WhatIDoImgBB || !window.WhatIDoImgBB.configured()) {
@@ -1132,6 +1201,12 @@
     document.getElementById('fbText').addEventListener('input', () => {
       document.getElementById('fbTextHint').textContent = `${document.getElementById('fbText').value.length} / 5000`;
     });
+    document.getElementById('fbQuickClose').addEventListener('click', closeQuickModal);
+    document.getElementById('fbQuickCancel').addEventListener('click', closeQuickModal);
+    document.getElementById('fbQuickModal').addEventListener('click', e => { if (e.target.id === 'fbQuickModal') closeQuickModal(); });
+    document.getElementById('fbQuickSave').addEventListener('click', saveQuickFeedback);
+    document.getElementById('fbQuickImgbbBtn').addEventListener('click', () => openImgbbPicker('fbQuickText', quickFeedback ? quickFeedback.resident : ''));
+    document.getElementById('fbQuickText').addEventListener('input', setQuickTextHint);
     document.getElementById('fbTopic').addEventListener('change', applyTopicText);
     document.getElementById('feedbackList').addEventListener('click', async e => {
       const aiinfo = e.target.closest('[data-aiinfo]'); if (aiinfo) {
@@ -1147,6 +1222,7 @@
         try { const r = await fetch(`${API}/api/feedbacks/${id}/sent`, { method:'PUT', headers: {...hdr(), 'Content-Type':'application/json'}, body: JSON.stringify({ sent: next }) }); if (r.ok) loadFeedbacks(); } catch (e) {}
         return;
       }
+      const quickBtn = e.target.closest('[data-quick]'); if (quickBtn) { openQuickModal(parseInt(quickBtn.dataset.quick, 10)); return; }
       const edit = e.target.closest('[data-edit]'); if (edit) { openModal({id: parseInt(edit.dataset.edit,10)}); return; }
       const del = e.target.closest('[data-del]'); if (del) {
         const id = parseInt(del.dataset.id||del.dataset.del,10);

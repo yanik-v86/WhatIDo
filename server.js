@@ -11888,13 +11888,13 @@ async function buildPostLessonTasks(user) {
   const dateList = [...new Set(candidates.map(c => c.date))];
   const reportSet = new Set();
   const { rows: reportRows } = await pool.query(
-    `SELECT group_id, lesson_date::text AS d FROM lesson_reports WHERE group_id = ANY($1::int[]) AND lesson_date = ANY($2::date[])`,
+    `SELECT lr.group_id, lr.lesson_date::text AS d FROM lesson_reports lr JOIN groups g ON g.id = lr.group_id WHERE lr.group_id = ANY($1::int[]) AND lr.lesson_date = ANY($2::date[]) AND (lr.author_id = g.tutor_id OR lr.author_id IN (SELECT id FROM users WHERE role = 'admin'))`,
     [groupIds, dateList]
   );
   reportRows.forEach(r => reportSet.add(r.group_id + '|' + r.d));
   const feedbackSet = new Set();
   const { rows: fbRows } = await pool.query(
-    `SELECT group_id, feedback_date::text AS d FROM feedbacks WHERE deleted_at IS NULL AND group_id = ANY($1::int[]) AND feedback_date = ANY($2::date[])`,
+    `SELECT fb.group_id, fb.feedback_date::text AS d FROM feedbacks fb JOIN groups g ON g.id = fb.group_id WHERE fb.deleted_at IS NULL AND fb.group_id = ANY($1::int[]) AND fb.feedback_date = ANY($2::date[]) AND (fb.author_id = g.tutor_id OR fb.author_id IN (SELECT id FROM users WHERE role = 'admin'))`,
     [groupIds, dateList]
   );
   fbRows.forEach(r => feedbackSet.add(r.group_id + '|' + r.d));
@@ -11914,14 +11914,19 @@ async function buildPostLessonTasks(user) {
       groupsByStudentName.get(name).add(g.id);
     }
   }
+  const { rows: adminRows } = await pool.query(`SELECT id FROM users WHERE role = 'admin'`);
+  const adminIds = new Set(adminRows.map(r => r.id));
   const shortsSet = new Set();
   const { rows: shortRows } = await pool.query(
-    `SELECT lesson_date::text AS d, resident FROM short_messages WHERE deleted_at IS NULL AND lesson_date = ANY($1::date[])`,
+    `SELECT lesson_date::text AS d, resident, author_id FROM short_messages WHERE deleted_at IS NULL AND lesson_date = ANY($1::date[])`,
     [dateList]
   );
   for (const sm of shortRows) {
     const gids = groupsByStudentName.get(String(sm.resident || '').trim().toLowerCase());
-    if (gids) for (const gid of gids) shortsSet.add(gid + '|' + sm.d);
+    if (gids) for (const gid of gids) {
+      const g = groups.find(x => x.id === gid);
+      if (g && (sm.author_id === g.tutor_id || adminIds.has(sm.author_id))) shortsSet.add(gid + '|' + sm.d);
+    }
   }
   const tutorIds = [...new Set(groups.map(g => g.tutor_id).filter(Boolean))];
   const tutorMap = new Map();

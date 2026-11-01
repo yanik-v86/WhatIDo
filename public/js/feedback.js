@@ -970,7 +970,7 @@
     quickFeedback = null;
   }
 
-  async function saveQuickFeedback() {
+  async function saveQuickFeedback(send) {
     if (!quickFeedback) return;
     const ta = document.getElementById('fbQuickText');
     if (!ta) return;
@@ -986,12 +986,17 @@
       ai_profile: quickFeedback.ai_profile || null,
       short_message_ids: Array.isArray(quickFeedback.short_message_ids) ? quickFeedback.short_message_ids : [],
     };
-    const btn = document.getElementById('fbQuickSave');
+    const btn = send ? document.getElementById('fbQuickSaveSend') : document.getElementById('fbQuickSave');
     const prev = btn ? btn.textContent : '';
     try {
       if (btn) { btn.disabled = true; btn.textContent = 'Сохранение...'; }
       const r = await fetch(`${API}/api/feedbacks/${id}`, { method: 'PUT', headers: {...hdr(), 'Content-Type':'application/json'}, body: JSON.stringify(body) });
-      if (r.ok) { closeQuickModal(); loadFeedbacks(); return; }
+      if (r.ok) {
+        if (send) {
+          try { await fetch(`${API}/api/feedbacks/${id}/sent`, { method:'PUT', headers: {...hdr(), 'Content-Type':'application/json'}, body: JSON.stringify({ sent: true }) }); } catch (e) {}
+        }
+        closeQuickModal(); loadFeedbacks(); return;
+      }
       const err = await r.json().catch(() => null);
       alert((err && err.error) || `Ошибка ${r.status}`);
     } catch (e) {
@@ -1203,7 +1208,8 @@
     document.getElementById('fbQuickClose').addEventListener('click', closeQuickModal);
     document.getElementById('fbQuickCancel').addEventListener('click', closeQuickModal);
     document.getElementById('fbQuickModal').addEventListener('click', e => { if (e.target.id === 'fbQuickModal') closeQuickModal(); });
-    document.getElementById('fbQuickSave').addEventListener('click', saveQuickFeedback);
+    document.getElementById('fbQuickSave').addEventListener('click', () => saveQuickFeedback(false));
+    document.getElementById('fbQuickSaveSend').addEventListener('click', () => saveQuickFeedback(true));
     document.getElementById('fbQuickImgbbBtn').addEventListener('click', () => openImgbbPicker('fbQuickText', quickFeedback ? quickFeedback.resident : ''));
     document.getElementById('fbQuickText').addEventListener('input', setQuickTextHint);
     document.getElementById('fbTopic').addEventListener('change', applyTopicText);

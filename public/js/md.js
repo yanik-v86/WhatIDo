@@ -27,12 +27,11 @@
       return `\u0000${codes.length - 1}\u0000`;
     });
     text = esc(text);
-    text = text.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, (m, alt, src, title) => {
+    text = text.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, src) => {
       const url = safeUrl(src.replace(/&amp;/g, '&'));
       if (!url) return alt;
-      const t = title ? title.replace(/&amp;/g, '&') : '';
-      const img = `<img src="${esc(thumbUrl(url))}" data-img="${esc(url)}" alt="${esc(alt)}"${t ? ` title="${esc(t)}"` : ''} loading="lazy">`;
-      if (t) return `<figure class="md-figure">${img}<figcaption>${esc(t)}</figcaption></figure>`;
+      const img = `<img src="${esc(thumbUrl(url))}" data-img="${esc(url)}" alt="${esc(alt)}" loading="lazy">`;
+      if (alt) return `<figure class="md-figure">${img}<figcaption>${esc(alt)}</figcaption></figure>`;
       return img;
     });
     text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, href) => {

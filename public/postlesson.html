@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Задачи после занятия — Админ-панель</title>
+<link rel="stylesheet" href="admin.css">
+<style>
+  @keyframes postTaskBlink { 0%,100% { opacity:1; transform:scale(1); } 50% { opacity:.45; transform:scale(1.03); } }
+  .post-task { border-left:3px solid #f59e0b; padding:10px 12px; margin-bottom:10px; border-radius:8px; background:rgba(245,158,11,.05); }
+  .post-task.all-done { border-left-color:#22c55e; background:rgba(34,197,94,.05); opacity:.75; }
+  .post-task.overdue { border-left-color:#ef4444; background:rgba(239,68,68,.05); }
+  .post-task.dismissed { opacity:.45; border-left-color:#94a3b8; }
+  .post-task-head { display:flex; justify-content:space-between; gap:8px; align-items:center; margin-bottom:6px; }
+  .post-task-title { font-weight:600; font-size:14px; }
+  .post-task-meta { font-size:12px; opacity:.75; }
+  .post-task-steps { display:flex; flex-wrap:wrap; gap:6px; }
+  .post-task-step { display:inline-flex; align-items:center; gap:4px; padding:3px 8px; border-radius:999px; font-size:12px; background:rgba(0,0,0,.05); cursor:pointer; }
+  .post-task-step.done { color:#16a34a; text-decoration:line-through; opacity:.7; }
+  .post-task-step.next { animation:postTaskBlink 1.1s ease-in-out infinite; font-weight:600; background:rgba(245,158,11,.18); color:#b45309; }
+  .post-task-step.manual::after { content:' (вручную)'; font-size:10px; opacity:.7; }
+  .post-task-actions { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  .post-task-actions .btn-xs { padding:4px 10px; font-size:12px; }
+  .post-task-basis-wrap { margin-top:6px; font-size:12px; opacity:.85; }
+  .post-task-basis { margin:2px 0; }
+  .post-task-basis-label { font-weight:600; }
+  .post-task-basis-item { display:inline-block; margin-right:8px; }
+  .pl-toolbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:14px; }
+  .pl-toolbar input, .pl-toolbar select { padding:6px 10px; border:1px solid var(--border); border-radius:8px; font-size:13px; }
+  .pl-summary { font-size:13px; color:var(--muted); margin-bottom:10px; }
+</style>
+</head>
+<body data-page="postlesson">
+<div class="layout">
+  <div class="sidebar" id="sidebar"></div>
+  <div class="main">
+    <div class="page-head">
+      <h2>Задачи после занятия</h2>
+      <p class="page-sub">Полный список задач по занятиям за выбранный период</p>
+    </div>
+
+    <div class="filters" id="plFilters">
+      <div>
+        <label for="plSearch">Поиск</label>
+        <input type="text" id="plSearch" class="search-input" placeholder="Группа" autocomplete="off">
+      </div>
+      <div>
+        <label for="plStatus">Статус</label>
+        <select id="plStatus">
+          <option value="all">Все</option>
+          <option value="pending">Невыполненные</option>
+          <option value="completed">Выполненные</option>
+          <option value="overdue">Просроченные</option>
+        </select>
+      </div>
+      <div>
+        <label for="plDays">Период</label>
+        <select id="plDays">
+          <option value="14">14 дней</option>
+          <option value="30" selected>30 дней</option>
+          <option value="60">60 дней</option>
+          <option value="90">90 дней</option>
+          <option value="180">180 дней</option>
+          <option value="365">Год</option>
+        </select>
+      </div>
+      <div>
+        <label for="plPageSize">На странице</label>
+        <select id="plPageSize">
+          <option value="10">10</option>
+          <option value="20" selected>20</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+        </select>
+      </div>
+      <div><label>&nbsp;</label>
+        <label class="toggle">
+          <input type="checkbox" id="plShowDismissed">
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          <span class="toggle-text">Закрытые</span>
+        </label>
+      </div>
+    </div>
+    <div class="pl-summary" id="plSummary"></div>
+    <div id="plList"></div>
+    <div class="pager" id="plPager"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="plDetailModal">
+  <div class="edit-modal" style="max-width:720px;width:min(96vw,720px);max-height:90dvh;overflow-y:auto">
+    <h3 id="plDetailTitle" style="margin:0"></h3>
+    <div id="plDetailBody"></div>
+    <div class="actions" style="justify-content:flex-end">
+      <button type="button" class="cancel" id="plDetailClose">Закрыть</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script src="vendor/lucide.min.js"></script>
+<script src="js/datetime.js"></script>
+<script src="admin.js"></script>
+<script src="js/postlesson.js"></script>
+</body>
+</html>

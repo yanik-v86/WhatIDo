@@ -5068,9 +5068,9 @@ function bookmarkUrl(v) {
   return s;
 }
 
-app.get('/api/bookmarks', requireAuth, async (req, res) => {
+app.get('/api/bookmarks', apiLimiter, optionalAuth, async (req, res) => {
   try {
-    const admin = req.user.role === 'admin';
+    const admin = !!(req.user && req.user.role === 'admin');
     const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
     const params = [];
     let where = 'WHERE 1 = 1';
@@ -11842,7 +11842,8 @@ app.get('/api/setup/tls-package', requireAdmin, async (req, res) => {
   }
 });
 
-async function buildPostLessonTasks(user) {
+async function buildPostLessonTasks(user, days) {
+  const windowDays = Math.max(1, Math.min(365, parseInt(days, 10) || 14));
   const isAdmin = user.role === 'admin';
   const s = branchScope(user);
   const branchIds = isAdmin ? [] : (s.ids || []);
@@ -11865,7 +11866,7 @@ async function buildPostLessonTasks(user) {
   const { rows: nowRows } = await pool.query("SELECT to_char(now() AT TIME ZONE $1, 'HH24:MI') AS t", [tz]);
   const nowHm = (nowRows[0] && nowRows[0].t) || '00:00';
   const dates = [];
-  for (let i = 13; i >= 0; i--) {
+  for (let i = windowDays - 1; i >= 0; i--) {
     const d = new Date(today + 'T00:00:00Z');
     d.setUTCDate(d.getUTCDate() - i);
     dates.push(d.toISOString().slice(0, 10));
@@ -11887,17 +11888,33 @@ async function buildPostLessonTasks(user) {
   const groupIds = [...new Set(candidates.map(c => c.g.id))];
   const dateList = [...new Set(candidates.map(c => c.date))];
   const reportSet = new Set();
+  const reportMap = new Map();
   const { rows: reportRows } = await pool.query(
-    `SELECT lr.group_id, lr.lesson_date::text AS d FROM lesson_reports lr JOIN groups g ON g.id = lr.group_id WHERE lr.group_id = ANY($1::int[]) AND lr.lesson_date = ANY($2::date[]) AND (lr.author_id = g.tutor_id OR lr.author_id IN (SELECT id FROM users WHERE role = 'admin'))`,
+    `SELECT lr.id, lr.group_id, lr.lesson_date::text AS d, lr.created_at, u.name AS author_name, u.username AS author_username
+     FROM lesson_reports lr JOIN groups g ON g.id = lr.group_id LEFT JOIN users u ON u.id = lr.author_id
+     WHERE lr.group_id = ANY($1::int[]) AND lr.lesson_date = ANY($2::date[]) AND (lr.author_id = g.tutor_id OR lr.author_id IN (SELECT id FROM users WHERE role = 'admin'))`,
     [groupIds, dateList]
   );
-  reportRows.forEach(r => reportSet.add(r.group_id + '|' + r.d));
+  reportRows.forEach(r => {
+    reportSet.add(r.group_id + '|' + r.d);
+    const key = r.group_id + '|' + r.d;
+    if (!reportMap.has(key)) reportMap.set(key, []);
+    reportMap.get(key).push({ id: r.id, created_at: r.created_at, author: r.author_name || r.author_username || '' });
+  });
   const feedbackSet = new Set();
+  const feedbackMap = new Map();
   const { rows: fbRows } = await pool.query(
-    `SELECT fb.group_id, fb.feedback_date::text AS d FROM feedbacks fb JOIN groups g ON g.id = fb.group_id WHERE fb.deleted_at IS NULL AND fb.group_id = ANY($1::int[]) AND fb.feedback_date = ANY($2::date[]) AND (fb.author_id = g.tutor_id OR fb.author_id IN (SELECT id FROM users WHERE role = 'admin'))`,
+    `SELECT fb.id, fb.group_id, fb.feedback_date::text AS d, fb.created_at, fb.resident, u.name AS author_name, u.username AS author_username
+     FROM feedbacks fb JOIN groups g ON g.id = fb.group_id LEFT JOIN users u ON u.id = fb.author_id
+     WHERE fb.deleted_at IS NULL AND fb.group_id = ANY($1::int[]) AND fb.feedback_date = ANY($2::date[]) AND (fb.author_id = g.tutor_id OR fb.author_id IN (SELECT id FROM users WHERE role = 'admin'))`,
     [groupIds, dateList]
   );
-  fbRows.forEach(r => feedbackSet.add(r.group_id + '|' + r.d));
+  fbRows.forEach(r => {
+    feedbackSet.add(r.group_id + '|' + r.d);
+    const key = r.group_id + '|' + r.d;
+    if (!feedbackMap.has(key)) feedbackMap.set(key, []);
+    feedbackMap.get(key).push({ id: r.id, created_at: r.created_at, resident: r.resident || '', author: r.author_name || r.author_username || '' });
+  });
   const { rows: students } = await pool.query(
     `SELECT name, group_id FROM students WHERE group_id = ANY($1::int[]) AND deleted_at IS NULL`,
     [groupIds]
@@ -11917,15 +11934,23 @@ async function buildPostLessonTasks(user) {
   const { rows: adminRows } = await pool.query(`SELECT id FROM users WHERE role = 'admin'`);
   const adminIds = new Set(adminRows.map(r => r.id));
   const shortsSet = new Set();
+  const shortsMap = new Map();
   const { rows: shortRows } = await pool.query(
-    `SELECT lesson_date::text AS d, resident, author_id FROM short_messages WHERE deleted_at IS NULL AND lesson_date = ANY($1::date[])`,
+    `SELECT sm.id, sm.lesson_date::text AS d, sm.resident, sm.author_id, sm.created_at, u.name AS author_name, u.username AS author_username
+     FROM short_messages sm LEFT JOIN users u ON u.id = sm.author_id
+     WHERE sm.deleted_at IS NULL AND sm.lesson_date = ANY($1::date[])`,
     [dateList]
   );
   for (const sm of shortRows) {
     const gids = groupsByStudentName.get(String(sm.resident || '').trim().toLowerCase());
     if (gids) for (const gid of gids) {
       const g = groups.find(x => x.id === gid);
-      if (g && (sm.author_id === g.tutor_id || adminIds.has(sm.author_id))) shortsSet.add(gid + '|' + sm.d);
+      if (g && (sm.author_id === g.tutor_id || adminIds.has(sm.author_id))) {
+        shortsSet.add(gid + '|' + sm.d);
+        const key = gid + '|' + sm.d;
+        if (!shortsMap.has(key)) shortsMap.set(key, []);
+        shortsMap.get(key).push({ id: sm.id, resident: sm.resident || '', created_at: sm.created_at, author: sm.author_name || sm.author_username || '' });
+      }
     }
   }
   const tutorIds = [...new Set(groups.map(g => g.tutor_id).filter(Boolean))];
@@ -11939,10 +11964,13 @@ async function buildPostLessonTasks(user) {
     const reportDone = reportSet.has(key);
     const shortsDone = shortsSet.has(key);
     const feedbackDone = feedbackSet.has(key);
+    const reportBasis = reportMap.get(key) || [];
+    const shortsBasis = shortsMap.get(key) || [];
+    const feedbackBasis = feedbackMap.get(key) || [];
     const steps = [
-      { key: 'report', label: 'Отчёт о занятии', done: reportDone, link: '/lessons.html' },
-      { key: 'shorts', label: 'Короткие сообщения', done: shortsDone, link: '/shorts.html' },
-      { key: 'feedback', label: 'Обратная связь', done: feedbackDone, link: '/feedback.html' },
+      { key: 'report', label: 'Отчёт о занятии', done: reportDone, link: '/lessons.html', basis: reportBasis },
+      { key: 'shorts', label: 'Короткие сообщения', done: shortsDone, link: '/shorts.html', basis: shortsBasis },
+      { key: 'feedback', label: 'Обратная связь', done: feedbackDone, link: '/feedback.html', basis: feedbackBasis },
     ];
     const completed = steps.filter(x => x.done).length;
     return {
@@ -11968,6 +11996,17 @@ async function buildPostLessonTasks(user) {
   });
   return tasks;
 }
+
+app.get('/api/post-lesson-tasks', apiLimiter, requireAuth, async (req, res) => {
+  try {
+    const days = req.query.days;
+    const items = await buildPostLessonTasks(req.user, days);
+    res.json({ items });
+  } catch (e) {
+    console.error('post-lesson-tasks:', e);
+    res.status(500).json({ error: 'Не удалось получить задачи' });
+  }
+});
 
 app.get('/api/dashboard', requireAuth, async (req, res) => {
   try {

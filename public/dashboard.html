@@ -57,6 +57,19 @@
 
       <div class="dash-col">
         <div class="dash-card">
+          <h3><span class="ic"><i data-lucide="activity"></i></span> Активные сейчас группы</h3>
+          <div class="active-list" id="activeList"></div>
+        </div>
+        <div class="dash-card">
+          <h3><span class="ic"><i data-lucide="list-checks"></i></span> Задачи после занятия <a href="postlesson.html" class="btn-xs" style="margin-left:auto" title="Все задачи"><i data-lucide="external-link"></i></a></h3>
+          <div class="dash-list" id="postLessonTasks"></div>
+          <div class="post-task-actions">
+            <button type="button" class="btn-xs" id="closeDoneTasksBtn">Закрыть выполненные</button>
+            <button type="button" class="btn-xs" id="closeAllTasksBtn">Закрыть все</button>
+          </div>
+          <div class="dash-link-row"><span id="postLessonTasksSummary" class="dash-empty"></span></div>
+        </div>
+        <div class="dash-card">
           <h3><span class="ic"><i data-lucide="zap"></i></span> Быстрые действия</h3>
           <div class="actions-grid">
             <a class="action-btn" href="journal.html"><span class="aic"><i data-lucide="book-open"></i></span>Журнал</a>
@@ -70,19 +83,6 @@
             <a class="action-btn" href="settings.html"><span class="aic"><i data-lucide="shield"></i></span>Бэкап</a>
             <a class="action-btn" href="bans.html"><span class="aic"><i data-lucide="ban"></i></span>Блокировки</a>
           </div>
-        </div>
-        <div class="dash-card">
-          <h3><span class="ic"><i data-lucide="activity"></i></span> Активные сейчас группы</h3>
-          <div class="active-list" id="activeList"></div>
-        </div>
-        <div class="dash-card">
-          <h3><span class="ic"><i data-lucide="list-checks"></i></span> Задачи после занятия</h3>
-          <div class="dash-list" id="postLessonTasks"></div>
-          <div class="post-task-actions">
-            <button type="button" class="btn-xs" id="closeDoneTasksBtn">Закрыть выполненные</button>
-            <button type="button" class="btn-xs" id="closeAllTasksBtn">Закрыть все</button>
-          </div>
-          <div class="dash-link-row"><span id="postLessonTasksSummary" class="dash-empty"></span></div>
         </div>
         <div class="dash-card">
           <h3><span class="ic"><i data-lucide="trophy"></i></span> Топ учеников</h3>

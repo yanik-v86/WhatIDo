@@ -70,6 +70,7 @@ function buildSidebar(active) {
     { page: 'profile', label: 'Профиль', icon: 'user' },
     { page: 'journal', label: 'Журнал', icon: 'book-open' },
     { page: 'lessons', label: 'Отчёты о занятиях', icon: 'notebook-pen' },
+    { page: 'postlesson', label: 'Задачи после занятия', icon: 'list-checks' },
     { page: 'students', label: 'Ученики', icon: 'graduation-cap' },
     { page: 'groups', label: 'Группы', icon: 'users' },
     { page: 'feedback', label: 'Обратная связь', icon: 'message-square-heart' },

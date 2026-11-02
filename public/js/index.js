@@ -568,10 +568,10 @@ moduleInput.addEventListener('focus', async () => {
   const closeBtn = document.getElementById('bmClose');
   if (!fab || !btn || !modal || !body || !closeBtn) return;
   const authToken = sessionStorage.getItem('authToken');
-  if (!authToken) return;
   let items = [];
   try {
-    const res = await fetch(`${API}/api/bookmarks`, { headers: { 'X-Auth-Token': authToken } });
+    const headers = authToken ? { 'X-Auth-Token': authToken } : {};
+    const res = await fetch(`${API}/api/bookmarks`, { headers });
     if (!res.ok) return;
     const data = await res.json();
     items = Array.isArray(data.items) ? data.items : [];

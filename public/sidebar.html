@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Меню — Админ-панель</title>
+  <link rel="stylesheet" href="admin.css">
+  <style>
+    .sidebar-settings-wrap { display: flex; flex-direction: column; gap: 20px; max-width: 920px; }
+    .sidebar-settings-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .sidebar-settings-card h3 { margin: 0; font-size: 1.05rem; display: flex; align-items: center; gap: 8px; }
+    .sidebar-settings-card .hint { font-size: .82rem; color: var(--muted); line-height: 1.5; margin: 0; }
+    .sidebar-settings-warn {
+      background: rgba(245,158,11,.10);
+      border: 1px solid rgba(245,158,11,.35);
+      color: #b45309;
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: .85rem;
+      line-height: 1.5;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .sidebar-settings-warn i { flex: none; margin-top: 2px; }
+    .sidebar-items { display: flex; flex-direction: column; gap: 6px; }
+    .sidebar-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      transition: box-shadow .15s, opacity .15s, transform .15s;
+    }
+    .sidebar-item.dragging { opacity: .4; border-style: dashed; }
+    .sidebar-item.drag-over { box-shadow: 0 0 0 2px var(--accent); }
+    .sidebar-item.disabled { opacity: .5; }
+    .sidebar-item-handle {
+      cursor: grab;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      flex: none;
+    }
+    .sidebar-item-handle:hover { color: var(--text); background: rgba(127,127,127,.15); }
+    .sidebar-item-handle:active { cursor: grabbing; }
+    .sidebar-item-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(127,127,127,.12);
+      color: var(--text);
+      flex: none;
+    }
+    .sidebar-item-icon svg { width: 16px; height: 16px; }
+    .sidebar-item-label {
+      flex: 1;
+      min-width: 0;
+      font-weight: 600;
+      font-size: .9rem;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .sidebar-item-label small { font-weight: 400; color: var(--muted); font-size: .75rem; }
+    .sidebar-item-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .sidebar-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: .8rem;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+    }
+    .sidebar-toggle input { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+    .sidebar-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: .72rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .sidebar-status.status-tutor { background: rgba(34,197,94,.14); color: #15803d; }
+    .sidebar-status.status-admin { background: rgba(127,127,127,.16); color: var(--muted); }
+    .sidebar-status.status-off { background: rgba(239,68,68,.12); color: #dc2626; }
+    .sidebar-settings-foot {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+    .sidebar-settings-foot .btn-primary { min-width: 140px; }
+    .sidebar-settings-foot .save-hint { font-size: .82rem; color: var(--muted); }
+    @media (max-width: 720px) {
+      .sidebar-item { flex-wrap: wrap; }
+      .sidebar-item-controls { width: 100%; justify-content: flex-start; }
+    }
+  </style>
+</head>
+<body data-page="sidebar">
+  <div class="layout">
+    <div class="sidebar" id="sidebar"></div>
+    <div class="main">
+      <div class="page-head">
+        <h2>Настройка меню</h2>
+        <p class="page-sub">Порядок и доступность пунктов бокового меню для пользователей</p>
+      </div>
+      <div class="sidebar-settings-wrap">
+        <div class="sidebar-settings-warn">
+          <i data-lucide="alert-triangle"></i>
+          <div>
+            <strong>Важно:</strong> скрытие пункта не закрывает страницу по прямой ссылке — доступ к URL по-прежнему определяется правами пользователя.
+            Пункты раздела «Администрирование» всегда видны только администраторам.
+          </div>
+        </div>
+        <div class="sidebar-settings-card">
+          <h3><i data-lucide="layout-list"></i> Основное меню</h3>
+          <p class="hint">Перетащите пункты, чтобы изменить порядок. Включите «Доступно тьюторам», чтобы пункт появился у пользователей без прав администратора.</p>
+          <div class="sidebar-items" id="sidebarBaseList"></div>
+        </div>
+        <div class="sidebar-settings-card">
+          <h3><i data-lucide="shield-check"></i> Администрирование</h3>
+          <p class="hint">Эти пункты видны только администраторам. Можно отключить отдельные пункты, если они не нужны.</p>
+          <div class="sidebar-items" id="sidebarAdminList"></div>
+        </div>
+        <div class="sidebar-settings-foot">
+          <button type="button" class="btn-primary" id="sidebarSaveBtn"><i data-lucide="save"></i> Сохранить</button>
+          <span class="save-hint" id="sidebarSaveHint"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="vendor/lucide.min.js"></script>
+  <script src="js/datetime.js"></script>
+  <script src="admin.js"></script>
+  <script src="js/sidebar-settings.js"></script>
+</body>
+</html>

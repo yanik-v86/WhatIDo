@@ -19,14 +19,14 @@ const BACKUP_TABLES = [
   'lesson_reports', 'lesson_report_versions', 'audit_log', 'notifications',
   'notification_reads', 'banned_ips', 'chat_threads', 'chat_messages', 'chat_attachments',
   'short_messages', 'feedbacks', 'bookmarks', 'student_face_refs', 'photo_faces',
-  'student_work_marks', 'achievement_types', 'student_achievements', 'doc_sections', 'doc_articles', 'doc_images', 'doc_files',
+  'student_work_marks', 'achievement_types', 'student_achievements', 'doc_sections', 'doc_articles', 'doc_images', 'doc_files', 'sidebar_items',
 ];
 const BACKUP_SEQUENCE_TABLES = [
   'groups', 'students', 'entries', 'project_files', 'branches', 'users', 'user_notes', 'group_photos',
   'entry_photos', 'modules', 'student_photos', 'share_links', 'photo_jobs', 'lesson_reports',
   'lesson_report_versions', 'audit_log', 'notifications', 'chat_threads', 'chat_messages',
   'chat_attachments', 'short_messages', 'feedbacks', 'bookmarks', 'student_face_refs', 'photo_faces',
-  'student_work_marks', 'achievement_types', 'student_achievements', 'doc_sections', 'doc_articles', 'doc_images', 'doc_files',
+  'student_work_marks', 'achievement_types', 'student_achievements', 'doc_sections', 'doc_articles', 'doc_images', 'doc_files', 'sidebar_items',
 ];
 
 function isSupportedBackupVersion(data) {
@@ -701,6 +701,18 @@ function normalizeRestoreData(data) {
     uploaded_by: x.uploaded_by == null ? null : reqInt(x.uploaded_by),
     created_at: optTs(x.created_at),
   })).filter(x => x.path);
+  const sidebarItems = (data.sidebar_items || []).map(x => ({
+    id: reqInt(x.id),
+    page: optText(x.page, 64) || '',
+    label: optText(x.label, 64) || '',
+    icon: optText(x.icon, 64) || 'circle',
+    section: x.section === 'admin' ? 'admin' : 'base',
+    sort_order: optInt(x.sort_order, -10000000, 10000000) ?? 0,
+    tutor_visible: x.tutor_visible === true,
+    enabled: x.enabled !== false,
+    created_at: optTs(x.created_at),
+    updated_at: optTs(x.updated_at),
+  })).filter(x => x.page && x.label);
   const faceRefs = (data.student_face_refs || []).map(x => ({
     id: reqInt(x.id),
     student_id: reqInt(x.student_id),
@@ -724,7 +736,7 @@ function normalizeRestoreData(data) {
     created_at: optTs(x.created_at),
     updated_at: optTs(x.updated_at),
   })).filter(x => x.source_id && x.photo_path);
-  return { groups, students, entries, project_files, settings, branches, users, user_branches, user_settings, user_notes, entry_photos, student_photos, group_photos, share_links, modules, photo_jobs, lesson_reports, lesson_report_versions, audit_log, notifications, notification_reads, banned_ips, chat_threads, chat_messages, chat_attachments, short_messages, feedbacks, bookmarks, achievement_types: achievementTypes, student_achievements: studentAchievements, student_face_refs: faceRefs, photo_faces: faceRows, student_work_marks, doc_sections: docSections, doc_articles: docArticles, doc_images: docImages, doc_files: docFiles };
+  return { groups, students, entries, project_files, settings, branches, users, user_branches, user_settings, user_notes, entry_photos, student_photos, group_photos, share_links, modules, photo_jobs, lesson_reports, lesson_report_versions, audit_log, notifications, notification_reads, banned_ips, chat_threads, chat_messages, chat_attachments, short_messages, feedbacks, bookmarks, achievement_types: achievementTypes, student_achievements: studentAchievements, student_face_refs: faceRefs, photo_faces: faceRows, student_work_marks, doc_sections: docSections, doc_articles: docArticles, doc_images: docImages, doc_files: docFiles, sidebar_items: sidebarItems };
 }
 
 module.exports = {

@@ -114,6 +114,7 @@ const {
   updateRecord: achUpdateRecord,
   deleteRecord: achDeleteRecord,
 } = require('./lib/achievements');
+const { ensureSidebarItemsTable, listSidebarItems, normalizeSidebarPayload } = require('./lib/sidebar');
 
 const https = require('https');
 const path = require('path');
@@ -2906,6 +2907,7 @@ async function ensureUsersAndFirstAdmin() {
   await ensureUserNotesTable();
   await ensureBookmarksTable();
   await ensureAchievementsTables();
+  await ensureSidebarItemsTable(pool);
   await ensureDocsTables(pool);
   await ensureBackupTicketsTable(pool);
   await ensureFirstAdmin();
@@ -6006,6 +6008,55 @@ app.post('/api/api-keys/:id/rotate', requireAuth, requireAdmin, async (req, res)
   res.json({ ...apiKeyPublic(rows[0]), key: raw });
 });
 
+// --- Sidebar menu ---
+app.get('/api/sidebar', requireAuth, async (req, res) => {
+  const isAdminUser = req.user && req.user.role === 'admin';
+  const items = await listSidebarItems(pool);
+  let out = items;
+  if (!isAdminUser) {
+    out = items.filter(i => i.section === 'base' && i.enabled && i.tutor_visible);
+  }
+  out = out.map(i => ({
+    page: i.page,
+    label: i.label,
+    icon: i.icon,
+    section: i.section,
+    sort_order: i.sort_order,
+    tutor_visible: i.tutor_visible,
+    enabled: i.enabled,
+  }));
+  res.json({ items: out });
+});
+
+app.put('/api/sidebar', requireAdmin, async (req, res) => {
+  const body = req.body || {};
+  let normalized;
+  try {
+    normalized = normalizeSidebarPayload(body.items);
+  } catch (e) {
+    return res.status(400).json({ error: e.message || 'bad payload' });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    for (const it of normalized) {
+      await client.query(
+        `UPDATE sidebar_items SET label=$1, icon=$2, section=$3, sort_order=$4, tutor_visible=$5, enabled=$6, updated_at=now()
+         WHERE page=$7`,
+        [it.label, it.icon, it.section, it.sort_order, it.tutor_visible, it.enabled, it.page]
+      );
+    }
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK');
+    return res.status(500).json({ error: 'save failed' });
+  } finally {
+    client.release();
+  }
+  await logAudit(req, 'sidebar.update', { count: normalized.length });
+  res.json({ ok: true });
+});
+
 // --- Settings ---
 app.get('/api/settings', requireAdmin, async (_, res) => {
   const { rows } = await pool.query('SELECT key, value FROM settings ORDER BY key');
@@ -6742,7 +6793,7 @@ function backupUploadGuard(req, res, next) {
 async function buildBackupArchive() {
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'wido-bk-'));
   try {
-    const [g, s, e, st, pf, br, us, ub, gp, ep, md, sp, sl, pj, lr, lrv, al, nt, nr, bi, ct, cm, ca, sm, fb, uss, un, bm, sfr, pfcs, swm, ds, da, di, df, atr, sar] = await Promise.all([
+    const [g, s, e, st, pf, br, us, ub, gp, ep, md, sp, sl, pj, lr, lrv, al, nt, nr, bi, ct, cm, ca, sm, fb, uss, un, bm, sfr, pfcs, swm, ds, da, di, df, si, atr, sar] = await Promise.all([
       pool.query('SELECT * FROM groups ORDER BY id'),
       pool.query('SELECT * FROM students ORDER BY id'),
       pool.query('SELECT * FROM entries ORDER BY id'),
@@ -6778,6 +6829,7 @@ async function buildBackupArchive() {
       pool.query('SELECT * FROM doc_articles ORDER BY id'),
       pool.query('SELECT * FROM doc_images ORDER BY id'),
       pool.query('SELECT * FROM doc_files ORDER BY id'),
+      pool.query('SELECT * FROM sidebar_items ORDER BY id'),
       pool.query('SELECT * FROM achievement_types ORDER BY id'),
       pool.query('SELECT * FROM student_achievements ORDER BY id'),
     ]);
@@ -6800,12 +6852,12 @@ async function buildBackupArchive() {
         student_face_refs: sfr.rowCount, photo_faces: pfcs.rowCount, student_work_marks: swm.rowCount,
         achievement_types: atr.rowCount, student_achievements: sar.rowCount,
         doc_sections: ds.rowCount, doc_articles: da.rowCount, doc_images: di.rowCount,
-        doc_files: df.rowCount,
+        doc_files: df.rowCount, sidebar_items: si.rowCount,
       },
       groups: g.rows, students: s.rows, entries: e.rows, settings, project_files: pf.rows, branches: br.rows, users: us.rows, user_branches: ub.rows, group_photos: gp.rows, entry_photos: ep.rows, modules: md.rows, student_photos: sp.rows, share_links: sl.rows, photo_jobs: pj.rows, lesson_reports: lr.rows, lesson_report_versions: lrv.rows, audit_log: al.rows, notifications: nt.rows, notification_reads: nr.rows, banned_ips: bi.rows, chat_threads: ct.rows, chat_messages: cm.rows, chat_attachments: ca.rows, short_messages: sm.rows, feedbacks: fb.rows, user_settings: uss.rows, user_notes: un.rows, bookmarks: bm.rows, student_face_refs: sfr.rows, photo_faces: pfcs.rows, student_work_marks: swm.rows,
       achievement_types: atr.rows, student_achievements: sar.rows,
       doc_sections: ds.rows, doc_articles: da.rows, doc_images: di.rows,
-      doc_files: df.rows,
+      doc_files: df.rows, sidebar_items: si.rows,
     };
     fs.writeFileSync(path.join(staging, 'data.json'), JSON.stringify(payload));
     const files = await storage.downloadAll(path.join(staging, 'uploads'));
@@ -7085,6 +7137,7 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
     await client.query('DELETE FROM doc_files');
     await client.query('DELETE FROM doc_articles');
     await client.query('DELETE FROM doc_sections');
+    await client.query('DELETE FROM sidebar_items');
     await client.query('DELETE FROM users');
     await client.query('DELETE FROM branches');
     for (const x of ndata.branches) {
@@ -7136,6 +7189,12 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
     for (const x of (ndata.doc_sections || [])) {
       if (x.parent_id == null) continue;
       await client.query('UPDATE doc_sections SET parent_id = $1 WHERE id = $2', [x.parent_id, x.id]);
+    }
+    for (const x of (ndata.sidebar_items || [])) {
+      await client.query(
+        'INSERT INTO sidebar_items (id, page, label, icon, section, sort_order, tutor_visible, enabled, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+        [x.id, x.page, x.label, x.icon, x.section, x.sort_order, x.tutor_visible, x.enabled, x.created_at || null, x.updated_at || null]
+      );
     }
     for (const x of (ndata.doc_articles || [])) {
       await client.query(

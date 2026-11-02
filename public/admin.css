@@ -1464,3 +1464,13 @@ body.report-card-open .report-fields{display:flex}
   .chat-messages{max-height:none}
   .msg{max-width:92%}
 }
+.nav-admin-only { opacity: .72; }
+.nav-admin-only::after {
+  content: '';
+  display: inline-block;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: #94a3b8;
+  margin-left: 6px;
+  vertical-align: middle;
+}

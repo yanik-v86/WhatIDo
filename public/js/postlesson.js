@@ -121,8 +121,16 @@ function renderPostLessonTasks() {
         <span class="top-count">${completed}/${steps2.length}</span>
       </div>
       <div class="post-task-steps">
-        ${steps2.map((s, i) => `<span class="post-task-step ${s.done ? 'done' : ''} ${i === nextIdx ? 'next' : ''} ${s.manual ? 'manual' : ''}" data-task-key="${esc(t.key)}" data-step-key="${esc(s.key)}" title="Нажмите, чтобы переключить статус">${s.done ? '✓' : '○'} ${esc(s.label)}</span>`).join('')}
+        ${steps2.map((s, i) => {
+          const related = (s.key === 'shorts' && Array.isArray(s.related) && s.related.length) ? s.related : [];
+          const warn = (!s.done && related.length) ? 'warn' : '';
+          const title = related.length
+            ? 'Короткие сообщения найдены, но не засчитаны: ' + related.map(r => r.resident + ' (' + r.lesson_date + (r.reason === 'date' ? ', другая дата' : ', другой автор') + ')').join('; ')
+            : 'Нажмите, чтобы переключить статус';
+          return `<span class="post-task-step ${s.done ? 'done' : ''} ${i === nextIdx ? 'next' : ''} ${s.manual ? 'manual' : ''} ${warn}" data-task-key="${esc(t.key)}" data-step-key="${esc(s.key)}" title="${esc(title)}">${s.done ? '✓' : (related.length ? '⚠' : '○')} ${esc(s.label)}${related.length ? ' (' + related.length + ')' : ''}</span>`;
+        }).join('')}
       </div>
+      ${t.shorts_related && t.shorts_related.length && !(overrides[t.key] && overrides[t.key].shorts) ? `<div class="post-task-hint">⚠ Короткие сообщения найдены (${t.shorts_related.length}), но не засчитаны: ${t.shorts_related.map(r => esc(r.resident) + ' — ' + esc(r.lesson_date) + (r.reason === 'date' ? ' (другая дата)' : ' (другой автор)')).join(', ')}. Проверьте дату и автора.</div>` : ''}
       <div class="post-task-actions">
         ${isDismissed
           ? `<button type="button" class="btn-xs post-task-restore" data-restore-task="${esc(t.key)}" title="Вернуть задачу">Вернуть</button>`

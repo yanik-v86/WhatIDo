@@ -267,6 +267,18 @@ CREATE TABLE IF NOT EXISTS bookmarks (
 );
 CREATE INDEX IF NOT EXISTS idx_bookmarks_sort ON bookmarks(sort_order, id);
 
+CREATE TABLE IF NOT EXISTS digests (
+  id SERIAL PRIMARY KEY,
+  title VARCHAR(200) NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  author_id INT REFERENCES users(id) ON DELETE SET NULL,
+  is_pinned BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  updated_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_digests_pinned_created ON digests(is_pinned DESC, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_digests_created ON digests(created_at DESC);
+
 CREATE TABLE IF NOT EXISTS sessions (
   id SERIAL PRIMARY KEY,
   user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

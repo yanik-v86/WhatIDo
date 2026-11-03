@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Дайджест — Админ-панель</title>
+  <link rel="stylesheet" href="admin.css">
+  <style>
+    .digest-list { display: flex; flex-direction: column; gap: 14px; margin-top: 12px; }
+    .digest-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+    .digest-card.pinned { border-left: 4px solid #f59e0b; background: rgba(245,158,11,.04); }
+    .digest-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .digest-title { font-weight: 600; font-size: 1.05rem; word-break: break-word; margin: 0; }
+    .digest-meta { font-size: .82rem; color: var(--muted); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .digest-badge { padding: 1px 8px; border-radius: 999px; font-size: .68rem; font-weight: 600; background: rgba(245,158,11,.12); color: #b45309; }
+    .digest-body { font-size: .95rem; line-height: 1.6; color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; }
+    .digest-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid var(--border); padding-top: 10px; margin-top: auto; }
+    .digest-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .digest-empty { color: var(--muted); font-size: .95rem; padding: 16px; }
+    .digest-new-btn { margin-left: auto; }
+  </style>
+</head>
+<body data-page="digest">
+  <div class="layout">
+    <div class="sidebar" id="sidebar"></div>
+    <div class="main">
+      <div class="page-head">
+        <h2>Дайджест</h2>
+        <p class="page-sub">Важные сообщения для команды</p>
+        <button type="button" class="btn-primary digest-new-btn" id="digestNewBtn"><i data-lucide="plus"></i> Новое сообщение</button>
+      </div>
+      <div id="digestList" class="digest-list"></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="digestModal">
+    <div class="edit-modal" style="max-width:700px">
+      <div class="bookmark-modal-head">
+        <h3 id="digestModalTitle">Новое сообщение</h3>
+        <button type="button" class="icon-btn" id="digestModalClose"><i data-lucide="x"></i></button>
+      </div>
+      <div class="settings-field">
+        <label>Заголовок <span style="color:#ef4444">*</span></label>
+        <input id="digestTitle" class="settings-input" maxlength="200" placeholder="Например: Мероприятия на этой неделе">
+      </div>
+      <div class="settings-field">
+        <label>Текст сообщения <span style="color:#ef4444">*</span></label>
+        <textarea id="digestBody" class="settings-input" rows="6" placeholder="Что нужно сообщить ученикам и тьюторам..."></textarea>
+      </div>
+      <div class="settings-field">
+        <label class="digest-check"><input type="checkbox" id="digestPinned"> Закрепить в начале списка (только администратор)</label>
+      </div>
+      <div class="card-foot">
+        <button type="button" class="btn-primary ghost" id="digestCancel">Отмена</button>
+        <button type="button" class="btn-primary" id="digestSave">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="vendor/lucide.min.js"></script>
+  <script src="js/datetime.js"></script>
+  <script src="admin.js"></script>
+  <script src="js/digest.js"></script>
+</body>
+</html>

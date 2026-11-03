@@ -86,6 +86,7 @@ function buildSidebar(active) {
     { page: 'groups', label: 'Группы', icon: 'users' },
     { page: 'feedback', label: 'Обратная связь', icon: 'message-square-heart' },
     { page: 'shorts', label: 'Короткие сообщения', icon: 'zap' },
+    { page: 'digest', label: 'Дайджест', icon: 'newspaper', tutorVisible: true },
     { page: 'chat', label: 'Чаты', icon: 'messages-square', chatBadge: true },
     { page: 'notifications', label: 'Уведомления', icon: 'bell', badge: true },
     { page: 'photos', label: 'Фото', icon: 'Image' },

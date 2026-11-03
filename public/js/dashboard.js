@@ -222,6 +222,30 @@ function renderLessons(rows) {
   }).join('');
 }
 
+function renderDigest(rows) {
+  const el = document.getElementById('dashDigest');
+  if (!el) return;
+  if (!rows.length) { el.innerHTML = '<div class="dash-empty">Сообщений нет</div>'; return; }
+  el.innerHTML = rows.map(d => `
+    <div class="digest-dash-item">
+      <div class="digest-dash-title">${esc(d.title)}</div>
+      <div class="digest-dash-body">${esc(d.body)}</div>
+      <div class="digest-dash-foot">${esc(d.author_name || '—')} · ${fmtShortIso(d.created_at)}</div>
+    </div>
+  `).join('');
+}
+
+async function loadDigest() {
+  let res;
+  try {
+    res = await fetch(`${API}/api/digests`, { headers: hdr() });
+  } catch { return; }
+  if (!res.ok) return;
+  const data = await res.json().catch(function() { return {}; });
+  const rows = Array.isArray(data.items) ? data.items : (Array.isArray(data) ? data : []);
+  renderDigest(rows.slice(0, 5));
+}
+
 async function loadDashboard() {
   const res = await fetch(`${API}/api/dashboard`, { headers: hdr() });
   if (!res.ok) { document.getElementById('stats').innerHTML = '<div class="dash-empty">Не удалось загрузить данные</div>'; return; }
@@ -235,6 +259,7 @@ async function loadDashboard() {
   renderPhotos(d.photos);
   renderLessons(d.recent_lessons || []);
   renderPostLessonTasks(d.post_lesson_tasks || []);
+  await loadDigest();
   renderIcons();
 }
 

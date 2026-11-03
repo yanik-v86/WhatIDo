@@ -247,12 +247,31 @@ This document defines how AI agents should work with the WhatIDo codebase. Follo
 
 ### 3j. Закладки (`server.js`, `public/bookmarks.html`, `public/js/bookmarks.js`)
 - **Таблица `bookmarks`** (`id`, `title`, `url`, `description`, `photo_path`, `image_mode` = `logo` | `cover`, `open_new_tab`, `is_active`, `sort_order`, `created_at`, `updated_at`) — общие закладки-ссылки. Схема в трёх местах: `db/init.sql`, `db/migration.sql` и `ensureBookmarksTable()` в `server.js`, вызывается из `ensureUsersAndFirstAdmin()`
-- **Доступ**: страница в общем сайдбаре (`public/admin.js`, base-массив, пункт `bookmarks`), видна админу и тьюторам. `GET /api/bookmarks` под `requireAuth`: админ получает все, тьютор — только `is_active = true`; фильтр `?search=` по `title`/`description`/`url`. Все мутации (`POST`, `PUT`, `PUT /reorder`, `DELETE`, `POST`/`DELETE /photo`) — под `requireAdmin`
+- **Доступ**: страница в общем сайдбаре (пункт `bookmarks`, настраивается через `public/sidebar.html` + `lib/sidebar.js`, дефолтный набор — `DEFAULT_ITEMS` в `lib/sidebar.js`), видна админу и тьюторам. `GET /api/bookmarks` под `requireAuth`: админ получает все, тьютор — только `is_active = true`; фильтр `?search=` по `title`/`description`/`url`. Все мутации (`POST`, `PUT`, `PUT /reorder`, `DELETE`, `POST`/`DELETE /photo`) — под `requireAdmin`
 - **Картинка**: режим `logo` (квадратная миниатюра через `thumbSrc`) или `cover` (широкая) хранится в `image_mode`. Загрузка — вторым шагом после сохранения записи: `POST /api/bookmarks/:id/photo` (`upload.single('photo')`, `convertPhoto`, путь `/uploads/<name>`), `DELETE /api/bookmarks/:id/photo` чистит через `safeUnlink`
 - **Порядок**: `sort_order`, `PUT /api/bookmarks/reorder` `{ ids }` регистрируется **до** `PUT /api/bookmarks/:id`; новая закладка получает `MIN(sort_order) - 1`. Перетаскивание — ручка `.bookmark-drag` (только админ), `persistBookmarkOrder()` в `public/js/bookmarks.js`. При загрузке список группируется по режиму картинки: сначала `image_mode = 'cover'`, затем `logo` (`sortByType()` в `loadBookmarks()`), внутри групп сохраняется `sort_order`
 - **Скрытие**: `is_active` переключается через `PUT /api/bookmarks/:id`, карточка получает класс `.bookmark-hidden` и бейдж «Скрыта»
 - **Ссылка**: валидируется `parseShareLinkUrl` (только `http(s)`, ≤500). При `open_new_tab` фронтенд ставит `target="_blank"` и `rel="noopener noreferrer"`
 - **Бэкап**: `bookmarks` входит в `BACKUP_TABLES` и `BACKUP_SEQUENCE_TABLES`, нормализуется в `normalizeRestoreData` (путь картинки — через `optUploadPath`), `DELETE`/`INSERT` в restore. `sweepOrphanedUploads` обязан включать `bookmarks.photo_path`, иначе sweep снесёт картинку
+
+### 3m. Дайджест (`server.js`, `lib/digest.js`, `lib/sidebar.js`, `public/digest.html`, `public/js/digest.js`)
+- **Таблица `digests`** (`id`, `title`, `body`, `author_id` с `ON DELETE SET NULL`, `is_pinned`, `created_at`, `updated_at`) — важные сообщения, которые читают все авторизованные пользователи. Схема в трёх местах: `db/init.sql`, `db/migration.sql` и `ensureDigestTable(pool)` в `lib/digest.js`, вызывается из `ensureUsersAndFirstAdmin()` в `server.js`. Сид настройки `digest_enabled = 'true'`
+- **Права доступа**:
+  - Читать (`GET /api/digests`) — любой авторизованный пользователь (админ или тьютор)
+  - Создавать (`POST /api/digests`) — любой авторизованный, автор записывается как текущий пользователь
+  - Редактировать/удалять (`PUT`/`DELETE /api/digests/:id`) — только автор сообщения или администратор
+  - Закреплять/откреплять (`PUT /api/digests/:id/pin`) — только администратор
+- **Валидация**: заголовок ≤200 символов, текст ≤5000 символов (в `lib/digest.js`, `validateDigest`)
+- **Сайдбар**: пункт `digest` (`lib/sidebar.js`, `DEFAULT_ITEMS`, иконка `newspaper`, `tutor_visible: true`), настраивается через `public/sidebar.html`. Отображается у админов и тьюторов
+- **Дашборд**: на `public/dashboard.html` есть карточка «Дайджест» с последними 5 сообщениями (`loadDigest()` в `public/js/dashboard.js`, берёт из `GET /api/digests`)
+- **Роуты** (валидация в `server.js`, логика в `lib/digest.js`):
+  - `GET /api/digests` — `requireAuth`, возвращает `{ items }` (закреплённые сверху, потом по дате убыванию)
+  - `POST /api/digests` — `requireAuth`, создаёт сообщение, аудит `digest.create`
+  - `PUT /api/digests/:id` — `requireAuth`, редактирует автор или админ, аудит `digest.update`
+  - `DELETE /api/digests/:id` — `requireAuth`, удаляет автор или админ, аудит `digest.delete`
+  - `PUT /api/digests/:id/pin` — `requireAuth`, закрепляет только админ, аудит `digest.pin`
+- **Новая страница**: `public/digest.html` — список карточек сообщений, модалка создания/редактирования, кнопка «Закрепить» только у админа, кнопки «Изменить/Удалить» у автора или админа
+- **Файлы**: `lib/digest.js` (бизнес-логика), `public/digest.html` (страница), `public/js/digest.js` (логика фронт), `public/dashboard.html` + `public/js/dashboard.js` (карточка на дашборде)
 
 ### 3k. Photo-AI (`photo-ai/app.py`, `docker-compose.yml`)
 - **Сервис**: `photo-ai` (FastAPI, Real-ESRGAN + GFPGAN/CodeFormer) — опциональный контейнер; кнопка «🤖 ИИ» в галерее групп ходит в `PHOTO_AI_URL`. Веса — в томе `photo-ai-models`, загруженные модели держит `ModelPool` (LRU-кэш `entries` + счётчик занятости `in_use`)
@@ -622,7 +641,7 @@ guards against.
 | `entrypoint.sh` | Container entrypoint: creates the internal root CA once and issues/reissues the server leaf in `certs/` from `CERT_HOSTNAMES` |
 | `install-whatido-cert.ps1` / `install-whatido-cert.cmd` | Windows installer for the **root CA** into Trusted Root; shipped inside the ZIP from `/api/setup/tls-package` |
 | `public/*.html` | Frontend pages |
-| `public/admin.js` | Shared frontend logic, модалка отчёта о занятии (`openLessonModal`) |
+| `public/admin.js` | Shared frontend logic, модалка отчёта о занятии (`openLessonModal`), рендер сайдбара (`buildSidebar`) |
 | `public/js/datetime.js` | Единая точка форматирования дат/времени: часовой пояс + 24h/12h. Подключается на всех страницах |
 | `public/lessons.html` | Отчёты о занятиях: список, фильтры, редактирование |
 | `public/chat.html` | Чат тьютор↔админ: список диалогов, лента сообщений, вложения (Ctrl+V) |
@@ -636,6 +655,10 @@ guards against.
 | `public/js/notes.js` | Заметки: рендер карточек, CRUD, drag-and-drop порядок (`bindDrag`/`persistNoteOrder`) |
 | `public/bookmarks.html` | Закладки: сетка карточек (логотип/обложка), поиск, drag-and-drop порядок |
 | `public/js/bookmarks.js` | Закладки: CRUD, загрузка картинки, скрытие и порядок карточек |
+| `public/digest.html` | Дайджест: список важных сообщений, модалка создания/редактирования |
+| `public/js/digest.js` | Дайджест: загрузка, создание, редактирование, удаление, закрепление сообщений |
+| `lib/digest.js` | Бизнес-логика дайджеста: таблица `digests`, CRUD, права доступа, закрепление |
+| `lib/sidebar.js` | Дефолтные пункты сайдбара (`DEFAULT_ITEMS`), таблица `sidebar_items` |
 | `face-id/app.py` | Face-ID сервис: детект лиц и эмбеддинги (insightface / ArcFace), `/health`, `/detect`, `/compare` |
 | `public/js/feedback.js` | Логика обратной связи: список, модалка, выбор short_messages, ИИ-очередь |
 | `scripts/backup.sh` | Host-level backup script (DB dump + storage export) |

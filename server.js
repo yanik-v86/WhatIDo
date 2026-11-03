@@ -115,6 +115,7 @@ const {
   deleteRecord: achDeleteRecord,
 } = require('./lib/achievements');
 const { ensureSidebarItemsTable, listSidebarItems, normalizeSidebarPayload } = require('./lib/sidebar');
+const { ensureDigestTable, listDigests, createDigest, updateDigest, deleteDigest, toggleDigestPin } = require('./lib/digest');
 
 const https = require('https');
 const path = require('path');
@@ -2912,6 +2913,7 @@ async function ensureUsersAndFirstAdmin() {
   await ensureSidebarItemsTable(pool);
   await ensureDocsTables(pool);
   await ensureBackupTicketsTable(pool);
+  await ensureDigestTable(pool);
   await ensureFirstAdmin();
 }
 
@@ -5242,6 +5244,78 @@ app.delete('/api/bookmarks/:id/photo', requireAdmin, async (req, res) => {
   await pool.query('UPDATE bookmarks SET photo_path = NULL, updated_at = now() WHERE id = $1', [req.params.id]);
   await logAudit(req, 'bookmark.photo.delete', { id: req.params.id, photo_path: rows[0].photo_path });
   res.json({ ok: true });
+});
+
+// --- Digest (important messages) ---
+
+app.get('/api/digests', requireAuth, async (req, res) => {
+  try {
+    const items = await listDigests(pool);
+    res.json({ items });
+  } catch (e) {
+    console.error('digests list:', e);
+    res.status(500).json({ error: 'Не удалось получить дайджест' });
+  }
+});
+
+app.post('/api/digests', requireAuth, async (req, res) => {
+  try {
+    const item = await createDigest(pool, req.body, req.user.id);
+    await logAudit(req, 'digest.create', { id: item.id, title: item.title });
+    res.json({ item });
+  } catch (e) {
+    if (e.message === 'Неверная длина заголовка' || e.message === 'Неверная длина текста') {
+      return res.status(400).json({ error: e.message });
+    }
+    console.error('digest create:', e);
+    res.status(500).json({ error: 'Не удалось создать дайджест' });
+  }
+});
+
+app.put('/api/digests/:id', requireAuth, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid id' });
+    const item = await updateDigest(pool, id, req.body, req.user.id, req.user.role === 'admin');
+    await logAudit(req, 'digest.update', { id, title: item.title });
+    res.json({ item });
+  } catch (e) {
+    if (e.http === 404) return res.status(404).json({ error: e.message });
+    if (e.message === 'Неверная длина заголовка' || e.message === 'Неверная длина текста') {
+      return res.status(400).json({ error: e.message });
+    }
+    console.error('digest update:', e);
+    res.status(500).json({ error: 'Не удалось обновить дайджест' });
+  }
+});
+
+app.delete('/api/digests/:id', requireAuth, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid id' });
+    await deleteDigest(pool, id, req.user.id, req.user.role === 'admin');
+    await logAudit(req, 'digest.delete', { id });
+    res.json({ ok: true });
+  } catch (e) {
+    if (e.http === 404) return res.status(404).json({ error: e.message });
+    console.error('digest delete:', e);
+    res.status(500).json({ error: 'Не удалось удалить дайджест' });
+  }
+});
+
+app.put('/api/digests/:id/pin', requireAuth, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid id' });
+    const item = await toggleDigestPin(pool, id, req.user.role === 'admin');
+    await logAudit(req, 'digest.pin', { id, is_pinned: item.is_pinned });
+    res.json({ item });
+  } catch (e) {
+    if (e.http === 403) return res.status(403).json({ error: e.message });
+    if (e.http === 404) return res.status(404).json({ error: e.message });
+    console.error('digest pin:', e);
+    res.status(500).json({ error: 'Не удалось изменить закрепление' });
+  }
 });
 
 app.get('/api/achievement-types', requireAuth, async (req, res) => {

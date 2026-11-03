@@ -12,9 +12,9 @@ let groupFilters = loadGroupFilters();
 function loadGroupFilters() {
   try {
     const d = JSON.parse(localStorage.getItem(GROUPS_FILTER_KEY) || 'null');
-    if (d && typeof d === 'object') return { branch: String(d.branch ?? ''), tutor: String(d.tutor ?? ''), day: String(d.day ?? '') };
+    if (d && typeof d === 'object') return { branch: String(d.branch ?? ''), tutor: String(d.tutor ?? ''), day: String(d.day ?? ''), showHidden: !!d.showHidden };
   } catch (e) {}
-  return { branch: '', tutor: '', day: '' };
+  return { branch: '', tutor: '', day: '', showHidden: false };
 }
 
 function saveGroupFilters() {
@@ -39,6 +39,8 @@ function renderGroupFilters() {
   groupFilters.branch = pickFilterValue(branchSel, groupFilters.branch);
   groupFilters.tutor = pickFilterValue(tutorSel, groupFilters.tutor);
   groupFilters.day = pickFilterValue(daySel, groupFilters.day);
+  const showHiddenEl = document.getElementById('groupShowHidden');
+  if (showHiddenEl) showHiddenEl.checked = !!groupFilters.showHidden;
   if (before !== JSON.stringify(groupFilters)) saveGroupFilters();
 }
 
@@ -52,6 +54,7 @@ function groupMatchesFilters(g) {
   if (groupFilters.day === 'none') {
     if (g.day_of_week != null) return false;
   } else if (groupFilters.day && String(g.day_of_week ?? '') !== groupFilters.day) return false;
+  if (!groupFilters.showHidden && g.hidden) return false;
   return true;
 }
 
@@ -67,9 +70,15 @@ function initGroupFilters() {
   });
   const reset = document.getElementById('groupFiltersReset');
   if (reset) reset.addEventListener('click', () => {
-    groupFilters = { branch: '', tutor: '', day: '' };
+    groupFilters = { branch: '', tutor: '', day: '', showHidden: false };
     saveGroupFilters();
     renderGroupFilters();
+    renderGroups();
+  });
+  const showHiddenEl = document.getElementById('groupShowHidden');
+  if (showHiddenEl) showHiddenEl.addEventListener('change', () => {
+    groupFilters.showHidden = showHiddenEl.checked;
+    saveGroupFilters();
     renderGroups();
   });
 }
@@ -97,7 +106,7 @@ function branchSelectHTML(selectedId, disabled = false) {
 async function loadGroups() {
   await loadBranchesCache();
   await loadTutorsCache();
-  const res = await fetch(`${API}/api/groups`, { headers: hdr() });
+  const res = await fetch(`${API}/api/groups?include_hidden=1`, { headers: hdr() });
   allGroups = await res.json();
   renderGroupFilters();
   renderGroups();
@@ -115,13 +124,16 @@ function renderGroups() {
     const canEdit = admin || !!currentUser;
     const canDelete = admin || (currentUser && Number(g.tutor_id) === Number(currentUser.id));
     const schedSet = g.day_of_week != null && g.time_start && g.time_end;
+    const hidden = !!g.hidden;
     return `
-    <div class="group-card" data-group-id="${g.id}">
+    <div class="group-card${hidden ? ' group-hidden' : ''}" data-group-id="${g.id}"${hidden ? ' style="opacity:.55"' : ''}>
       ${g.cover_path
         ? `<img class="group-cover" src="${thumbSrc(g.cover_path)}" data-img="${API}${g.cover_path}" loading="lazy" decoding="async" alt="">`
         : `<div class="group-cover empty-cover">📷</div>`}
       <div class="group-head">
         <input class="name-input" id="name-${g.id}" value="${esc(g.name)}" ${canEdit ? '' : 'disabled'}>
+        ${hidden ? `<span class="badge" style="font-size:.7rem;opacity:.7">Скрыта</span>` : ''}
+        ${canDelete ? `<button class="hide-toggle" data-hide-group="${g.id}" title="${hidden ? 'Показать' : 'Скрыть'}"><i data-lucide="${hidden ? 'eye' : 'eye-off'}"></i></button>` : ''}
         ${canDelete ? `<button class="del" data-del-group="${g.id}" title="Удалить">&times;</button>` : ''}
       </div>
       <div class="group-schedule">
@@ -152,6 +164,7 @@ function renderGroups() {
       </div>
     </div>`;
   }).join('') + `</div>`;
+  renderIcons();
 }
 
 async function saveGroup(id) {
@@ -205,6 +218,14 @@ async function delGroup(id) {
   if (!confirm('Удалить группу? Группа попадёт в корзину, восстановить её можно будет позже.')) return;
   const res = await fetch(`${API}/api/groups/${id}`, { method: 'DELETE', headers: hdr() });
   if (!res.ok) { const e = await res.json(); alert(e.error || 'Ошибка'); }
+  loadGroups();
+}
+
+async function toggleHideGroup(id) {
+  const g = allGroups.find(x => String(x.id) === String(id));
+  const newHidden = !(g && g.hidden);
+  const res = await fetch(`${API}/api/groups/${id}/hidden`, { method: 'PUT', headers: hdrJson(), body: JSON.stringify({ hidden: newHidden }) });
+  if (!res.ok) { const e = await res.json(); alert(e.error || 'Ошибка'); return; }
   loadGroups();
 }
 
@@ -845,6 +866,8 @@ document.getElementById('groupList').addEventListener('click', e => {
   if (sg) { saveGroup(parseInt(sg.dataset.saveGroup, 10)); return; }
   const dg = e.target.closest('[data-del-group]');
   if (dg) { delGroup(parseInt(dg.dataset.delGroup, 10)); return; }
+  const hg = e.target.closest('[data-hide-group]');
+  if (hg) { toggleHideGroup(parseInt(hg.dataset.hideGroup, 10)); return; }
   const eg = e.target.closest('[data-export-group]');
   if (eg) { exportGroup(parseInt(eg.dataset.exportGroup, 10), eg.dataset.groupName); return; }
   const eu = e.target.closest('[data-export-urls]');

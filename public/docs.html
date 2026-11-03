@@ -46,8 +46,8 @@
     .docs-chev svg { width: 14px; height: 14px; transition: transform .15s; }
     .docs-chev.closed svg { transform: rotate(-90deg); }
     .docs-section-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-    .docs-row-acts { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); align-items: center; gap: 2px; opacity: 0; visibility: hidden; transition: opacity .15s, visibility .15s; }
-    .docs-section-row:hover .docs-row-acts, .docs-article-row:hover .docs-row-acts { opacity: 1; visibility: visible; }
+    .docs-row-acts { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; gap: 2px; opacity: 0; visibility: hidden; transition: opacity .15s, visibility .15s; z-index: 2; pointer-events: auto; }
+    .docs-section-row:hover .docs-row-acts, .docs-article-row:hover .docs-row-acts, .docs-section-row:focus-within .docs-row-acts, .docs-article-row:focus-within .docs-row-acts { opacity: 1; visibility: visible; }
     .docs-row-acts button {
       border: none;
       background: none;
@@ -59,7 +59,7 @@
     }
     .docs-row-acts button:hover { color: var(--text); background: rgba(127,127,127,.18); }
     .docs-row-acts svg { width: 13px; height: 13px; }
-    .docs-article-row { display: flex; align-items: center; gap: 4px; border-radius: 8px; }
+    .docs-article-row { position: relative; display: flex; align-items: center; gap: 4px; border-radius: 8px; padding-right: 30px; }
     .docs-article-row:hover { background: rgba(127,127,127,.08); }
     .docs-article-row a {
       flex: 1;
@@ -86,11 +86,15 @@
     .docs-article { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 26px 30px; min-height: 320px; }
     .docs-crumbs { font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 8px; }
     .docs-article h1 { font-size: 1.65rem; line-height: 1.25; margin: 0 0 10px; word-break: break-word; }
-    .docs-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: .78rem; color: var(--muted); margin-bottom: 14px; }
+    .docs-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: .78rem; color: var(--muted); margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
     .docs-badge { display: inline-flex; align-items: center; padding: 1px 9px; border-radius: 999px; font-size: .7rem; font-weight: 600; background: rgba(245,158,11,.15); color: #d97706; }
     .docs-badge.public { background: rgba(34,197,94,.14); color: #16a34a; }
-    .docs-article-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+    .docs-article-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .docs-article-head h1 { margin: 0; flex: 1; min-width: 0; }
+    .docs-article-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .docs-article-actions:empty { display: none; }
+    .docs-article-actions button { padding: 6px 8px; display: inline-flex; align-items: center; justify-content: center; }
+    .docs-article-actions svg { width: 16px; height: 16px; }
     .docs-body { font-size: .95rem; line-height: 1.68; overflow-wrap: anywhere; }
     .docs-body h1, .docs-body h2, .docs-body h3, .docs-body h4 { margin: 1.4em 0 .5em; line-height: 1.3; }
     .docs-body h1 { font-size: 1.5rem; }
@@ -199,6 +203,12 @@
     .docs-attachments-list { margin: 0; padding-left: 18px; }
     .docs-attachments-list li { margin: 0 0 4px; font-size: .9rem; }
     .docs-attach-size { color: var(--muted); font-size: .78rem; margin-left: 6px; }
+    .docs-attachments-title + .docs-attachments-title { margin-top: 14px; }
+    .docs-attachments-images { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 6px; }
+    .docs-attach-image { margin: 0; width: 220px; max-width: 100%; }
+    .docs-attach-image img { width: 100%; border-radius: 8px; border: 1px solid var(--border); display: block; }
+    .docs-attach-image .docs-caption-input { font-size: .78rem; }
+    .docs-img-caption { font-size: .78rem; color: var(--muted); margin-top: 4px; font-style: italic; }
     .docs-imglib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; max-height: 420px; overflow: auto; padding: 4px 0; }
     .docs-imglib-item { border: 1px solid var(--border); border-radius: 8px; padding: 4px; cursor: pointer; background: var(--bg); }
     .docs-imglib-item:hover { border-color: var(--accent); }
@@ -282,10 +292,10 @@
                 <button type="button" class="btn-primary ghost" id="docsFileAllBtn" title="Показать все вложения"><i data-lucide="layers"></i> Все</button>
               </div>
             </div>
-            <div class="docs-files-hint" id="docsFilesHint">Файлы, прикреплённые к статье. Вставить в текст — кнопка «Вставить» вставляет ссылку в Markdown.</div>
+            <div class="docs-files-hint" id="docsFilesHint">Файлы и картинки статьи. У каждой картинки есть поле подписи — подпись выводится под изображением в тексте. «Вставить» добавляет ссылку или картинку в Markdown.</div>
             <div class="docs-files-table-wrap">
               <table class="docs-files-table" id="docsFilesTable">
-                <thead><tr><th>Имя</th><th>Размер</th><th>Статус</th><th>Действия</th></tr></thead>
+                <thead><tr><th>Имя / подпись</th><th>Размер</th><th>Статус</th><th>Действия</th></tr></thead>
                 <tbody id="docsFilesBody"></tbody>
               </table>
             </div>

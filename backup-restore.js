@@ -313,6 +313,7 @@ function normalizeRestoreData(data) {
     cover_path: optUploadPath(x.cover_path, 255),
     deleted_at: optTs(x.deleted_at),
     purge_at: optTs(x.purge_at),
+    hidden: !!x.hidden,
   }));
   const students = (data.students || []).map(x => ({
     id: reqInt(x.id),

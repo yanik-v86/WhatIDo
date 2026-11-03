@@ -2058,6 +2058,7 @@ async function ensureBranchesTable() {
   await pool.query(`ALTER TABLE groups ADD COLUMN IF NOT EXISTS branch_id INTEGER REFERENCES branches(id) ON DELETE SET NULL`);
   await pool.query(`ALTER TABLE groups ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ`);
   await pool.query(`ALTER TABLE groups ADD COLUMN IF NOT EXISTS purge_at TIMESTAMPTZ`);
+  await pool.query(`ALTER TABLE groups ADD COLUMN IF NOT EXISTS hidden BOOLEAN NOT NULL DEFAULT false`);
 }
 
 async function ensureBannedIpsTable() {
@@ -2793,6 +2794,7 @@ async function ensureUserTables() {
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at)`);
   await pool.query('ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS user_id INT REFERENCES users(id) ON DELETE SET NULL');
   await pool.query('ALTER TABLE groups ADD COLUMN IF NOT EXISTS tutor_id INT REFERENCES users(id) ON DELETE SET NULL');
+  await pool.query('ALTER TABLE groups ADD COLUMN IF NOT EXISTS hidden BOOLEAN NOT NULL DEFAULT false');
 }
 
 async function ensureUserNotesTable() {
@@ -5472,7 +5474,8 @@ app.post('/api/docs/images', requireAuth, (req, res) => {
     if (!req.file) return res.status(400).json({ error: 'Файл обязателен' });
     try {
       await convertPhoto(req.file);
-      const item = await registerDocImage(pool, { path: `/uploads/${req.file.filename}`, userId: req.user.id });
+      const articleId = req.body && req.body.article_id ? req.body.article_id : null;
+      const item = await registerDocImage(pool, { path: `/uploads/${req.file.filename}`, userId: req.user.id, articleId });
       await logAudit(req, 'docs.image.create', { id: item.id, path: item.path });
       res.json({ item: { id: item.id, path: item.path, url: item.path } });
     } catch (e) {
@@ -7223,8 +7226,8 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
     }
     for (const x of ndata.groups) {
       await client.query(
-        'INSERT INTO groups (id, name, created_at, day_of_week, time_start, time_end, branch_id, tutor_id, cover_path, deleted_at, purge_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
-        [x.id, x.name, x.created_at, x.day_of_week, x.time_start, x.time_end, x.branch_id, x.tutor_id, x.cover_path, x.deleted_at || null, x.purge_at || null]
+        'INSERT INTO groups (id, name, created_at, day_of_week, time_start, time_end, branch_id, tutor_id, cover_path, deleted_at, purge_at, hidden) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
+        [x.id, x.name, x.created_at, x.day_of_week, x.time_start, x.time_end, x.branch_id, x.tutor_id, x.cover_path, x.deleted_at || null, x.purge_at || null, !!x.hidden]
       );
     }
     for (const x of ndata.share_links) {
@@ -7849,7 +7852,8 @@ app.get('/r/:token', (req, res) => {
 
 // --- Groups CRUD ---
 app.get('/api/groups', apiLimiter, optionalAuth, async (req, res) => {
-  const rows = await cacheWrap('groups:list:' + scopeKey(req.user), PUBLIC_TTL_MS, async () => {
+  const includeHidden = req.query.include_hidden === '1' || req.query.include_hidden === 'true';
+  const rows = await cacheWrap('groups:list:' + scopeKey(req.user) + (includeHidden ? ':h' : ''), PUBLIC_TTL_MS, async () => {
     const bw = req.user ? branchWhere(req.user, 'g') : { where: '', params: [] };
     const { rows } = await pool.query(
       `SELECT g.*,
@@ -7861,7 +7865,7 @@ app.get('/api/groups', apiLimiter, optionalAuth, async (req, res) => {
          b.name AS branch_name
        FROM groups g
        LEFT JOIN branches b ON b.id = g.branch_id
-       WHERE 1=1 AND g.deleted_at IS NULL${bw.where}
+       WHERE 1=1 AND g.deleted_at IS NULL${includeHidden ? '' : ' AND g.hidden = false'}${bw.where}
        ORDER BY g.id`,
       bw.params
     );
@@ -7875,6 +7879,7 @@ app.get('/api/groups/active', apiLimiter, async (_, res) => {
     const { rows } = await pool.query(`
       SELECT * FROM groups
       WHERE deleted_at IS NULL
+        AND hidden = false
         AND day_of_week IS NOT NULL
         AND time_start IS NOT NULL
         AND time_end IS NOT NULL
@@ -8031,6 +8036,32 @@ async function hardDeleteGroup(groupId) {
     client.release();
   }
 }
+
+app.put('/api/groups/:id/hidden', requireAuth, async (req, res) => {
+  if (req.user.role !== 'admin') {
+    if (!(await groupBelongsToBranches(req.user, req.params.id))) {
+      return res.status(403).json({ error: 'Нет доступа к этой группе' });
+    }
+    if (!(await groupOwnedBy(pool, req.user.id, req.params.id))) {
+      return res.status(403).json({ error: 'Управлять можно только своими группами' });
+    }
+  }
+  const hidden = req.body && req.body.hidden;
+  if (typeof hidden !== 'boolean') {
+    return res.status(400).json({ error: 'hidden должен быть boolean' });
+  }
+  const result = await pool.query(
+    'UPDATE groups SET hidden = $1 WHERE id = $2 AND deleted_at IS NULL RETURNING *',
+    [hidden, req.params.id]
+  );
+  if (result.rowCount === 0) {
+    return res.status(404).json({ error: 'Группа не найдена' });
+  }
+  await logAudit(req, hidden ? 'group.hide' : 'group.show', { id: req.params.id });
+  invalidateGroups();
+  invalidateStats();
+  res.json(result.rows[0]);
+});
 
 app.delete('/api/groups/:id', requireAuth, async (req, res) => {
   if (req.user.role !== 'admin') {
@@ -11922,7 +11953,7 @@ async function buildPostLessonTasks(user, days) {
   const { rows: groups } = await pool.query(
     `SELECT g.id, g.name, g.branch_id, g.tutor_id, g.day_of_week, g.time_start, g.time_end
      FROM groups g
-     WHERE g.deleted_at IS NULL AND g.day_of_week IS NOT NULL AND g.time_start IS NOT NULL AND g.time_end IS NOT NULL${whereGroup}`,
+     WHERE g.deleted_at IS NULL AND g.hidden = false AND g.day_of_week IS NOT NULL AND g.time_start IS NOT NULL AND g.time_end IS NOT NULL${whereGroup}`,
     groupParams
   );
   if (!groups.length) return [];

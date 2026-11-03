@@ -139,14 +139,17 @@
     if (d.hide_at) badge.push('<span class="digest-badge">Скрыть ' + fmtDigestDate(d.hide_at) + '</span>');
 
     const preview = d.preview_path
-      ? '<div class="digest-head-img"><img class="digest-preview-img" src="' + esc(thumbSrc(d.preview_path)) + '" data-img="' + esc(d.preview_path) + '" alt="превью"></div>'
+      ? '<div class="digest-head-img"><button type="button" class="digest-shot" data-img="' + esc(d.preview_path) + '" title="Открыть превью"><img class="digest-preview-img" src="' + esc(thumbSrc(d.preview_path)) + '" alt="превью"></button></div>'
       : '';
 
     const images = Array.isArray(d.images) ? d.images : [];
     let imagesHtml = '';
     if (images.length) {
-      imagesHtml = '<div class="digest-images-row">' + images.slice(0, 4).map(function(img) {
-        return '<img src="' + esc(thumbSrc(img.path)) + '" data-img="' + esc(img.path) + '" class="digest-card-thumb" alt="">';
+      imagesHtml = '<div class="digest-images-row">' + images.slice(0, 4).map(function(img, i) {
+        return '<button type="button" class="digest-shot" data-img="' + esc(img.path) + '" data-gal-index="' + i + '" title="' + esc(img.name || '') + '" aria-label="' + esc(img.name || '') + '">' +
+          '<img class="digest-card-thumb" src="' + esc(thumbSrc(img.path)) + '" alt="' + esc(img.name || '') + '" loading="lazy" decoding="async">' +
+          '<span class="digest-shot-zoom" aria-hidden="true"><i data-lucide="maximize-2"></i></span>' +
+        '</button>';
       }).join('') + (images.length > 4 ? '<span class="digest-none">+ ' + (images.length - 4) + '</span>' : '') + '</div>';
     }
 

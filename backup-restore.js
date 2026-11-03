@@ -704,7 +704,8 @@ function normalizeRestoreData(data) {
   })).filter(x => x.path);
   const sidebarItems = (data.sidebar_items || []).map(x => ({
     id: reqInt(x.id),
-    page: optText(x.page, 64) || '',
+    kind: ['item','divider','group'].includes(x.kind) ? x.kind : 'item',
+    page: optText(x.page, 64) || null,
     label: optText(x.label, 64) || '',
     icon: optText(x.icon, 64) || 'circle',
     section: x.section === 'admin' ? 'admin' : 'base',
@@ -713,7 +714,7 @@ function normalizeRestoreData(data) {
     enabled: x.enabled !== false,
     created_at: optTs(x.created_at),
     updated_at: optTs(x.updated_at),
-  })).filter(x => x.page && x.label);
+  })).filter(x => x.kind !== 'item' || (x.page && x.label));
   const faceRefs = (data.student_face_refs || []).map(x => ({
     id: reqInt(x.id),
     student_id: reqInt(x.student_id),

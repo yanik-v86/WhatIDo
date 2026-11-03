@@ -117,13 +117,15 @@ function buildSidebar(active) {
       if (a.section !== b.section) return a.section === 'base' ? -1 : 1;
       return (a.sort_order || 0) - (b.sort_order || 0);
     });
-    const toNav = (i) => ({ page: i.page, label: i.label, icon: i.icon, badge: i.page === 'notifications', chatBadge: i.page === 'chat' });
+    const toNav = (i) => ({ page: i.page, label: i.label, icon: i.icon, kind: i.kind || 'item', badge: i.page === 'notifications', chatBadge: i.page === 'chat' });
     base = sorted.filter(i => i.section === 'base' && i.enabled !== false).map(toNav);
     adminNav = sorted.filter(i => i.section === 'admin' && i.enabled !== false).map(toNav);
   }
   const userName = currentUser?.name || currentUser?.username || '';
   const roleLabel = isAdmin() ? 'Администратор' : 'Тутор';
   const renderItem = n => {
+    if (n.kind === 'divider') return `<div class="nav-divider"></div>`;
+    if (n.kind === 'group') return `<div class="nav-group-title">${esc(n.label)}</div>`;
     const isAct = n.page === active;
     const adminOnly = n.section === 'admin' || n.tutorVisible === false;
     const badgeHtml = n.badge ? `<span class="sidebar-badge" id="sidebarNotifyBadge" ${notifyUnread > 0 ? '' : 'hidden'}>${notifyUnread > 99 ? '99+' : notifyUnread}</span>` : '';

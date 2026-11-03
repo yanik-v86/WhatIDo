@@ -991,14 +991,21 @@ INSERT INTO settings (key, value) VALUES ('feedback_imgbb_key','') ON CONFLICT (
 
 CREATE TABLE IF NOT EXISTS sidebar_items (
   id SERIAL PRIMARY KEY,
-  page TEXT NOT NULL UNIQUE,
-  label TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'item',
+  page TEXT UNIQUE,
+  label TEXT NOT NULL DEFAULT '',
   icon TEXT NOT NULL DEFAULT 'circle',
   section TEXT NOT NULL DEFAULT 'base',
   sort_order INT NOT NULL DEFAULT 0,
   tutor_visible BOOLEAN NOT NULL DEFAULT true,
   enabled BOOLEAN NOT NULL DEFAULT true,
   created_at TIMESTAMPTZ DEFAULT now(),
-  updated_at TIMESTAMPTZ DEFAULT now()
+  updated_at TIMESTAMPTZ DEFAULT now(),
+  CONSTRAINT sidebar_items_kind_check CHECK (kind IN ('item','divider','group'))
 );
+ALTER TABLE sidebar_items ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'item';
+ALTER TABLE sidebar_items ALTER COLUMN page DROP NOT NULL;
+ALTER TABLE sidebar_items ALTER COLUMN label SET DEFAULT '';
+ALTER TABLE sidebar_items DROP CONSTRAINT IF EXISTS sidebar_items_kind_check;
+ALTER TABLE sidebar_items ADD CONSTRAINT sidebar_items_kind_check CHECK (kind IN ('item','divider','group'));
 CREATE INDEX IF NOT EXISTS idx_sidebar_items_section_order ON sidebar_items(section, sort_order, id);

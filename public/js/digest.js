@@ -7,6 +7,61 @@
   let previewRemoved = false;
   let previewFile = null;
   let digestImages = [];
+  const DRAFT_KEY = 'whatido:digest:draft';
+
+  function draftPayload() {
+    const titleEl = document.getElementById('digestTitle');
+    const bodyEl = document.getElementById('digestBody');
+    const pinnedEl = document.getElementById('digestPinned');
+    const postAtEl = document.getElementById('digestPostAt');
+    const hideAtEl = document.getElementById('digestHideAt');
+    return {
+      title: titleEl ? titleEl.value : '',
+      body: bodyEl ? bodyEl.value : '',
+      isPinned: pinnedEl ? pinnedEl.checked : false,
+      postAt: postAtEl ? postAtEl.value : '',
+      hideAt: hideAtEl ? hideAtEl.value : '',
+      previewPath: previewPath || null
+    };
+  }
+
+  function persistDraft() {
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draftPayload())); } catch (e) {}
+  }
+
+  function restoreDraft() {
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (!d || typeof d !== 'object') return;
+      const titleEl = document.getElementById('digestTitle');
+      const bodyEl = document.getElementById('digestBody');
+      const pinnedEl = document.getElementById('digestPinned');
+      const postAtEl = document.getElementById('digestPostAt');
+      const hideAtEl = document.getElementById('digestHideAt');
+      if (titleEl && d.title != null) titleEl.value = d.title;
+      if (bodyEl && d.body != null) bodyEl.value = d.body;
+      if (pinnedEl && d.isPinned != null) pinnedEl.checked = !!d.isPinned;
+      if (postAtEl && d.postAt != null) postAtEl.value = d.postAt;
+      if (hideAtEl && d.hideAt != null) hideAtEl.value = d.hideAt;
+      previewPath = d.previewPath || null;
+      showPreview(previewPath);
+    } catch (e) {}
+  }
+
+  function clearDraft() {
+    try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+  }
+
+  function hasDraft() {
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (!raw) return false;
+      const d = JSON.parse(raw);
+      return Boolean(d && (d.title || d.body || d.postAt || d.hideAt || d.previewPath || d.isPinned));
+    } catch { return false; }
+  }
 
   function esc(s) {
     return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
@@ -218,17 +273,24 @@
     } else {
       document.getElementById('digestImagesWrap').innerHTML = '<span class="digest-none">Сохраните сообщение, чтобы добавить картинки</span>';
     }
+    if (editingId) {
+      clearDraft();
+    } else {
+      restoreDraft();
+    }
     document.getElementById('digestModal').classList.add('open');
     document.getElementById('digestTitle').focus();
   }
 
   function closeDigestModal() {
+    if (hasDraft() && !confirm('Есть несохранённые изменения. Закрыть без сохранения?')) return;
     document.getElementById('digestModal').classList.remove('open');
     editingId = null;
     previewPath = null;
     previewRemoved = false;
     previewFile = null;
     digestImages = [];
+    clearDraft();
   }
 
   async function uploadPreview(digestId) {
@@ -299,11 +361,13 @@
     if (savedId === null) return;
     if (!editingId) {
       showToast('Сообщение создано');
+      clearDraft();
       closeDigestModal();
       await loadDigests();
       return;
     }
     showToast('Сообщение обновлено');
+    clearDraft();
     closeDigestModal();
     await loadDigests();
   }
@@ -482,6 +546,13 @@
     document.getElementById('digestImageAdd').addEventListener('click', addImages);
     document.getElementById('digestImageFile').addEventListener('change', addImages);
     document.getElementById('digestBody').addEventListener('paste', digestPaste);
+    const draftTitle = document.getElementById('digestTitle');
+    const draftBody = document.getElementById('digestBody');
+    const draftPinned = document.getElementById('digestPinned');
+    const draftPostAt = document.getElementById('digestPostAt');
+    const draftHideAt = document.getElementById('digestHideAt');
+    [draftTitle, draftBody].forEach(el => el && el.addEventListener('input', persistDraft));
+    [draftPinned, draftPostAt, draftHideAt].forEach(el => el && el.addEventListener('change', persistDraft));
     document.getElementById('digestImagesWrap').addEventListener('click', function(e) {
       const btn = e.target.closest('[data-action="del-image"]');
       if (btn) removeImage(parseInt(btn.dataset.id, 10));

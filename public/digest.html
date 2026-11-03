@@ -35,6 +35,8 @@
     .digest-shot-zoom { position: absolute; bottom: 4px; right: 4px; background: rgba(0,0,0,.55); color: #fff; border-radius: 4px; padding: 2px 5px; font-size: .65rem; opacity: 0; transition: opacity .15s; }
     .digest-shot:hover .digest-shot-zoom { opacity: 1; }
     .digest-hidden { opacity: 0.72; }
+    #digestModal .edit-modal { width: 1000px; max-width: none; }
+    #digestModal .bookmark-modal-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); }
     .digest-modal-body { max-height: 62vh; overflow-y: auto; padding: 12px 0 8px 0; }
     .digest-modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
     @media (max-width: 720px) { .digest-modal-grid { grid-template-columns: 1fr; } }
@@ -59,7 +61,7 @@
   </div>
 
   <div class="modal-overlay" id="digestModal">
-    <div class="edit-modal" style="max-width:700px">
+    <div class="edit-modal" style="width:1000px">
       <div class="bookmark-modal-head">
         <h3 id="digestModalTitle">Новое сообщение</h3>
         <button type="button" class="icon-btn" id="digestModalClose"><i data-lucide="x"></i></button>

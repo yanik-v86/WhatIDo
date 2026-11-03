@@ -1993,4 +1993,41 @@ function createFaceScanWorker({ pool, getSetting, logAudit, bus, scan, onDone })
   return { start, stop, notify, getInfo };
 }
 
-module.exports = { createEntryAutoChecker, createPhotoEnhanceWorker, createLessonReportChecker, createFeedbackWriter, createNoteTitleWorker, createFaceScanWorker, lessonTopicPosition };
+const DIGEST_PUBLISH_INTERVAL_MS = Math.max(10000, parseInt(process.env.DIGEST_PUBLISH_INTERVAL_MS || '60000', 10) || 60000);
+
+function createDigestPublisher({ pool, onDone }) {
+  let timer = null;
+  let stopped = false;
+
+  async function tick() {
+    if (stopped) return;
+    try {
+      const { rows } = await pool.query(
+        `UPDATE digests
+         SET published_at = now()
+         WHERE post_at IS NOT NULL AND post_at <= now() AND published_at IS NULL
+         RETURNING id, title, author_id, post_at, published_at`
+      );
+      for (const d of rows) {
+        if (onDone) await onDone(d).catch(() => {});
+      }
+    } catch (e) {
+      console.error('Digest publisher tick:', e.message);
+    }
+    if (!stopped) timer = setTimeout(tick, DIGEST_PUBLISH_INTERVAL_MS);
+  }
+
+  function start() {
+    stopped = false;
+    tick();
+  }
+  function stop() {
+    stopped = true;
+    if (timer) { clearTimeout(timer); timer = null; }
+  }
+  function notify() { /* time-based, no external wake needed */ }
+
+  return { start, stop, notify };
+}
+
+module.exports = { createEntryAutoChecker, createPhotoEnhanceWorker, createLessonReportChecker, createFeedbackWriter, createNoteTitleWorker, createFaceScanWorker, createDigestPublisher, lessonTopicPosition };

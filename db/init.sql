@@ -273,11 +273,24 @@ CREATE TABLE IF NOT EXISTS digests (
   body TEXT NOT NULL DEFAULT '',
   author_id INT REFERENCES users(id) ON DELETE SET NULL,
   is_pinned BOOLEAN NOT NULL DEFAULT false,
+  preview_path VARCHAR(255),
+  post_at TIMESTAMPTZ,
+  hide_at TIMESTAMPTZ,
+  published_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_digests_pinned_created ON digests(is_pinned DESC, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_digests_created ON digests(created_at DESC);
+CREATE TABLE IF NOT EXISTS digest_images (
+  id SERIAL PRIMARY KEY,
+  digest_id INT NOT NULL REFERENCES digests(id) ON DELETE CASCADE,
+  path VARCHAR(255) NOT NULL,
+  name VARCHAR(255) NOT NULL DEFAULT '',
+  size INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_digest_images_digest ON digest_images(digest_id);
 
 CREATE TABLE IF NOT EXISTS sessions (
   id SERIAL PRIMARY KEY,

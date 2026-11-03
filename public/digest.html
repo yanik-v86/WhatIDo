@@ -18,6 +18,20 @@
     .digest-actions { display: flex; gap: 6px; flex-wrap: wrap; }
     .digest-empty { color: var(--muted); font-size: .95rem; padding: 16px; }
     .digest-new-btn { margin-left: auto; }
+    .digest-preview-img { max-width: 240px; max-height: 150px; border: 1px solid var(--border); border-radius: 8px; margin: 8px 0 4px 0; display: block; }
+    .digest-images { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .digest-image { position: relative; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; width: 130px; height: 95px; flex-shrink: 0; }
+    .digest-image img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .digest-image-remove { position: absolute; top: 4px; right: 4px; background: rgba(0,0,0,.7); color: #fff; border: none; border-radius: 6px; padding: 2px 7px; font-size: .75rem; cursor: pointer; }
+    .digest-image-remove:hover { background: #ef4444; }
+    .digest-date-row { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+    .digest-date-row .settings-field { flex: 1; min-width: 200px; margin: 0; }
+    .field-hint { font-size: .78rem; color: var(--muted); margin-top: 4px; display: block; }
+    .digest-none { color: var(--muted); font-size: .85rem; font-style: italic; }
+    .digest-head-img { margin: 8px 0 10px 0; }
+    .digest-images-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+    .digest-card-thumb { width: 70px; height: 55px; object-fit: cover; border: 1px solid var(--border); border-radius: 6px; flex-shrink: 0; }
+    .digest-hidden { opacity: 0.72; }
   </style>
 </head>
 <body data-page="digest">
@@ -50,6 +64,40 @@
       <div class="settings-field">
         <label class="digest-check"><input type="checkbox" id="digestPinned"> Закрепить в начале списка (только администратор)</label>
       </div>
+
+      <div class="settings-field">
+        <label>Превью / обложка сообщения</label>
+        <div id="digestPreviewWrap" style="position:relative;display:inline-block;margin-top:6px">
+          <img id="digestPreviewImg" class="digest-preview-img" src="" alt="превью">
+        </div>
+        <input type="file" id="digestPreviewFile" accept="image/*" style="margin-top:6px;display:block">
+        <button type="button" class="btn-link ghost danger" id="digestPreviewRemove" style="margin-top:4px;display:none">Убрать превью</button>
+        <span class="field-hint">Обложка сообщения. Загружается при сохранении.</span>
+      </div>
+
+      <div class="digest-date-row">
+        <div class="settings-field">
+          <label>Дата публикации</label>
+          <input type="datetime-local" id="digestPostAt">
+          <span class="field-hint">Пусто — опубликовано сразу. Будущая дата — появится автоматически и придет уведомление всем.</span>
+        </div>
+        <div class="settings-field">
+          <label>Скрыть после</label>
+          <input type="datetime-local" id="digestHideAt">
+          <span class="field-hint">После этой даты дайджест перестанет показываться (кроме администратора).</span>
+        </div>
+      </div>
+
+      <div class="settings-field">
+        <label>Картинки в сообщении</label>
+        <div id="digestImagesWrap" class="digest-images"></div>
+        <div style="margin-top:6px">
+          <input type="file" id="digestImageFile" accept="image/*" multiple>
+          <button type="button" class="btn-link ghost" id="digestImageAdd" style="margin-left:8px">Добавить картинки</button>
+        </div>
+        <span class="field-hint">До 20 картинок. Удаление картинки стирает файл с диска.</span>
+      </div>
+
       <div class="card-foot">
         <button type="button" class="btn-primary ghost" id="digestCancel">Отмена</button>
         <button type="button" class="btn-primary" id="digestSave">Сохранить</button>

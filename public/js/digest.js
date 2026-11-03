@@ -3,15 +3,71 @@
   let digests = [];
   let editingId = null;
   let saving = false;
+  let previewPath = null;
+  let previewRemoved = false;
+  let previewFile = null;
+  let digestImages = [];
 
   function esc(s) {
     return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
   }
 
-  function fmtShortIso(iso) {
+  function escAttr(s) {
+    const d = document.createElement('textarea');
+    d.textContent = s || '';
+    return d.value;
+  }
+
+  function tzOffsetMinutes(instant) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: DateTime.tz, hour12: false, timeZoneName: 'shortOffset'
+      }).formatToParts(new Date(instant));
+      const m = /([+-])(\d{2}):(\d{2})/.exec(parts.find(p => p.type === 'timeZoneName')?.value || '');
+      if (!m) return 0;
+      return (m[1] === '+' ? 1 : -1) * (Number(m[2]) * 60 + Number(m[3]));
+    } catch { return 0; }
+  }
+
+  function toLocalInput(iso) {
     if (!iso) return '';
-    const d = String(iso).slice(0, 10);
-    return d;
+    try {
+      const d = new Date(iso);
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: DateTime.tz, year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hour12: false
+      }).formatToParts(d);
+      const get = name => parts.find(p => p.type === name)?.value || '';
+      return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`;
+    } catch { return ''; }
+  }
+
+  function inputToIso(localDt) {
+    if (!localDt) return null;
+    try {
+      const [datePart, timePart] = String(localDt).split('T');
+      const [y, mo, d] = datePart.split('-').map(Number);
+      const [h, mi] = timePart.split(':').map(Number);
+      const ref = new Date(Date.UTC(y, mo - 1, d, h, mi, 0, 0));
+      const off = tzOffsetMinutes(ref);
+      return new Date(ref.getTime() - off * 60000).toISOString();
+    } catch { return null; }
+  }
+
+  function thumbSrc(p) {
+    if (!p) return '';
+    if (p.startsWith('/uploads/')) return `${API}/uploads/thumb/${p.slice('/uploads/'.length)}`;
+    return p;
+  }
+
+  function fmtDigestDate(iso) {
+    if (!iso) return '—';
+    try {
+      return new Intl.DateTimeFormat('ru-RU', {
+        timeZone: DateTime.tz, day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit'
+      }).format(new Date(iso));
+    } catch { return String(iso).slice(0, 16); }
   }
 
   function digestCardHtml(d) {
@@ -19,6 +75,25 @@
     const mine = currentUser && d.author_id === currentUser.id;
     const canEdit = admin || mine;
     const pinned = !!d.is_pinned;
+    const nowTs = new Date();
+    const hidden = d.hide_at && new Date(d.hide_at) <= nowTs;
+
+    const badge = [];
+    if (pinned) badge.push('<span class="digest-badge">Закреплено</span>');
+    if (d.post_at) badge.push('<span class="digest-badge">Публикация ' + fmtDigestDate(d.post_at) + '</span>');
+    if (d.hide_at) badge.push('<span class="digest-badge">Скрыть ' + fmtDigestDate(d.hide_at) + '</span>');
+
+    const preview = d.preview_path
+      ? '<div class="digest-head-img"><img class="digest-preview-img" src="' + esc(thumbSrc(d.preview_path)) + '" data-img="' + esc(d.preview_path) + '" alt="превью"></div>'
+      : '';
+
+    const images = Array.isArray(d.images) ? d.images : [];
+    let imagesHtml = '';
+    if (images.length) {
+      imagesHtml = '<div class="digest-images-row">' + images.slice(0, 4).map(function(img) {
+        return '<img src="' + esc(thumbSrc(img.path)) + '" data-img="' + esc(img.path) + '" class="digest-card-thumb" alt="">';
+      }).join('') + (images.length > 4 ? '<span class="digest-none">+ ' + (images.length - 4) + '</span>' : '') + '</div>';
+    }
 
     const actions = [];
     if (canEdit) {
@@ -29,16 +104,18 @@
       actions.push('<button type="button" class="btn-link" data-action="pin" data-id="' + d.id + '" data-pin="' + (pinned ? '0' : '1') + '">' + (pinned ? 'Открепить' : 'Закрепить') + '</button>');
     }
 
-    return '<div class="digest-card' + (pinned ? ' pinned' : '') + '" data-id="' + d.id + '">' +
+    return '<div class="digest-card' + (pinned ? ' pinned' : '') + (hidden ? ' digest-hidden' : '') + '" data-id="' + d.id + '">' +
       '<div class="digest-head">' +
         '<h3 class="digest-title">' + esc(d.title) + '</h3>' +
-        (pinned ? '<span class="digest-badge">Закреплено</span>' : '') +
+        badge.join('') +
       '</div>' +
+      preview +
       '<div class="digest-meta">' +
         '<span>' + esc(d.author_name || '—') + '</span>' +
         '<span>' + fmtShortIso(d.created_at) + '</span>' +
       '</div>' +
       '<div class="digest-body">' + esc(d.body) + '</div>' +
+      imagesHtml +
       '<div class="digest-foot">' +
         '<div class="digest-actions">' + actions.join('') + '</div>' +
       '</div>' +
@@ -70,38 +147,124 @@
     renderDigests();
   }
 
+  async function loadImages(digestId) {
+    let res;
+    try {
+      res = await fetch(API + '/api/digests/' + digestId + '/images', { headers: hdr() });
+    } catch (e) {
+      showToast('Ошибка сети при загрузке вложений', true);
+      return [];
+    }
+    if (!res.ok) return [];
+    const data = await res.json().catch(function() { return {}; });
+    digestImages = Array.isArray(data.items) ? data.items : [];
+    renderImageGallery();
+    return digestImages;
+  }
+
+  function renderImageGallery() {
+    const wrap = document.getElementById('digestImagesWrap');
+    if (!wrap) return;
+    if (!digestImages.length) {
+      wrap.innerHTML = '<span class="digest-none">Ещё нет картинок</span>';
+      return;
+    }
+    wrap.innerHTML = digestImages.map(function(img) {
+      return '<div class="digest-image" data-id="' + img.id + '">' +
+        '<img src="' + esc(thumbSrc(img.path)) + '" data-img="' + esc(img.path) + '" alt="">' +
+        '<button type="button" class="digest-image-remove" data-action="del-image" data-id="' + img.id + '">×</button>' +
+      '</div>';
+    }).join('');
+  }
+
+  function showPreview(path) {
+    const img = document.getElementById('digestPreviewImg');
+    const wrap = document.getElementById('digestPreviewWrap');
+    const btn = document.getElementById('digestPreviewRemove');
+    if (path) {
+      img.src = thumbSrc(path);
+      img.style.display = 'block';
+      previewPath = path;
+    } else {
+      img.src = '';
+      img.style.display = 'none';
+      previewPath = null;
+    }
+    btn.style.display = path || previewRemoved || previewFile ? '' : 'none';
+  }
+
   function openDigestModal(d) {
     editingId = d ? d.id : null;
+    previewPath = d ? d.preview_path : null;
+    previewRemoved = false;
+    previewFile = null;
+    digestImages = [];
     document.getElementById('digestModalTitle').textContent = d ? 'Редактирование сообщения' : 'Новое сообщение';
     document.getElementById('digestTitle').value = d ? escAttr(d.title) : '';
     document.getElementById('digestBody').value = d ? escAttr(d.body) : '';
+    document.getElementById('digestPostAt').value = d ? toLocalInput(d.post_at) : '';
+    document.getElementById('digestHideAt').value = d ? toLocalInput(d.hide_at) : '';
     const pinRow = document.getElementById('digestPinned').closest('.settings-field');
     const pinInput = document.getElementById('digestPinned');
     pinInput.checked = d ? !!d.is_pinned : false;
     pinRow.style.display = isAdmin() ? '' : 'none';
+    showPreview(d ? d.preview_path : null);
+    document.getElementById('digestImageFile').value = '';
+    const canManageImages = !!editingId;
+    document.getElementById('digestImageAdd').style.display = canManageImages ? '' : 'none';
+    document.getElementById('digestImagesWrap').style.display = canManageImages ? '' : 'none';
+    if (canManageImages) {
+      loadImages(editingId);
+    } else {
+      document.getElementById('digestImagesWrap').innerHTML = '<span class="digest-none">Сохраните сообщение, чтобы добавить картинки</span>';
+    }
     document.getElementById('digestModal').classList.add('open');
     document.getElementById('digestTitle').focus();
-  }
-
-  function escAttr(s) {
-    const d = document.createElement('textarea');
-    d.textContent = s || '';
-    return d.value;
   }
 
   function closeDigestModal() {
     document.getElementById('digestModal').classList.remove('open');
     editingId = null;
+    previewPath = null;
+    previewRemoved = false;
+    previewFile = null;
+    digestImages = [];
+  }
+
+  async function uploadPreview(digestId) {
+    if (!previewFile) return;
+    if (previewRemoved) {
+      try {
+        await fetch(API + '/api/digests/' + digestId + '/preview', { method: 'DELETE', headers: hdr() });
+      } catch (e) { console.error('preview clear:', e); }
+      previewRemoved = false;
+      return;
+    }
+    const fd = new FormData();
+    fd.append('image', previewFile);
+    try {
+      const res = await fetch(API + '/api/digests/' + digestId + '/preview', {
+        method: 'POST', headers: hdr(), body: fd
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(function() { return {}; });
+        showToast(data.error || 'Не удалось загрузить превью', true);
+      }
+    } catch (e) {
+      showToast('Ошибка сети при загрузке превью', true);
+    }
   }
 
   async function saveDigest() {
     const title = document.getElementById('digestTitle').value.trim();
     const body = document.getElementById('digestBody').value.trim();
     const isPinned = document.getElementById('digestPinned').checked;
+    const postAt = inputToIso(document.getElementById('digestPostAt').value);
+    const hideAt = inputToIso(document.getElementById('digestHideAt').value);
     if (!title) { showToast('Введите заголовок', true); return; }
     if (!body) { showToast('Введите текст сообщения', true); return; }
     if (saving) return;
-    const payload = { title: title, body: body, is_pinned: isPinned };
+    const payload = { title: title, body: body, is_pinned: isPinned, preview_path: previewPath || null, post_at: postAt, hide_at: hideAt };
     saving = true;
     let res;
     try {
@@ -117,15 +280,96 @@
       showToast('Ошибка сети', true);
       return;
     }
-    saving = false;
     const data = await res.json().catch(function() { return {}; });
+    saving = false;
     if (!res.ok) {
       showToast(data.error || 'Ошибка при сохранении', true);
       return;
     }
+    const savedId = editingId || (data.item && data.item.id);
+    if (savedId) {
+      await uploadPreview(savedId);
+      previewFile = null;
+    }
     showToast(editingId ? 'Сообщение обновлено' : 'Сообщение создано');
     closeDigestModal();
     await loadDigests();
+  }
+
+  async function addPreviewFile() {
+    const input = document.getElementById('digestPreviewFile');
+    if (!input.files || !input.files.length) return;
+    previewFile = input.files[0];
+    previewRemoved = false;
+    const url = URL.createObjectURL(previewFile);
+    const img = document.getElementById('digestPreviewImg');
+    img.src = url;
+    img.style.display = 'block';
+    document.getElementById('digestPreviewRemove').style.display = '';
+    input.value = '';
+    showToast('Превью выбрано, загрузится при сохранении');
+  }
+
+  async function removePreview() {
+    previewRemoved = true;
+    previewFile = null;
+    document.getElementById('digestPreviewImg').src = '';
+    document.getElementById('digestPreviewImg').style.display = 'none';
+    document.getElementById('digestPreviewRemove').style.display = 'none';
+    previewPath = null;
+  }
+
+  async function addImages() {
+    if (!editingId) { showToast('Сначала сохраните сообщение', true); return; }
+    const input = document.getElementById('digestImageFile');
+    if (!input.files || !input.files.length) return;
+    const files = Array.from(input.files);
+    let pending = files.length;
+    let failed = 0;
+    input.value = '';
+    for (const file of files) {
+      const fd = new FormData();
+      fd.append('image', file);
+      try {
+        const res = await fetch(API + '/api/digests/' + editingId + '/images', {
+          method: 'POST', headers: hdr(), body: fd
+        });
+        if (!res.ok) {
+          failed++;
+          continue;
+        }
+        const data = await res.json().catch(function() { return {}; });
+        if (data.item) digestImages.push(data.item);
+      } catch (e) {
+        failed++;
+      }
+    }
+    if (pending) {
+      renderImageGallery();
+      await loadDigests();
+      if (failed) showToast('Загружено ' + (pending - failed) + ' из ' + pending + ' картинок', true);
+      else showToast('Картинки добавлены');
+    }
+  }
+
+  async function removeImage(imageId) {
+    if (!confirm('Удалить картинку из сообщения и с диска?')) return;
+    let res;
+    try {
+      res = await fetch(API + '/api/digests/images/' + imageId, { method: 'DELETE', headers: hdr() });
+    } catch (e) {
+      showToast('Ошибка сети', true);
+      return;
+    }
+    if (!res.ok) {
+      const data = await res.json().catch(function() { return {}; });
+      showToast(data.error || 'Не удалось удалить картинку', true);
+      return;
+    }
+    digestImages = digestImages.filter(function(img) { return img.id !== imageId; });
+    renderImageGallery();
+    await loadDigests();
+    showToast('Картинка удалена');
   }
 
   async function togglePin(id, toPin) {
@@ -168,6 +412,14 @@
     document.getElementById('digestModalClose').addEventListener('click', closeDigestModal);
     document.getElementById('digestCancel').addEventListener('click', closeDigestModal);
     document.getElementById('digestSave').addEventListener('click', saveDigest);
+    document.getElementById('digestPreviewFile').addEventListener('change', addPreviewFile);
+    document.getElementById('digestPreviewRemove').addEventListener('click', removePreview);
+    document.getElementById('digestImageAdd').addEventListener('click', addImages);
+    document.getElementById('digestImageFile').addEventListener('change', addImages);
+    document.getElementById('digestImagesWrap').addEventListener('click', function(e) {
+      const btn = e.target.closest('[data-action="del-image"]');
+      if (btn) removeImage(parseInt(btn.dataset.id, 10));
+    });
     document.getElementById('digestModal').addEventListener('click', function(e) {
       if (e.target === e.currentTarget) closeDigestModal();
     });

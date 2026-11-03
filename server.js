@@ -6,7 +6,7 @@ const { ipKeyGenerator } = require('express-rate-limit');
 const helmet = require('helmet');
 const bcrypt = require('bcrypt');
 const heicConvert = require('heic-convert');
-const { createEntryAutoChecker, createPhotoEnhanceWorker, createLessonReportChecker, createFeedbackWriter, createNoteTitleWorker, createFaceScanWorker } = require('./worker');
+const { createEntryAutoChecker, createPhotoEnhanceWorker, createLessonReportChecker, createFeedbackWriter, createNoteTitleWorker, createFaceScanWorker, createDigestPublisher } = require('./worker');
 const { createZipWriter, renderStudentReport } = require('./student-report');
 
 const { createStorage, mimeFor } = require('./storage');
@@ -115,7 +115,7 @@ const {
   deleteRecord: achDeleteRecord,
 } = require('./lib/achievements');
 const { ensureSidebarItemsTable, listSidebarItems, normalizeSidebarPayload } = require('./lib/sidebar');
-const { ensureDigestTable, listDigests, createDigest, updateDigest, deleteDigest, toggleDigestPin } = require('./lib/digest');
+const { ensureDigestTable, listDigests, createDigest, updateDigest, deleteDigest, toggleDigestPin, listDigestImages, addDigestImage, deleteDigestImage, publishDueDigests } = require('./lib/digest');
 
 const https = require('https');
 const path = require('path');
@@ -366,6 +366,7 @@ const NOTIFY_TYPES = {
   'face.recognized': { label: 'Ученики распознаны на фото', hint: 'Фоновая проверка сопоставила лица с эталонами и назвала учеников', icon: 'user-round-check', level: 'info', enabled: true, admin: false },
   'face.scan.error': { label: 'Ошибка проверки лиц', hint: 'Сервис face-id недоступен или очередь проверки исчерпала попытки', icon: 'scan-search', level: 'warning', enabled: true, admin: false },
   'chat.message': { label: 'Новое сообщение в чате', hint: 'Тьютор написал в личный чат администрации', icon: 'bell', level: 'info', enabled: true, admin: true },
+  'digest.published': { label: 'Новый дайджест', hint: 'Опубликован новый дайджест с важными сообщениями', icon: 'newspaper', level: 'info', enabled: true, admin: false },
 };
 
 function notifySettingKey(type) {
@@ -2602,6 +2603,21 @@ async function onFaceScanDone({ row, status, faces, matched, names, error }) {
     });
   } catch (e) {
     console.error('Face scan onDone error:', e.message);
+  }
+}
+
+async function onDigestPublished(d) {
+  try {
+    await pushNotification({
+      type: 'digest.published',
+      title: 'Новый дайджест: ' + String(d.title || '').slice(0, 200),
+      body: 'Опубликовано важное сообщение в разделе «Дайджест»',
+      link: 'digest.html',
+      target: { digest_id: d.id, title: String(d.title || '').slice(0, 200) },
+      branchId: null,
+    });
+  } catch (e) {
+    console.error('Digest published notification:', e.message);
   }
 }
 
@@ -5250,7 +5266,7 @@ app.delete('/api/bookmarks/:id/photo', requireAdmin, async (req, res) => {
 
 app.get('/api/digests', requireAuth, async (req, res) => {
   try {
-    const items = await listDigests(pool);
+    const items = await listDigests(pool, { admin: req.user.role === 'admin' });
     res.json({ items });
   } catch (e) {
     console.error('digests list:', e);
@@ -5293,7 +5309,7 @@ app.delete('/api/digests/:id', requireAuth, async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid id' });
-    await deleteDigest(pool, id, req.user.id, req.user.role === 'admin');
+    await deleteDigest(pool, id, req.user.id, req.user.role === 'admin', safeUnlink);
     await logAudit(req, 'digest.delete', { id });
     res.json({ ok: true });
   } catch (e) {
@@ -5315,6 +5331,123 @@ app.put('/api/digests/:id/pin', requireAuth, async (req, res) => {
     if (e.http === 404) return res.status(404).json({ error: e.message });
     console.error('digest pin:', e);
     res.status(500).json({ error: 'Не удалось изменить закрепление' });
+  }
+});
+
+app.get('/api/digests/:id/images', requireAuth, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid id' });
+    const items = await listDigestImages(pool, id);
+    res.json({ items });
+  } catch (e) {
+    console.error('digest images list:', e);
+    res.status(500).json({ error: 'Не удалось загрузить вложения' });
+  }
+});
+
+const digestImageUpload = upload.single('image');
+app.post('/api/digests/:id/images', requireAuth, (req, res) => {
+  digestImageUpload(req, res, async err => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: FILE_TOO_LARGE_ERROR });
+      if (err.message === 'Only images') return res.status(400).json({ error: 'Допустимы только изображения (jpg, png, gif, webp, bmp, avif, ico, heic, heif, jfif)' });
+      if (err.message === 'Not allowed extension') return res.status(400).json({ error: 'Недопустимый тип файла' });
+      return res.status(400).json({ error: 'Недопустимый файл' });
+    }
+    if (!req.file) return res.status(400).json({ error: 'Файл обязателен' });
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id < 1) {
+      removeUpload(req.file);
+      return res.status(400).json({ error: 'Invalid id' });
+    }
+    try {
+      await convertPhoto(req.file);
+      const item = await addDigestImage(pool, id, `/uploads/${req.file.filename}`, req.file.originalname, req.file.size, req.user.id, req.user.role === 'admin');
+      await logAudit(req, 'digest.image.create', { id: item.id, digest_id: id, path: item.path });
+      res.json({ item });
+    } catch (e) {
+      removeUpload(req.file);
+      if (e.http === 400 || e.http === 403 || e.http === 404) return res.status(e.http).json({ error: e.message });
+      console.error('digest image upload:', e);
+      res.status(500).json({ error: 'Не удалось загрузить картинку' });
+    }
+  });
+});
+
+app.delete('/api/digests/images/:id', requireAuth, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid id' });
+    const item = await deleteDigestImage(pool, id, req.user.id, req.user.role === 'admin', safeUnlink);
+    await logAudit(req, 'digest.image.delete', { id, path: item.path });
+    res.json({ ok: true });
+  } catch (e) {
+    if (e.http === 400 || e.http === 403 || e.http === 404) return res.status(e.http).json({ error: e.message });
+    console.error('digest image delete:', e);
+    res.status(500).json({ error: 'Не удалось удалить вложение' });
+  }
+});
+
+app.post('/api/digests/:id/preview', requireAuth, (req, res) => {
+  digestImageUpload(req, res, async err => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: FILE_TOO_LARGE_ERROR });
+      if (err.message === 'Only images') return res.status(400).json({ error: 'Допустимы только изображения (jpg, png, gif, webp, bmp, avif, ico, heic, heif, jfif)' });
+      if (err.message === 'Not allowed extension') return res.status(400).json({ error: 'Недопустимый тип файла' });
+      return res.status(400).json({ error: 'Недопустимый файл' });
+    }
+    if (!req.file) return res.status(400).json({ error: 'Файл обязателен' });
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id < 1) {
+      removeUpload(req.file);
+      return res.status(400).json({ error: 'Invalid id' });
+    }
+    try {
+      await convertPhoto(req.file);
+      const path = `/uploads/${req.file.filename}`;
+      const { rows: oldRows } = await pool.query(
+        'SELECT preview_path FROM digests WHERE id = $1 AND ($2::boolean OR author_id = $3)',
+        [id, req.user.role === 'admin', req.user.id]
+      );
+      if (!oldRows.length) {
+        removeUpload(req.file);
+        return res.status(404).json({ error: 'Дайджест не найден или нет прав' });
+      }
+      const { rows } = await pool.query(
+        `UPDATE digests SET preview_path = $1, updated_at = now() WHERE id = $2 RETURNING id, preview_path`,
+        [path, id]
+      );
+      const old = oldRows[0].preview_path;
+      if (old && old !== path) safeUnlink(old);
+      await logAudit(req, 'digest.preview.set', { id, path });
+      res.json({ item: rows[0] });
+    } catch (e) {
+      removeUpload(req.file);
+      if (e.http === 400 || e.http === 403 || e.http === 404) return res.status(e.http).json({ error: e.message });
+      console.error('digest preview upload:', e);
+      res.status(500).json({ error: 'Не удалось установить превью' });
+    }
+  });
+});
+
+app.delete('/api/digests/:id/preview', requireAuth, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid id' });
+    const { rows } = await pool.query(
+      `SELECT preview_path FROM digests WHERE id = $1 AND ($2::boolean OR author_id = $3)`,
+      [id, req.user.role === 'admin', req.user.id]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Дайджест не найден или нет прав' });
+    const old = rows[0].preview_path;
+    await pool.query('UPDATE digests SET preview_path = NULL, updated_at = now() WHERE id = $1', [id]);
+    if (old) safeUnlink(old);
+    await logAudit(req, 'digest.preview.clear', { id, path: old });
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('digest preview clear:', e);
+    res.status(500).json({ error: 'Не удалось убрать превью' });
   }
 });
 
@@ -6618,6 +6751,7 @@ let lessonAiChecker = null;
 let feedbackWorker = null;
 let noteAiWorker = null;
 let faceScanWorker = null;
+let digestPublisher = null;
 
 function wakeFaceScanWorker() {
   if (faceScanWorker) faceScanWorker.notify();
@@ -14864,4 +14998,7 @@ try { await ensureFeedbacksTable(); } catch (err) { console.error('Feedbacks tab
   });
   faceScanWorker.start();
   console.log('Face scan worker started');
+  digestPublisher = createDigestPublisher({ pool, onDone: onDigestPublished });
+  digestPublisher.start();
+  console.log('Digest publisher started');
 })();

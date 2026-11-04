@@ -222,17 +222,70 @@ function renderLessons(rows) {
   }).join('');
 }
 
+let dashDigestItems = [];
+
 function renderDigest(rows) {
   const el = document.getElementById('dashDigest');
   if (!el) return;
+  dashDigestItems = rows;
   if (!rows.length) { el.innerHTML = '<div class="dash-empty">Сообщений нет</div>'; return; }
-  el.innerHTML = rows.map(d => `
-    <div class="digest-dash-item">
-      <div class="digest-dash-title">${esc(d.title)}</div>
-      <div class="digest-dash-body">${esc(d.body)}</div>
-      <div class="digest-dash-foot">${esc(d.author_name || '—')} · ${fmtShortIso(d.created_at)}</div>
-    </div>
-  `).join('');
+  el.innerHTML = rows.map(d => {
+    const preview = d.preview_path
+      ? '<img src="' + thumbSrc(d.preview_path) + '" class="digest-dash-preview" alt="превью">'
+      : '';
+    return '<div class="digest-dash-item" data-id="' + d.id + '">' +
+      preview +
+      '<div class="digest-dash-main">' +
+        '<div class="digest-dash-title">' + esc(d.title) + '</div>' +
+        '<div class="digest-dash-text">' + esc(d.body) + '</div>' +
+        '<div class="digest-dash-foot">' + esc(d.author_name || '—') + ' · ' + fmtShortIso(d.created_at) + '</div>' +
+        '<div class="digest-dash-actions">' +
+          '<button type="button" class="btn-xs" data-action="open-digest" data-id="' + d.id + '">Открыть</button>' +
+          '<a href="digest.html?id=' + d.id + '" class="btn-link btn-xs">Перейти →</a>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function digestViewImagesHtml(d) {
+  const images = Array.isArray(d.images) ? d.images : [];
+  if (!images.length) return '';
+  return '<div class="digest-view-images">' + images.map(function(img) {
+    return '<div class="digest-view-image"><img src="' + thumbSrc(img.path) + '" data-img="' + API + img.path + '" alt="' + esc(img.name || '') + '" loading="lazy" decoding="async"></div>';
+  }).join('') + '</div>';
+}
+
+function renderDigestView(d) {
+  const pinned = !!d.is_pinned;
+  const preview = d.preview_path ? '<img src="' + thumbSrc(d.preview_path) + '" data-img="' + API + d.preview_path + '" class="digest-view-preview" alt="превью">' : '';
+  const images = digestViewImagesHtml(d);
+  const body = linkifyTextHtml(d.body || '');
+  return '<div class="digest-view">' +
+    preview +
+    '<div class="digest-view-head">' +
+      '<h2 class="digest-view-title">' + esc(d.title) + '</h2>' +
+      (pinned ? '<span class="digest-badge">Закреплено</span>' : '') +
+    '</div>' +
+    '<div class="digest-view-meta">' + esc(d.author_name || '—') + ' · ' + fmtShortIso(d.created_at) + '</div>' +
+    '<div class="digest-view-body" style="white-space:pre-wrap;word-break:break-word">' + body + '</div>' +
+    images +
+  '</div>';
+}
+
+function openDigestView(id) {
+  const d = dashDigestItems.find(function(x) { return x.id === id; });
+  if (!d) return;
+  document.getElementById('digestViewTitle').textContent = esc(d.title);
+  document.getElementById('digestViewContent').innerHTML = renderDigestView(d);
+  document.getElementById('digestViewGo').href = 'digest.html?id=' + d.id;
+  document.getElementById('digestViewModal').classList.add('open');
+  renderIcons();
+}
+
+function closeDigestView() {
+  document.getElementById('digestViewModal').classList.remove('open');
+  document.getElementById('digestViewContent').innerHTML = '';
 }
 
 async function loadDigest() {
@@ -312,6 +365,24 @@ if (closeAllTasksBtn) closeAllTasksBtn.addEventListener('click', () => {
   currentPostTasks.forEach(t => dismissed.add(t.key));
   savePostTaskDismissed(dismissed);
   loadDashboard();
+});
+
+document.getElementById('digestViewClose').addEventListener('click', closeDigestView);
+document.getElementById('digestViewCloseBtn').addEventListener('click', closeDigestView);
+document.getElementById('digestViewModal').addEventListener('click', function(e) {
+  if (e.target === e.currentTarget) closeDigestView();
+});
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape' && document.getElementById('digestViewModal').classList.contains('open')) closeDigestView();
+});
+
+document.addEventListener('click', function(e) {
+  const btn = e.target.closest('[data-action="open-digest"]');
+  if (btn) {
+    e.preventDefault();
+    openDigestView(parseInt(btn.dataset.id, 10));
+    return;
+  }
 });
 
 (async () => {

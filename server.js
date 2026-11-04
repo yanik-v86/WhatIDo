@@ -362,6 +362,7 @@ const NOTIFY_TYPES = {
   'lesson.report': { label: 'Отчёт о занятии', hint: 'Тьютор сохранил отчёт о том, что прошли на занятии', icon: 'notebook-pen', level: 'info', enabled: true, admin: false },
   'lesson.ai.formatted': { label: 'Отчёт оформлен по шаблону', hint: 'ИИ привёл текст отчёта о занятии к деловому виду', icon: 'file-check', level: 'info', enabled: false, admin: false },
   'feedback.ai.ready': { label: 'Отзыв сгенерирован', hint: 'ИИ сформировал отзыв по результатам занятия', icon: 'message-square-heart', level: 'info', enabled: true, admin: false },
+  'feedback.ai.error': { label: 'Ошибка генерации отзыва', hint: 'ИИ не смог обработать отзыв после всех попыток', icon: 'message-square-x', level: 'warning', enabled: true, admin: false },
   'face.scan.done': { label: 'Найдены лица на фото', hint: 'Фоновая проверка нашла лица на загруженном фото. Сколько именно — в тексте уведомления', icon: 'scan-face', level: 'info', enabled: false, admin: false },
   'face.recognized': { label: 'Ученики распознаны на фото', hint: 'Фоновая проверка сопоставила лица с эталонами и назвала учеников', icon: 'user-round-check', level: 'info', enabled: true, admin: false },
   'face.scan.error': { label: 'Ошибка проверки лиц', hint: 'Сервис face-id недоступен или очередь проверки исчерпала попытки', icon: 'scan-search', level: 'warning', enabled: true, admin: false },
@@ -6966,8 +6967,26 @@ async function onFeedbackDone({ row, status, text, aiText, error }) {
   }).catch(() => {});
   if (status === 'done') {
     try {
-      const branchId = row.branch_id ?? null;
-      pushNotification('feedback.ai.ready', { id: row.id, resident: row.resident }, branchId).catch(() => {});
+      await pushNotification({
+        type: 'feedback.ai.ready',
+        title: `Отзыв сгенерирован: ${row.resident || row.group_name || 'занятие'}`,
+        body: String(text || aiText || '').slice(0, 300),
+        link: 'feedback.html',
+        target: { feedback_id: row.id, resident: row.resident || null },
+        branchId: row.branch_id,
+      });
+    } catch (e) {}
+  }
+  if (status === 'error') {
+    try {
+      await pushNotification({
+        type: 'feedback.ai.error',
+        title: `Не удалось сгенерировать отзыв: ${row.resident || row.group_name || 'занятие'}`,
+        body: String(error || 'Ошибка обработки').slice(0, 300),
+        link: 'feedback.html',
+        target: { feedback_id: row.id, resident: row.resident || null },
+        branchId: row.branch_id,
+      });
     } catch (e) {}
   }
 }

@@ -75,12 +75,14 @@
 
   function tzOffsetMinutes(instant) {
     try {
+      const d = new Date(instant);
       const parts = new Intl.DateTimeFormat('en-CA', {
-        timeZone: DateTime.tz, hour12: false, timeZoneName: 'shortOffset'
-      }).formatToParts(new Date(instant));
-      const m = /([+-])(\d{2}):(\d{2})/.exec(parts.find(p => p.type === 'timeZoneName')?.value || '');
-      if (!m) return 0;
-      return (m[1] === '+' ? 1 : -1) * (Number(m[2]) * 60 + Number(m[3]));
+        timeZone: DateTime.tz, year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+      }).formatToParts(d);
+      const get = name => Number(parts.find(p => p.type === name)?.value || 0);
+      const asUtc = new Date(Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second')));
+      return -Math.round((d.getTime() - asUtc.getTime()) / 60000);
     } catch { return 0; }
   }
 
@@ -379,7 +381,7 @@
     const m = document.getElementById('digestModal');
     if (!m || !m.classList.contains('open')) return;
     const active = document.activeElement;
-    if (!active || active.id !== 'digestBody') return;
+    if (!active || !m.contains(active)) return;
     const clip = e.clipboardData;
     if (!clip) return;
     const pasted = [];
@@ -548,7 +550,7 @@
     document.getElementById('digestPreviewRemove').addEventListener('click', removePreview);
     document.getElementById('digestImageAdd').addEventListener('click', addImages);
     document.getElementById('digestImageFile').addEventListener('change', addImages);
-    document.getElementById('digestBody').addEventListener('paste', digestPaste);
+    document.getElementById('digestModal').addEventListener('paste', digestPaste);
     const draftTitle = document.getElementById('digestTitle');
     const draftBody = document.getElementById('digestBody');
     const draftPinned = document.getElementById('digestPinned');
@@ -598,6 +600,23 @@
     bindPage();
     renderIcons();
     await loadDigests();
+    const params = new URLSearchParams(location.search);
+    const idParam = params.get('id');
+    if (idParam) {
+      const id = parseInt(idParam, 10);
+      if (Number.isInteger(id)) {
+        const d = digests.find(function(x) { return x.id === id; });
+        if (d) {
+          const admin = isAdmin();
+          const mine = currentUser && d.author_id === currentUser.id;
+          if (admin || mine) openDigestModal(d);
+          else {
+            const card = document.querySelector('[data-id="' + id + '"]');
+            if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); card.classList.add('digest-highlight'); setTimeout(function() { card.classList.remove('digest-highlight'); }, 1500); }
+          }
+        }
+      }
+    }
   }
 
   init();

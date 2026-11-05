@@ -9,6 +9,8 @@
   let previewRemoved = false;
   let previewFile = null;
   let digestImages = [];
+  let activeDigestId = null;
+  let digestNavObserver = null;
   const DRAFT_KEY = 'whatido:digest:draft';
 
   function draftPayload() {
@@ -206,6 +208,58 @@
       : (digests.length ? 'Сообщений: ' + digests.length : '');
   }
 
+  function digestNavItemHtml(d) {
+    const pinned = !!d.is_pinned;
+    return '<button type="button" class="digest-nav-item' + (pinned ? ' is-pinned' : '') + '" data-scroll="' + d.id + '">' +
+      '<span class="digest-nav-title">' + (pinned ? '<i data-lucide="pin"></i>' : '') + esc(d.title) + '</span>' +
+      '<span class="digest-nav-date">' + esc(fmtDateTimeY(d.published_at || d.created_at)) + '</span>' +
+    '</button>';
+  }
+
+  function setActiveDigestNav(id, scrollIntoView) {
+    activeDigestId = id;
+    const items = document.querySelectorAll('#digestNav [data-scroll]');
+    items.forEach(function(el) {
+      const on = Number(el.dataset.scroll) === id;
+      el.classList.toggle('active', on);
+      if (on && scrollIntoView) {
+        const box = el.parentElement;
+        if (box) {
+          const top = el.offsetTop - box.clientHeight / 2 + el.offsetHeight / 2;
+          box.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+        }
+      }
+    });
+  }
+
+  function observeDigestCards() {
+    if (digestNavObserver) { digestNavObserver.disconnect(); digestNavObserver = null; }
+    const cards = document.querySelectorAll('#digestList .digest-card');
+    if (!cards.length || typeof IntersectionObserver === 'undefined') return;
+    digestNavObserver = new IntersectionObserver(function(entries) {
+      const visible = entries.filter(function(e) { return e.isIntersecting; });
+      if (!visible.length) return;
+      visible.sort(function(a, b) { return a.boundingClientRect.top - b.boundingClientRect.top; });
+      setActiveDigestNav(Number(visible[0].target.dataset.id), false);
+    }, { rootMargin: '-15% 0px -65% 0px', threshold: 0 });
+    cards.forEach(function(c) { digestNavObserver.observe(c); });
+  }
+
+  function renderDigestNav(list) {
+    const el = document.getElementById('digestNav');
+    if (!el) return;
+    if (!list.length) {
+      if (digestNavObserver) { digestNavObserver.disconnect(); digestNavObserver = null; }
+      el.innerHTML = '<div class="digest-nav-empty">' + (digests.length ? 'Ничего не найдено' : 'Сообщений пока нет') + '</div>';
+      activeDigestId = null;
+      return;
+    }
+    el.innerHTML = list.map(digestNavItemHtml).join('');
+    const ids = list.map(function(d) { return d.id; });
+    setActiveDigestNav(ids.indexOf(activeDigestId) === -1 ? list[0].id : activeDigestId, false);
+    observeDigestCards();
+  }
+
   function renderDigests() {
     const el = document.getElementById('digestList');
     if (!el) return;
@@ -218,6 +272,7 @@
         '<p class="sub">Опубликуйте важное объявление — его увидят все тьюторы и админы.</p>' +
         (isAdmin() ? '<button type="button" class="btn-primary" data-action="new"><i data-lucide="plus"></i>Создать сообщение</button>' : '') +
         '</div>';
+      renderDigestNav([]);
       renderIcons();
       return;
     }
@@ -225,10 +280,12 @@
       el.innerHTML = '<div class="digest-empty"><i data-lucide="search-x"></i>' +
         '<p>Ничего не найдено</p>' +
         '<p class="sub">По запросу «' + esc(query.trim()) + '» сообщений нет</p></div>';
+      renderDigestNav([]);
       renderIcons();
       return;
     }
     el.innerHTML = list.map(digestCardHtml).join('');
+    renderDigestNav(list);
     renderIcons();
   }
 
@@ -238,6 +295,11 @@
     el.innerHTML = '<div class="digest-empty error"><i data-lucide="wifi-off"></i>' +
       '<p>Не удалось загрузить сообщения</p>' +
       '<button type="button" class="btn-primary ghost" data-action="reload">Повторить</button></div>';
+    const nav = document.getElementById('digestNav');
+    if (nav) {
+      if (digestNavObserver) { digestNavObserver.disconnect(); digestNavObserver = null; }
+      nav.innerHTML = '<div class="digest-nav-empty">Не удалось загрузить</div>';
+    }
     renderIcons();
   }
 
@@ -678,6 +740,18 @@
     document.getElementById('digestNewBtn').addEventListener('click', function() { openDigestModal(null); });
     const search = document.getElementById('digestSearch');
     if (search) search.addEventListener('input', function() { query = search.value; renderDigests(); });
+    document.addEventListener('click', function(e) {
+      const nav = e.target.closest('#digestNav [data-scroll]');
+      if (!nav) return;
+      const id = parseInt(nav.dataset.scroll, 10);
+      const card = document.querySelector('#digestList .digest-card[data-id="' + id + '"]');
+      if (!card) return;
+      setActiveDigestNav(id, true);
+      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      card.classList.add('digest-highlight');
+      clearTimeout(card._hlTimer);
+      card._hlTimer = setTimeout(function() { card.classList.remove('digest-highlight'); }, 1600);
+    });
     document.addEventListener('click', async function(e) {
       const actEl = e.target.closest('[data-action]');
       if (actEl) {
@@ -731,7 +805,7 @@
           if (admin || mine) openDigestModal(d);
           else {
             const card = document.querySelector('[data-page="digest"] .digest-card[data-id="' + id + '"]');
-            if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); card.classList.add('digest-highlight'); setTimeout(function() { card.classList.remove('digest-highlight'); }, 1500); }
+            if (card) { setActiveDigestNav(id, true); card.scrollIntoView({ behavior: 'smooth', block: 'center' }); card.classList.add('digest-highlight'); setTimeout(function() { card.classList.remove('digest-highlight'); }, 1500); }
           }
         }
       }

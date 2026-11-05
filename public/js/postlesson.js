@@ -119,16 +119,21 @@ function renderPostLessonTasks() {
     else if (t.overdue) { badgeCls = 'overdue'; badgeText = 'Просрочена'; barColor = '#ef4444'; }
     return `
     <div class="post-task ${allDone ? 'all-done' : ''} ${isOverdue ? 'overdue' : ''} ${isDismissed ? 'dismissed' : ''}" data-task-key="${esc(t.key)}" data-task-link="${esc(link)}">
+      <div class="post-task-body">
+        ${t.group_cover
+          ? `<button type="button" class="post-task-photo" data-img="${esc(API + t.group_cover)}" title="Открыть фото"><img src="${esc(thumbSrc(t.group_cover))}" alt="${esc(t.group_name)}" loading="lazy"></button>`
+          : `<div class="post-task-photo post-task-photo--empty" title="Нет фото"><i data-lucide="image"></i></div>`}
+        <div class="post-task-content">
+      <div class="post-task-progress">
+        <div class="post-task-progress-track"><div class="post-task-progress-bar" style="width:${pct}%;background:${barColor}"></div></div>
+        <span class="post-task-progress-count">${completed}/${steps2.length}</span>
+      </div>
       <div class="post-task-head">
         <div class="post-task-main">
           <div class="post-task-title">${esc(t.group_name)}<span class="post-task-date"> · ${esc(t.lesson_date)}</span></div>
           <div class="post-task-meta">${esc(t.lesson_time)}${t.tutor_name ? ' · ' + esc(t.tutor_name) : ''}</div>
         </div>
         <span class="post-task-badge ${badgeCls}">${badgeText}</span>
-      </div>
-      <div class="post-task-progress">
-        <div class="post-task-progress-track"><div class="post-task-progress-bar" style="width:${pct}%;background:${barColor}"></div></div>
-        <span class="post-task-progress-count">${completed}/${steps2.length}</span>
       </div>
       <div class="post-task-steps">
         ${steps2.map((s, i) => {
@@ -146,6 +151,8 @@ function renderPostLessonTasks() {
           ? `<button type="button" class="btn-xs post-task-restore" data-restore-task="${esc(t.key)}" title="Вернуть задачу">Вернуть в работу</button>`
           : `<button type="button" class="btn-xs post-task-close" data-close-task="${esc(t.key)}" title="Закрыть задачу">Закрыть задачу</button>`}
         <button type="button" class="btn-xs post-task-detail" data-detail-task="${esc(t.key)}" title="Подробнее">Подробнее</button>
+      </div>
+        </div>
       </div>
     </div>`;
   }).join('');
@@ -298,6 +305,8 @@ if (plList) {
     if (detailBtn) { e.stopPropagation(); openPostTaskDetail(detailBtn.dataset.detailTask); return; }
     const step = e.target.closest('[data-step-key]');
     if (step) { e.stopPropagation(); togglePostTaskStep(step.dataset.taskKey, step.dataset.stepKey); return; }
+    const photo = e.target.closest('.post-task-photo[data-img]');
+    if (photo) { e.stopPropagation(); showImg(photo.dataset.img); return; }
     const card = e.target.closest('.post-task[data-task-link]');
     if (card && card.dataset.taskLink) { window.location.href = card.dataset.taskLink; }
   });

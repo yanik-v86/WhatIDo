@@ -1038,6 +1038,33 @@ CREATE TABLE IF NOT EXISTS sidebar_items (
   CONSTRAINT sidebar_items_kind_check CHECK (kind IN ('item','divider','group'))
 );
 ALTER TABLE sidebar_items ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'item';
+
+CREATE TABLE IF NOT EXISTS post_lesson_task_states (
+  id SERIAL PRIMARY KEY,
+  user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  group_id INT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  lesson_date DATE NOT NULL,
+  step_key VARCHAR(50) NOT NULL,
+  is_done BOOLEAN NOT NULL DEFAULT false,
+  reason TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_id, group_id, lesson_date, step_key)
+);
+CREATE INDEX IF NOT EXISTS idx_post_lesson_task_states_user ON post_lesson_task_states(user_id);
+CREATE INDEX IF NOT EXISTS idx_post_lesson_task_states_group_date ON post_lesson_task_states(group_id, lesson_date);
+
+CREATE TABLE IF NOT EXISTS post_lesson_task_closures (
+  id SERIAL PRIMARY KEY,
+  user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  group_id INT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  lesson_date DATE NOT NULL,
+  closed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  close_reason TEXT NOT NULL DEFAULT '',
+  UNIQUE (user_id, group_id, lesson_date)
+);
+CREATE INDEX IF NOT EXISTS idx_post_lesson_task_closures_user ON post_lesson_task_closures(user_id);
+CREATE INDEX IF NOT EXISTS idx_post_lesson_task_closures_group_date ON post_lesson_task_closures(group_id, lesson_date);
 ALTER TABLE sidebar_items ALTER COLUMN page DROP NOT NULL;
 ALTER TABLE sidebar_items ALTER COLUMN label SET DEFAULT '';
 ALTER TABLE sidebar_items DROP CONSTRAINT IF EXISTS sidebar_items_kind_check;

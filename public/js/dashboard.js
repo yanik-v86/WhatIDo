@@ -123,43 +123,58 @@ function renderPhotos(rows) {
     </div>`).join('');
 }
 
-const POST_TASK_DISMISSED_KEY = 'dashboard.postLessonTasks.dismissed';
-const POST_TASK_STEPS_KEY = 'dashboard.postLessonTasks.stepOverrides';
-function getPostTaskDismissed() {
-  try { return new Set(JSON.parse(localStorage.getItem(POST_TASK_DISMISSED_KEY) || '[]')); } catch (e) { return new Set(); }
-}
-function savePostTaskDismissed(set) {
-  try { localStorage.setItem(POST_TASK_DISMISSED_KEY, JSON.stringify([...set])); } catch (e) {}
-}
-function getPostTaskStepOverrides() {
-  try { return JSON.parse(localStorage.getItem(POST_TASK_STEPS_KEY) || '{}') || {}; } catch (e) { return {}; }
-}
-function savePostTaskStepOverrides(obj) {
-  try { localStorage.setItem(POST_TASK_STEPS_KEY, JSON.stringify(obj || {})); } catch (e) {}
-}
-function togglePostTaskStep(taskKey, stepKey) {
-  const overrides = getPostTaskStepOverrides();
-  if (!overrides[taskKey]) overrides[taskKey] = {};
-  overrides[taskKey][stepKey] = !overrides[taskKey][stepKey];
-  if (!overrides[taskKey][stepKey]) delete overrides[taskKey][stepKey];
-  if (!Object.keys(overrides[taskKey]).length) delete overrides[taskKey];
-  savePostTaskStepOverrides(overrides);
+async function saveStepState(taskKey, stepKey, isDone, reason) {
+  const p = parseTaskKey(taskKey);
+  if (!p) return;
+  const res = await fetch(`${API}/api/post-lesson-tasks/step`, {
+    method: 'POST',
+    headers: { ...hdr(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ group_id: p.groupId, lesson_date: p.lessonDate, step_key: stepKey, is_done: isDone, reason }),
+  });
+  if (!res.ok) throw new Error('Не удалось сохранить шаг');
   loadDashboard();
 }
-function dismissPostTask(key) {
-  const dismissed = getPostTaskDismissed();
-  dismissed.add(key);
-  savePostTaskDismissed(dismissed);
+
+async function closeTaskWithReason(taskKey, closeReason) {
+  const p = parseTaskKey(taskKey);
+  if (!p) return;
+  const res = await fetch(`${API}/api/post-lesson-tasks/close`, {
+    method: 'POST',
+    headers: { ...hdr(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ group_id: p.groupId, lesson_date: p.lessonDate, close_reason: closeReason }),
+  });
+  if (!res.ok) throw new Error('Не удалось закрыть задачу');
   loadDashboard();
 }
+
+async function reopenTask(taskKey) {
+  const p = parseTaskKey(taskKey);
+  if (!p) return;
+  const res = await fetch(`${API}/api/post-lesson-tasks/close`, {
+    method: 'DELETE',
+    headers: { ...hdr(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ group_id: p.groupId, lesson_date: p.lessonDate }),
+  });
+  if (!res.ok) throw new Error('Не удалось вернуть задачу');
+  loadDashboard();
+}
+
+function parseTaskKey(key) {
+  const idx = key.lastIndexOf('|');
+  if (idx <= 0) return null;
+  const groupId = parseInt(key.slice(0, idx), 10);
+  const lessonDate = key.slice(idx + 1);
+  if (!groupId || !/^\d{4}-\d{2}-\d{2}$/.test(lessonDate)) return null;
+  return { groupId, lessonDate };
+}
+
 let currentPostTasks = [];
 
 function renderPostLessonTasks(rows) {
   const el = document.getElementById('postLessonTasks');
   const summary = document.getElementById('postLessonTasksSummary');
   if (!el) return;
-  const dismissed = getPostTaskDismissed();
-  const visible = (rows || []).filter(t => !dismissed.has(t.key));
+  const visible = (rows || []).filter(t => !t.closed);
   currentPostTasks = visible;
   if (!visible.length) {
     el.innerHTML = '<div class="dash-empty">Нет задач после занятий</div>';
@@ -169,20 +184,18 @@ function renderPostLessonTasks(rows) {
   const pendingCount = visible.filter(t => !t.all_done).length;
   const overdueCount = visible.filter(t => t.overdue && !t.all_done).length;
   if (summary) summary.textContent = `Невыполненных: ${pendingCount} · просроченных: ${overdueCount}`;
-  const overrides = getPostTaskStepOverrides();
   el.innerHTML = visible.map(t => {
-    const taskOverride = overrides[t.key] || {};
-    const steps = t.steps.map(s => ({ ...s, done: s.done || !!taskOverride[s.key] }));
+    const steps = t.steps;
     const completed = steps.filter(s => s.done).length;
     const allDone = completed === steps.length;
     const nextIdx = steps.findIndex(s => !s.done);
     const link = steps[nextIdx >= 0 ? nextIdx : 0].link;
     return `
-    <div class="post-task ${allDone ? 'all-done' : ''} ${t.overdue && !allDone ? 'overdue' : ''}" data-task-key="${esc(t.key)}" data-task-link="${esc(link)}" style="cursor:pointer">
+    <div class="post-task ${allDone ? 'all-done' : ''} ${t.overdue && !allDone ? 'overdue' : ''} ${t.closed ? 'dismissed' : ''}" data-task-key="${esc(t.key)}" data-task-link="${esc(link)}" style="cursor:pointer">
       <div class="post-task-head">
         <div>
           <div class="post-task-title">${esc(t.group_name)} · ${esc(t.lesson_date)}</div>
-          <div class="post-task-meta">${esc(t.lesson_time)}${t.tutor_name ? ' · ' + esc(t.tutor_name) : ''}${t.overdue && !allDone ? ' · долг' : ''}</div>
+          <div class="post-task-meta">${esc(t.lesson_time)}${t.tutor_name ? ' · ' + esc(t.tutor_name) : ''}${t.overdue && !allDone ? ' · долг' : ''}${t.closed && t.close_reason ? ' · ' + esc(t.close_reason) : ''}</div>
         </div>
         <span class="top-count">${completed}/${steps.length}</span>
       </div>
@@ -192,12 +205,15 @@ function renderPostLessonTasks(rows) {
           const title = related.length
             ? 'Короткие сообщения найдены, но не засчитаны: ' + related.map(r => r.resident + ' (' + r.lesson_date + (r.reason === 'date' ? ', другая дата' : ', другой автор') + ')').join('; ')
             : 'Нажмите, чтобы переключить статус';
-          return `<span class="post-task-step ${s.done ? 'done' : ''} ${i === nextIdx ? 'next' : ''} ${(!s.done && related.length) ? 'warn' : ''}" data-task-key="${esc(t.key)}" data-step-key="${esc(s.key)}" style="cursor:pointer" title="${esc(title)}">${s.done ? '✓' : (related.length ? '⚠' : '○')} ${esc(s.label)}${related.length ? ' (' + related.length + ')' : ''}</span>`;
+          const reason = s.reason ? ' · причина: ' + esc(s.reason) : '';
+          return `<span class="post-task-step ${s.done ? 'done' : ''} ${i === nextIdx ? 'next' : ''} ${(!s.done && related.length) ? 'warn' : ''}" data-task-key="${esc(t.key)}" data-step-key="${esc(s.key)}" style="cursor:pointer" title="${esc(title)}${reason}">${s.done ? '✓' : (related.length ? '⚠' : '○')} ${esc(s.label)}${related.length ? ' (' + related.length + ')' : ''}</span>`;
         }).join('')}
       </div>
       ${t.shorts_related && t.shorts_related.length ? `<div class="post-task-hint">⚠ Короткие сообщения найдены (${t.shorts_related.length}), но не засчитаны: ${t.shorts_related.map(r => esc(r.resident) + ' — ' + esc(r.lesson_date) + (r.reason === 'date' ? ' (другая дата)' : ' (другой автор)')).join(', ')}. Проверьте дату и автора.</div>` : ''}
       <div class="post-task-actions">
-        <button type="button" class="btn-xs post-task-close" data-close-task="${esc(t.key)}" title="Закрыть задачу">Закрыть</button>
+        ${t.closed
+          ? `<button type="button" class="btn-xs post-task-restore" data-restore-task="${esc(t.key)}" title="Вернуть задачу">Вернуть</button>`
+          : `<button type="button" class="btn-xs post-task-close" data-close-task="${esc(t.key)}" title="Закрыть задачу">Закрыть</button>`}
       </div>
     </div>`;
   }).join('');
@@ -332,17 +348,33 @@ document.addEventListener('click', e => {
 
 const postTasksContainer = document.getElementById('postLessonTasks');
 if (postTasksContainer) {
-  postTasksContainer.addEventListener('click', (e) => {
+  postTasksContainer.addEventListener('click', async (e) => {
     const closeBtn = e.target.closest('[data-close-task]');
     if (closeBtn) {
       e.stopPropagation();
-      dismissPostTask(closeBtn.dataset.closeTask);
+      const t = currentPostTasks.find(x => x.key === closeBtn.dataset.closeTask);
+      let reason = '';
+      if (t && !t.all_done) reason = prompt('Укажите причину закрытия задачи:') || '';
+      try { await closeTaskWithReason(closeBtn.dataset.closeTask, reason); } catch (err) { showToast(err.message); }
+      return;
+    }
+    const restoreBtn = e.target.closest('[data-restore-task]');
+    if (restoreBtn) {
+      e.stopPropagation();
+      try { await reopenTask(restoreBtn.dataset.restoreTask); } catch (err) { showToast(err.message); }
       return;
     }
     const step = e.target.closest('[data-step-key]');
     if (step) {
       e.stopPropagation();
-      togglePostTaskStep(step.dataset.taskKey, step.dataset.stepKey);
+      const t = currentPostTasks.find(x => x.key === step.dataset.taskKey);
+      const s = t && t.steps.find(x => x.key === step.dataset.stepKey);
+      if (s && s.done) {
+        try { await saveStepState(step.dataset.taskKey, step.dataset.stepKey, false, ''); } catch (err) { showToast(err.message); }
+        return;
+      }
+      const reason = prompt('Укажите причину закрытия шага:') || '';
+      try { await saveStepState(step.dataset.taskKey, step.dataset.stepKey, true, reason); } catch (err) { showToast(err.message); }
       return;
     }
     const card = e.target.closest('.post-task[data-task-link]');
@@ -353,18 +385,19 @@ if (postTasksContainer) {
 }
 
 const closeDoneTasksBtn = document.getElementById('closeDoneTasksBtn');
-if (closeDoneTasksBtn) closeDoneTasksBtn.addEventListener('click', () => {
-  const dismissed = getPostTaskDismissed();
-  currentPostTasks.filter(t => t.all_done).forEach(t => dismissed.add(t.key));
-  savePostTaskDismissed(dismissed);
-  loadDashboard();
+if (closeDoneTasksBtn) closeDoneTasksBtn.addEventListener('click', async () => {
+  for (const t of currentPostTasks.filter(x => x.all_done)) {
+    try { await closeTaskWithReason(t.key, ''); } catch { /* ignore */ }
+  }
 });
 const closeAllTasksBtn = document.getElementById('closeAllTasksBtn');
-if (closeAllTasksBtn) closeAllTasksBtn.addEventListener('click', () => {
-  const dismissed = getPostTaskDismissed();
-  currentPostTasks.forEach(t => dismissed.add(t.key));
-  savePostTaskDismissed(dismissed);
-  loadDashboard();
+if (closeAllTasksBtn) closeAllTasksBtn.addEventListener('click', async () => {
+  for (const t of currentPostTasks) {
+    if (!t.all_done) {
+      const reason = prompt('Укажите причину закрытия задачи:') || '';
+      try { await closeTaskWithReason(t.key, reason); } catch { /* ignore */ }
+    }
+  }
 });
 
 document.getElementById('digestViewClose').addEventListener('click', closeDigestView);

@@ -153,6 +153,17 @@
     </div>
   </div>
 </div>
+<div class="modal-overlay" id="plReasonModal">
+  <div class="edit-modal" style="max-width:520px;width:min(92vw,520px)">
+    <h3 id="plReasonTitle" style="margin:0 0 10px 0">Укажите причину</h3>
+    <p id="plReasonSub" style="font-size:13px;color:var(--muted);margin-bottom:12px"></p>
+    <textarea id="plReasonText" rows="4" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font:inherit;resize:vertical"></textarea>
+    <div class="actions" style="justify-content:flex-end;gap:8px;margin-top:12px">
+      <button type="button" class="cancel" id="plReasonCancel">Отмена</button>
+      <button type="button" class="btn" id="plReasonSave">Сохранить</button>
+    </div>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 <div class="modal-overlay" id="imgModal">
   <img id="imgModalSrc" alt="">

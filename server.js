@@ -116,6 +116,7 @@ const {
 } = require('./lib/achievements');
 const { ensureSidebarItemsTable, listSidebarItems, normalizeSidebarPayload } = require('./lib/sidebar');
 const { ensureDigestTable, listDigests, createDigest, updateDigest, softDeleteDigest, restoreDigest, deleteDigestPermanent, toggleDigestPin, listDigestImages, addDigestImage, deleteDigestImage, publishDueDigests } = require('./lib/digest');
+const { parseTaskKey, getTaskStates, getClosures, saveStepState, closeTask, reopenTask, ensurePostLessonTaskTables } = require('./lib/post-lesson-tasks');
 
 const https = require('https');
 const path = require('path');
@@ -12283,6 +12284,8 @@ async function buildPostLessonTasks(user, days) {
   if (!candidates.length) return [];
   const groupIds = [...new Set(candidates.map(c => c.g.id))];
   const dateList = [...new Set(candidates.map(c => c.date))];
+  const taskStates = await getTaskStates(pool, user.id, groupIds, dateList);
+  const closures = await getClosures(pool, user.id, groupIds, dateList);
   const reportSet = new Set();
   const reportMap = new Map();
   const { rows: reportRows } = await pool.query(
@@ -12373,9 +12376,10 @@ async function buildPostLessonTasks(user, days) {
   const coverByGroup = new Map(coverRows.map(r => [r.group_id, r.photo_path]));
   const tasks = candidates.map(({ g, date }) => {
     const key = g.id + '|' + date;
-    const reportDone = reportSet.has(key);
-    const shortsDone = shortsSet.has(key);
-    const feedbackDone = feedbackSet.has(key);
+    const saved = taskStates.get(key) || {};
+    const reportDone = reportSet.has(key) || (!!saved.report && saved.report.is_done);
+    const shortsDone = shortsSet.has(key) || (!!saved.shorts && saved.shorts.is_done);
+    const feedbackDone = feedbackSet.has(key) || (!!saved.feedback && saved.feedback.is_done);
     const reportBasis = reportMap.get(key) || [];
     const shortsBasis = shortsMap.get(key) || [];
     const feedbackBasis = feedbackMap.get(key) || [];
@@ -12400,9 +12404,9 @@ async function buildPostLessonTasks(user, days) {
         reason: sm.d !== date ? 'date' : 'author',
       }));
     const steps = [
-      { key: 'report', label: 'Отчёт о занятии', done: reportDone, link: '/lessons.html', basis: reportBasis },
-      { key: 'shorts', label: 'Короткие сообщения', done: shortsDone, link: '/shorts.html', basis: shortsBasis, related: shortsRelated },
-      { key: 'feedback', label: 'Обратная связь', done: feedbackDone, link: '/feedback.html', basis: feedbackBasis },
+      { key: 'report', label: 'Отчёт о занятии', done: reportDone, link: '/lessons.html', basis: reportBasis, reason: (saved.report && saved.report.reason) || '' },
+      { key: 'shorts', label: 'Короткие сообщения', done: shortsDone, link: '/shorts.html', basis: shortsBasis, related: shortsRelated, reason: (saved.shorts && saved.shorts.reason) || '' },
+      { key: 'feedback', label: 'Обратная связь', done: feedbackDone, link: '/feedback.html', basis: feedbackBasis, reason: (saved.feedback && saved.feedback.reason) || '' },
     ];
     const completed = steps.filter(x => x.done).length;
     return {
@@ -12419,6 +12423,8 @@ async function buildPostLessonTasks(user, days) {
       total: 3,
       overdue: date < today,
       all_done: completed === 3,
+      closed: !!closures.keys.has(key),
+      close_reason: closures.reasons.get(key) || '',
       shorts_related: shortsRelated,
     };
   });
@@ -12439,6 +12445,67 @@ app.get('/api/post-lesson-tasks', apiLimiter, requireAuth, async (req, res) => {
   } catch (e) {
     console.error('post-lesson-tasks:', e);
     res.status(500).json({ error: 'Не удалось получить задачи' });
+  }
+});
+
+function parsePostLessonBody(body) {
+  const groupId = parseInt(body && body.group_id, 10);
+  const lessonDate = String(body && body.lesson_date || '');
+  if (!groupId || !/^\d{4}-\d{2}-\d{2}$/.test(lessonDate)) throw new Error('Неверная группа или дата');
+  return { groupId, lessonDate };
+}
+
+app.post('/api/post-lesson-tasks/step', apiLimiter, requireAuth, async (req, res) => {
+  try {
+    const parsed = parsePostLessonBody(req.body);
+    const stepKey = String(req.body && req.body.step_key || '');
+    if (!['report', 'shorts', 'feedback'].includes(stepKey)) throw new Error('Неверный шаг');
+    const isDone = req.body && req.body.is_done === true;
+    const reason = String(req.body && req.body.reason || '').trim();
+    await saveStepState(pool, {
+      userId: req.user.id,
+      groupId: parsed.groupId,
+      lessonDate: parsed.lessonDate,
+      stepKey,
+      isDone,
+      reason,
+    });
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('post-lesson-tasks/step:', e);
+    res.status(400).json({ error: e.message || 'Не удалось сохранить шаг' });
+  }
+});
+
+app.post('/api/post-lesson-tasks/close', apiLimiter, requireAuth, async (req, res) => {
+  try {
+    const parsed = parsePostLessonBody(req.body);
+    const closeReason = String(req.body && req.body.close_reason || '').trim();
+    await closeTask(pool, {
+      userId: req.user.id,
+      groupId: parsed.groupId,
+      lessonDate: parsed.lessonDate,
+      closeReason,
+    });
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('post-lesson-tasks/close:', e);
+    res.status(400).json({ error: e.message || 'Не удалось закрыть задачу' });
+  }
+});
+
+app.delete('/api/post-lesson-tasks/close', apiLimiter, requireAuth, async (req, res) => {
+  try {
+    const parsed = parsePostLessonBody(req.body);
+    await reopenTask(pool, {
+      userId: req.user.id,
+      groupId: parsed.groupId,
+      lessonDate: parsed.lessonDate,
+    });
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('post-lesson-tasks/close delete:', e);
+    res.status(400).json({ error: e.message || 'Не удалось вернуть задачу' });
   }
 });
 
@@ -14999,6 +15066,7 @@ if (fs.existsSync(certPath) && fs.existsSync(keyPath)) {
   try { await ensureStudentWorkMarksTable(); } catch (err) { console.error('Student work marks table:', err); }
 try { await ensureFeedbacksTable(); } catch (err) { console.error('Feedbacks table:', err); }
   try { await ensureBrokenImagesTable(); } catch (err) { console.error('Broken images table:', err); }
+  try { await ensurePostLessonTaskTables(pool); } catch (err) { console.error('Post lesson task tables:', err); }
   try { await purgeOldNotifications(); } catch (err) { console.error('Notifications purge:', err); }
   setInterval(() => { purgeOldNotifications().catch(err => console.error('Notifications purge:', err)); }, 60 * 60 * 1000).unref();
   try { await purgeOldChat(); } catch (err) { console.error('Chat purge:', err); }

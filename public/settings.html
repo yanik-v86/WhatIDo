@@ -323,9 +323,30 @@
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
             <span class="hint" id="faceBrokenStatus">Проверка: загрузка...</span>
             <button type="button" class="btn-primary ghost" id="faceBrokenScanBtn"><i data-lucide="scan"></i> Проверить сейчас</button>
-            <button type="button" class="btn-danger ghost" id="faceBrokenCleanupBtn"><i data-lucide="trash-2"></i> Удалить все битые ссылки</button>
+            <button type="button" class="btn-danger ghost" id="faceBrokenCleanupBtn"><i data-lucide="trash-2"></i> Удалить битые ссылки</button>
           </div>
           <span class="hint" id="faceBrokenHint">Битые ссылки можно также удалять по одной на странице ученика во вкладке «Лица»</span>
+        </div>
+      </div>
+
+      <div class="modal-overlay" id="faceBrokenCleanupModal">
+        <div class="edit-modal" style="max-width:720px">
+          <h3 id="faceBrokenCleanupTitle">Удаление битых ссылок на фото лиц</h3>
+          <div class="settings-field">
+            <label>Отметьте ссылки, которые нужно удалить из базы. Снимите галочку с фотографий, которые оставить. Файлы уже отсутствуют в хранилище — остаются только мёртвые ссылки.</label>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+            <button type="button" class="btn-primary ghost" id="faceBrokenSelectAllBtn"><i data-lucide="check-square"></i> Выбрать всё</button>
+            <button type="button" class="btn-primary ghost" id="faceBrokenSelectNoneBtn"><i data-lucide="minimize-2"></i> Снять всё</button>
+            <span class="hint" id="faceBrokenSelectCount">Выбрано: 0</span>
+          </div>
+          <div class="face-broken-list" id="faceBrokenList">
+            <div class="face-broken-empty hint">Загрузка списка битых ссылок...</div>
+          </div>
+          <div class="actions" style="flex-wrap:wrap;margin-top:8px">
+            <button class="btn-danger" id="faceBrokenDeleteBtn" type="button">Удалить выбранное (<span id="faceBrokenDeleteCount">0</span>)</button>
+            <button class="btn-primary ghost" id="faceBrokenCancelBtn" type="button">Отмена</button>
+          </div>
         </div>
       </div>
 

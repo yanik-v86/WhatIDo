@@ -874,7 +874,8 @@ document.getElementById('aiProfilesList').addEventListener('click', e => {
 
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
-    if (document.getElementById('bkCountsModal').classList.contains('open')) closeBackupCountsModal();
+    if (document.getElementById('faceBrokenCleanupModal')?.classList.contains('open')) closeFaceBrokenCleanupModal();
+    else if (document.getElementById('bkCountsModal').classList.contains('open')) closeBackupCountsModal();
     else if (document.getElementById('aiProfileModal').classList.contains('open')) closeAiProfileForm();
   }
 });
@@ -1456,6 +1457,15 @@ const faceBrokenScanBtn = document.getElementById('faceBrokenScanBtn');
 const faceBrokenCleanupBtn = document.getElementById('faceBrokenCleanupBtn');
 const faceBrokenStatus = document.getElementById('faceBrokenStatus');
 const faceBrokenHint = document.getElementById('faceBrokenHint');
+const faceBrokenCleanupModal = document.getElementById('faceBrokenCleanupModal');
+const faceBrokenList = document.getElementById('faceBrokenList');
+const faceBrokenSelectAllBtn = document.getElementById('faceBrokenSelectAllBtn');
+const faceBrokenSelectNoneBtn = document.getElementById('faceBrokenSelectNoneBtn');
+const faceBrokenSelectCount = document.getElementById('faceBrokenSelectCount');
+const faceBrokenDeleteBtn = document.getElementById('faceBrokenDeleteBtn');
+const faceBrokenDeleteCount = document.getElementById('faceBrokenDeleteCount');
+const faceBrokenCancelBtn = document.getElementById('faceBrokenCancelBtn');
+let faceBrokenItems = [];
 
 async function loadFaceBrokenStatus() {
   if (!faceBrokenStatus) return;
@@ -1488,19 +1498,113 @@ if (faceBrokenScanBtn) faceBrokenScanBtn.addEventListener('click', async () => {
 });
 
 if (faceBrokenCleanupBtn) faceBrokenCleanupBtn.addEventListener('click', async () => {
-  if (!confirm('Удалить все битые ссылки на фото лиц (эталоны и найденные лица) из базы? Файлы уже удалены, ссылки остаются мёртвыми.')) return;
-  faceBrokenCleanupBtn.disabled = true;
-  if (faceBrokenStatus) faceBrokenStatus.textContent = 'Очистка...';
+  await openFaceBrokenCleanupModal();
+});
+
+async function openFaceBrokenCleanupModal() {
+  if (!faceBrokenCleanupModal || !faceBrokenList) return;
+  faceBrokenList.innerHTML = '<div class="face-broken-empty hint">Загрузка списка битых ссылок...</div>';
+  faceBrokenCleanupModal.classList.add('open');
   try {
-    const res = await fetch(`${API}/api/faces/broken/cleanup-all`, { method: 'POST', headers: hdrJson() });
+    const res = await fetch(`${API}/api/faces/broken/all?limit=5000`, { headers: hdr() });
+    if (!res.ok) throw new Error('load failed');
+    const d = await res.json();
+    faceBrokenItems = (d.broken || []).map(b => ({ table: b.table, id: b.id, photo_path: b.photo_path || '', student_id: b.student_id, student_name: b.student_name || null }));
+    renderFaceBrokenList();
+  } catch {
+    faceBrokenList.innerHTML = '<div class="face-broken-empty hint">Ошибка загрузки списка битых ссылок</div>';
+  }
+}
+
+function closeFaceBrokenCleanupModal() {
+  if (!faceBrokenCleanupModal) return;
+  faceBrokenCleanupModal.classList.remove('open');
+  faceBrokenItems = [];
+  faceBrokenList.innerHTML = '';
+}
+
+function renderFaceBrokenList() {
+  if (!faceBrokenList) return;
+  if (!faceBrokenItems.length) {
+    faceBrokenList.innerHTML = '<div class="face-broken-empty hint">Битых ссылок не найдено</div>';
+    updateFaceBrokenCount();
+    return;
+  }
+  faceBrokenList.innerHTML = faceBrokenItems.map(item => {
+    const tableLabel = item.table === 'student_face_refs' ? 'эталон лица' : 'найденное лицо';
+    const name = esc(item.student_name || 'Удалённый ученик');
+    const path = esc(item.photo_path || '');
+    return `
+      <div class="face-broken-item">
+        <label class="face-broken-row">
+          <input type="checkbox" class="face-broken-cb" data-table="${esc(item.table)}" data-id="${item.id}" checked>
+          <span class="face-broken-info">
+            <span class="face-broken-student">${name}</span>
+            <span class="face-broken-path">${path}</span>
+            <span class="face-broken-table">${esc(tableLabel)}</span>
+          </span>
+        </label>
+      </div>
+    `;
+  }).join('');
+  if (typeof renderIcons === 'function') renderIcons();
+  bindFaceBrokenCheckboxes();
+  updateFaceBrokenCount();
+}
+
+function bindFaceBrokenCheckboxes() {
+  if (!faceBrokenList) return;
+  faceBrokenList.querySelectorAll('.face-broken-cb').forEach(cb => {
+    cb.addEventListener('change', updateFaceBrokenCount);
+  });
+}
+
+function updateFaceBrokenCount() {
+  if (!faceBrokenList || !faceBrokenSelectCount || !faceBrokenDeleteCount) return;
+  const cbs = faceBrokenList.querySelectorAll('.face-broken-cb');
+  const checked = faceBrokenList.querySelectorAll('.face-broken-cb:checked').length;
+  if (faceBrokenSelectCount) faceBrokenSelectCount.textContent = `Выбрано: ${checked} из ${cbs.length}`;
+  if (faceBrokenDeleteCount) faceBrokenDeleteCount.textContent = checked;
+  if (faceBrokenDeleteBtn) faceBrokenDeleteBtn.disabled = checked === 0;
+}
+
+if (faceBrokenSelectAllBtn) faceBrokenSelectAllBtn.addEventListener('click', () => {
+  if (!faceBrokenList) return;
+  faceBrokenList.querySelectorAll('.face-broken-cb').forEach(cb => { cb.checked = true; });
+  updateFaceBrokenCount();
+});
+
+if (faceBrokenSelectNoneBtn) faceBrokenSelectNoneBtn.addEventListener('click', () => {
+  if (!faceBrokenList) return;
+  faceBrokenList.querySelectorAll('.face-broken-cb').forEach(cb => { cb.checked = false; });
+  updateFaceBrokenCount();
+});
+
+if (faceBrokenCancelBtn) faceBrokenCancelBtn.addEventListener('click', closeFaceBrokenCleanupModal);
+
+if (faceBrokenCleanupModal) faceBrokenCleanupModal.addEventListener('click', e => {
+  if (e.target === e.currentTarget) closeFaceBrokenCleanupModal();
+});
+
+if (faceBrokenDeleteBtn) faceBrokenDeleteBtn.addEventListener('click', async () => {
+  if (!faceBrokenList) return;
+  const selected = [];
+  faceBrokenList.querySelectorAll('.face-broken-cb:checked').forEach(cb => {
+    selected.push({ table: cb.dataset.table, id: parseInt(cb.dataset.id, 10) });
+  });
+  if (!selected.length) return;
+  faceBrokenDeleteBtn.disabled = true;
+  try {
+    const res = await fetch(`${API}/api/faces/broken/cleanup-all`, { method: 'POST', headers: hdrJson(), body: JSON.stringify({ ids: selected }) });
     const d = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(d.error || 'cleanup failed');
     showToast(`Удалено битых ссылок: ${d.deleted || 0} из ${d.total || 0}`);
+    closeFaceBrokenCleanupModal();
     loadFaceBrokenStatus();
   } catch {
-    showError('Не удалось удалить битые ссылки');
+    showError('Не удалось удалить выбранные битые ссылки');
   } finally {
-    faceBrokenCleanupBtn.disabled = false;
+    faceBrokenDeleteBtn.disabled = false;
   }
 });
 

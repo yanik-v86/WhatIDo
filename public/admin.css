@@ -712,7 +712,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 .dash-empty{color:var(--muted);font-size:.82rem;padding:8px 0}
 .dash-link-row{margin-top:2px;text-align:right}
 .dash-link-row a{color:var(--accent);text-decoration:none;font-size:.8rem;font-weight:600}
-.dash-link-row a:hover{text-decoration:underline}
+.dash-link-row a:hover{text-decoration:none}
 .chart{display:flex;align-items:flex-end;gap:6px;height:150px}
 .bar-col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:6px;min-width:0}
 .bar{width:100%;max-width:28px;background:var(--accent);opacity:.35;border-radius:4px 4px 0 0;min-height:2px;transition:opacity .15s}

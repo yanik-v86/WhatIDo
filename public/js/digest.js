@@ -11,6 +11,7 @@
   let digestImages = [];
   let activeDigestId = null;
   let digestNavObserver = null;
+  let deletedMode = false;
   const DRAFT_KEY = 'whatido:digest:draft';
 
   function draftPayload() {
@@ -122,15 +123,20 @@
     const mine = currentUser && d.author_id === currentUser.id;
     const canEdit = admin || mine;
     const pinned = !!d.is_pinned;
+    const deleted = !!d.deleted_at;
     const nowTs = Date.now();
     const postFuture = d.post_at && new Date(d.post_at).getTime() > nowTs;
     const hidden = d.hide_at && new Date(d.hide_at) <= nowTs;
 
     const badges = [];
-    if (pinned) badges.push('<span class="digest-badge"><i data-lucide="pin"></i>Закреплено</span>');
-    if (postFuture) badges.push('<span class="digest-badge scheduled"><i data-lucide="clock"></i>Запланировано на ' + esc(fmtDateTimeY(d.post_at)) + '</span>');
-    if (hidden) badges.push('<span class="digest-badge dim"><i data-lucide="eye-off"></i>Скрыто</span>');
-    else if (d.hide_at) badges.push('<span class="digest-badge dim"><i data-lucide="clock"></i>Скроется ' + esc(fmtDateTimeY(d.hide_at)) + '</span>');
+    if (deleted) {
+      badges.push('<span class="digest-badge deleted"><i data-lucide="trash-2"></i>Удалено</span>');
+    } else {
+      if (pinned) badges.push('<span class="digest-badge"><i data-lucide="pin"></i>Закреплено</span>');
+      if (postFuture) badges.push('<span class="digest-badge scheduled"><i data-lucide="clock"></i>Запланировано на ' + esc(fmtDateTimeY(d.post_at)) + '</span>');
+      if (hidden) badges.push('<span class="digest-badge dim"><i data-lucide="eye-off"></i>Скрыто</span>');
+      else if (d.hide_at) badges.push('<span class="digest-badge dim"><i data-lucide="clock"></i>Скроется ' + esc(fmtDateTimeY(d.hide_at)) + '</span>');
+    }
 
     const cover = d.preview_path
       ? '<div class="digest-cover"><button type="button" data-img="' + esc(d.preview_path) + '" title="Открыть обложку"><img src="' + esc(thumbSrc(d.preview_path)) + '" alt="' + esc(d.title) + '" loading="lazy" decoding="async"></button></div>'
@@ -149,12 +155,17 @@
     }
 
     const actions = [];
-    if (admin) {
-      actions.push('<button type="button" class="digest-act' + (pinned ? ' is-pinned' : '') + '" data-action="pin" data-id="' + d.id + '" data-pin="' + (pinned ? '0' : '1') + '"><i data-lucide="pin"></i>' + (pinned ? 'Открепить' : 'Закрепить') + '</button>');
-    }
-    if (canEdit) {
-      actions.push('<button type="button" class="digest-act" data-action="edit" data-id="' + d.id + '"><i data-lucide="pencil"></i>Изменить</button>');
-      actions.push('<button type="button" class="digest-act danger" data-action="delete" data-id="' + d.id + '"><i data-lucide="trash-2"></i>Удалить</button>');
+    if (deleted) {
+      actions.push('<button type="button" class="digest-act" data-action="restore" data-id="' + d.id + '"><i data-lucide="rotate-ccw"></i>Восстановить</button>');
+      actions.push('<button type="button" class="digest-act danger" data-action="permanent" data-id="' + d.id + '"><i data-lucide="trash-2"></i>Удалить навсегда</button>');
+    } else {
+      if (admin) {
+        actions.push('<button type="button" class="digest-act' + (pinned ? ' is-pinned' : '') + '" data-action="pin" data-id="' + d.id + '" data-pin="' + (pinned ? '0' : '1') + '"><i data-lucide="pin"></i>' + (pinned ? 'Открепить' : 'Закрепить') + '</button>');
+      }
+      if (canEdit) {
+        actions.push('<button type="button" class="digest-act" data-action="edit" data-id="' + d.id + '"><i data-lucide="pencil"></i>Изменить</button>');
+        actions.push('<button type="button" class="digest-act danger" data-action="delete" data-id="' + d.id + '"><i data-lucide="trash-2"></i>Удалить</button>');
+      }
     }
 
     const bodyText = d.body || '';
@@ -165,12 +176,14 @@
     const createdTs = d.created_at ? new Date(d.created_at).getTime() : 0;
     const updatedTs = d.updated_at ? new Date(d.updated_at).getTime() : 0;
     const edited = createdTs && updatedTs && updatedTs - createdTs > 60000;
-    const note = edited ? '<span class="digest-foot-note"><i data-lucide="pencil"></i>Изменено ' + esc(fmtDateTimeY(d.updated_at)) + '</span>' : '';
+    const note = deleted
+      ? '<span class="digest-foot-note"><i data-lucide="trash-2"></i>Удалено ' + esc(fmtDateTimeY(d.deleted_at)) + '</span>'
+      : (edited ? '<span class="digest-foot-note"><i data-lucide="pencil"></i>Изменено ' + esc(fmtDateTimeY(d.updated_at)) + '</span>' : '');
     const footHtml = (note || actions.length)
       ? '<footer class="digest-foot">' + note + '<div class="digest-actions">' + actions.join('') + '</div></footer>'
       : '';
 
-    return '<article class="digest-card' + (pinned ? ' pinned' : '') + (hidden ? ' digest-hidden' : '') + '" data-id="' + d.id + '">' +
+    return '<article class="digest-card' + (pinned ? ' pinned' : '') + (hidden ? ' digest-hidden' : '') + (deleted ? ' is-deleted' : '') + '" data-id="' + d.id + '">' +
       '<div class="digest-card-top">' +
         (badges.length ? '<div class="digest-badges">' + badges.join('') + '</div>' : '') +
         '<h3 class="digest-title">' + esc(d.title) + '</h3>' +
@@ -203,16 +216,18 @@
   function updateCountInfo(list) {
     const el = document.getElementById('digestCount');
     if (!el) return;
+    const label = deletedMode ? 'Удалённых' : 'Сообщений';
     el.textContent = query.trim()
       ? 'Найдено: ' + list.length + ' из ' + digests.length
-      : (digests.length ? 'Сообщений: ' + digests.length : '');
+      : (digests.length ? label + ': ' + digests.length : '');
   }
 
   function digestNavItemHtml(d) {
     const pinned = !!d.is_pinned;
-    return '<button type="button" class="digest-nav-item' + (pinned ? ' is-pinned' : '') + '" data-scroll="' + d.id + '">' +
-      '<span class="digest-nav-title">' + (pinned ? '<i data-lucide="pin"></i>' : '') + esc(d.title) + '</span>' +
-      '<span class="digest-nav-date">' + esc(fmtDateTimeY(d.published_at || d.created_at)) + '</span>' +
+    const deleted = !!d.deleted_at;
+    return '<button type="button" class="digest-nav-item' + (pinned && !deleted ? ' is-pinned' : '') + (deleted ? ' is-deleted' : '') + '" data-scroll="' + d.id + '">' +
+      '<span class="digest-nav-title">' + (deleted ? '<i data-lucide="trash-2"></i>' : (pinned ? '<i data-lucide="pin"></i>' : '')) + esc(d.title) + '</span>' +
+      '<span class="digest-nav-date">' + esc(fmtDateTimeY(d.deleted_at || d.published_at || d.created_at)) + '</span>' +
     '</button>';
   }
 
@@ -250,7 +265,7 @@
     if (!el) return;
     if (!list.length) {
       if (digestNavObserver) { digestNavObserver.disconnect(); digestNavObserver = null; }
-      el.innerHTML = '<div class="digest-nav-empty">' + (digests.length ? 'Ничего не найдено' : 'Сообщений пока нет') + '</div>';
+      el.innerHTML = '<div class="digest-nav-empty">' + (digests.length ? 'Ничего не найдено' : (deletedMode ? 'Удалённых нет' : 'Сообщений пока нет')) + '</div>';
       activeDigestId = null;
       return;
     }
@@ -267,6 +282,14 @@
     const list = filterDigests();
     updateCountInfo(list);
     if (!digests.length) {
+      if (deletedMode) {
+        el.innerHTML = '<div class="digest-empty"><i data-lucide="trash-2"></i>' +
+          '<p>Удалённых сообщений нет</p>' +
+          '<p class="sub">Здесь появятся сообщения, удалённые в корзину.</p></div>';
+        renderDigestNav([]);
+        renderIcons();
+        return;
+      }
       el.innerHTML = '<div class="digest-empty"><i data-lucide="megaphone"></i>' +
         '<p>Сообщений пока нет</p>' +
         '<p class="sub">Опубликуйте важное объявление — его увидят все тьюторы и админы.</p>' +
@@ -303,10 +326,35 @@
     renderIcons();
   }
 
+  function applyDeletedModeUI() {
+    const btn = document.getElementById('digestDeletedBtn');
+    if (btn) {
+      btn.classList.toggle('active', deletedMode);
+      btn.setAttribute('aria-pressed', deletedMode ? 'true' : 'false');
+      btn.title = deletedMode ? 'Вернуться к актуальным' : 'Удалённые сообщения';
+    }
+    const title = document.getElementById('digestSideTitle');
+    if (title) title.textContent = deletedMode ? 'Удалённые' : 'Сообщения';
+    const search = document.getElementById('digestSearch');
+    if (search) search.placeholder = deletedMode ? 'Поиск по удалённым' : 'Поиск по сообщениям';
+    const nb = document.getElementById('digestNewBtn');
+    if (nb) nb.style.display = (!deletedMode && isAdmin()) ? '' : 'none';
+  }
+
+  async function toggleDeletedMode() {
+    deletedMode = !deletedMode;
+    query = '';
+    const search = document.getElementById('digestSearch');
+    if (search) search.value = '';
+    activeDigestId = null;
+    applyDeletedModeUI();
+    await loadDigests();
+  }
+
   async function loadDigests() {
     let res;
     try {
-      res = await fetch(API + '/api/digests', { headers: hdr() });
+      res = await fetch(API + '/api/digests' + (deletedMode ? '?deleted=1' : ''), { headers: hdr() });
     } catch (e) {
       if (!digestLoaded) renderLoadError();
       showToast('Ошибка сети при загрузке дайджеста', true);
@@ -520,6 +568,13 @@
       showToast('Сообщение создано');
       clearDraft();
       closeDigestModal();
+      if (deletedMode) {
+        deletedMode = false;
+        query = '';
+        const search = document.getElementById('digestSearch');
+        if (search) search.value = '';
+        applyDeletedModeUI();
+      }
       await loadDigests();
       return;
     }
@@ -679,7 +734,7 @@
   }
 
   async function removeDigest(id) {
-    if (!confirm('Удалить это сообщение из дайджеста?')) return;
+    if (!confirm('Переместить это сообщение в удалённые? Его можно будет восстановить.')) return;
     let res;
     try {
       res = await fetch(API + '/api/digests/' + id, { method: 'DELETE', headers: hdr() });
@@ -692,9 +747,45 @@
       showToast(data.error || 'Ошибка при удалении', true);
       return;
     }
-    digests = digests.filter(function(d) { return d.id !== id; });
-    renderDigests();
-    showToast('Сообщение удалено');
+    showToast('Сообщение перемещено в удалённые');
+    await loadDigests();
+  }
+
+  async function restoreDigest(id) {
+    let res;
+    try {
+      res = await fetch(API + '/api/digests/' + id + '/restore', { method: 'PUT', headers: hdr() });
+    } catch (e) {
+      showToast('Ошибка сети', true);
+      return;
+    }
+    if (!res.ok) {
+      const data = await res.json().catch(function() { return {}; });
+      showToast(data.error || 'Ошибка при восстановлении', true);
+      return;
+    }
+    showToast('Сообщение восстановлено');
+    await loadDigests();
+  }
+
+  async function purgeDigest(id) {
+    const d = digests.find(function(x) { return x.id === id; });
+    const label = d && d.title ? '«' + d.title + '»' : 'это сообщение';
+    if (!confirm('Удалить ' + label + ' навсегда? Действие необратимо.')) return;
+    let res;
+    try {
+      res = await fetch(API + '/api/digests/' + id + '/permanent', { method: 'DELETE', headers: hdr() });
+    } catch (e) {
+      showToast('Ошибка сети', true);
+      return;
+    }
+    if (!res.ok) {
+      const data = await res.json().catch(function() { return {}; });
+      showToast(data.error || 'Ошибка при удалении', true);
+      return;
+    }
+    showToast('Сообщение удалено навсегда');
+    await loadDigests();
   }
 
   function bindModal() {
@@ -738,6 +829,8 @@
 
   function bindPage() {
     document.getElementById('digestNewBtn').addEventListener('click', function() { openDigestModal(null); });
+    const delBtn = document.getElementById('digestDeletedBtn');
+    if (delBtn) delBtn.addEventListener('click', function() { toggleDeletedMode(); });
     const search = document.getElementById('digestSearch');
     if (search) search.addEventListener('input', function() { query = search.value; renderDigests(); });
     document.addEventListener('click', function(e) {
@@ -763,6 +856,8 @@
           return;
         }
         if (action === 'delete') { await removeDigest(id); return; }
+        if (action === 'restore') { await restoreDigest(id); return; }
+        if (action === 'permanent') { await purgeDigest(id); return; }
         if (action === 'pin') { await togglePin(id, actEl.dataset.pin === '1'); return; }
         if (action === 'toggle-body') {
           const card = actEl.closest('.digest-card');
@@ -791,6 +886,7 @@
     if (nb) nb.style.display = isAdmin() ? '' : 'none';
     bindModal();
     bindPage();
+    applyDeletedModeUI();
     renderIcons();
     await loadDigests();
     const params = new URLSearchParams(location.search);

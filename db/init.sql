@@ -277,6 +277,7 @@ CREATE TABLE IF NOT EXISTS digests (
   post_at TIMESTAMPTZ,
   hide_at TIMESTAMPTZ,
   published_at TIMESTAMPTZ,
+  deleted_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now()
 );

@@ -276,6 +276,7 @@ ALTER TABLE digests ADD COLUMN IF NOT EXISTS preview_path VARCHAR(255);
 ALTER TABLE digests ADD COLUMN IF NOT EXISTS post_at TIMESTAMPTZ;
 ALTER TABLE digests ADD COLUMN IF NOT EXISTS hide_at TIMESTAMPTZ;
 ALTER TABLE digests ADD COLUMN IF NOT EXISTS published_at TIMESTAMPTZ;
+ALTER TABLE digests ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS idx_digests_pinned_created ON digests(is_pinned DESC, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_digests_created ON digests(created_at DESC);
 CREATE TABLE IF NOT EXISTS digest_images (

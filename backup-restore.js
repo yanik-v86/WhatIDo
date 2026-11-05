@@ -711,6 +711,7 @@ function normalizeRestoreData(data) {
     preview_path: optUploadPath(x.preview_path, 255) || null,
     post_at: optTs(x.post_at),
     hide_at: optTs(x.hide_at),
+    deleted_at: optTs(x.deleted_at),
     created_at: optTs(x.created_at),
     updated_at: optTs(x.updated_at),
   }));

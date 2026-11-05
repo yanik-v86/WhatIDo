@@ -115,7 +115,7 @@ const {
   deleteRecord: achDeleteRecord,
 } = require('./lib/achievements');
 const { ensureSidebarItemsTable, listSidebarItems, normalizeSidebarPayload } = require('./lib/sidebar');
-const { ensureDigestTable, listDigests, createDigest, updateDigest, deleteDigest, toggleDigestPin, listDigestImages, addDigestImage, deleteDigestImage, publishDueDigests } = require('./lib/digest');
+const { ensureDigestTable, listDigests, createDigest, updateDigest, softDeleteDigest, restoreDigest, deleteDigestPermanent, toggleDigestPin, listDigestImages, addDigestImage, deleteDigestImage, publishDueDigests } = require('./lib/digest');
 
 const https = require('https');
 const path = require('path');
@@ -5271,7 +5271,8 @@ app.delete('/api/bookmarks/:id/photo', requireAdmin, async (req, res) => {
 
 app.get('/api/digests', requireAuth, async (req, res) => {
   try {
-    const items = await listDigests(pool, { admin: req.user.role === 'admin' });
+    const deleted = req.query.deleted === '1' || req.query.deleted === 'true';
+    const items = await listDigests(pool, { admin: req.user.role === 'admin', userId: req.user.id, deleted });
     res.json({ items });
   } catch (e) {
     console.error('digests list:', e);
@@ -5317,13 +5318,41 @@ app.delete('/api/digests/:id', requireAuth, async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid id' });
-    await deleteDigest(pool, id, req.user.id, req.user.role === 'admin', safeUnlink);
-    await logAudit(req, 'digest.delete', { id });
+    await softDeleteDigest(pool, id, req.user.id, req.user.role === 'admin');
+    await logAudit(req, 'digest.delete', { id, soft: true });
     res.json({ ok: true });
   } catch (e) {
     if (e.http === 404) return res.status(404).json({ error: e.message });
     console.error('digest delete:', e);
     res.status(500).json({ error: 'Не удалось удалить дайджест' });
+  }
+});
+
+app.put('/api/digests/:id/restore', requireAuth, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid id' });
+    await restoreDigest(pool, id, req.user.id, req.user.role === 'admin');
+    await logAudit(req, 'digest.restore', { id });
+    res.json({ ok: true });
+  } catch (e) {
+    if (e.http === 404) return res.status(404).json({ error: e.message });
+    console.error('digest restore:', e);
+    res.status(500).json({ error: 'Не удалось восстановить дайджест' });
+  }
+});
+
+app.delete('/api/digests/:id/permanent', requireAuth, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid id' });
+    await deleteDigestPermanent(pool, id, req.user.id, req.user.role === 'admin', safeUnlink);
+    await logAudit(req, 'digest.permanent-delete', { id });
+    res.json({ ok: true });
+  } catch (e) {
+    if (e.http === 404) return res.status(404).json({ error: e.message });
+    console.error('digest permanent delete:', e);
+    res.status(500).json({ error: 'Не удалось удалить дайджест навсегда' });
   }
 });
 
@@ -5415,7 +5444,7 @@ app.post('/api/digests/:id/preview', requireAuth, (req, res) => {
       await convertPhoto(req.file);
       const path = `/uploads/${req.file.filename}`;
       const { rows: oldRows } = await pool.query(
-        'SELECT preview_path FROM digests WHERE id = $1 AND ($2::boolean OR author_id = $3)',
+        'SELECT preview_path FROM digests WHERE id = $1 AND deleted_at IS NULL AND ($2::boolean OR author_id = $3)',
         [id, req.user.role === 'admin', req.user.id]
       );
       if (!oldRows.length) {
@@ -5423,7 +5452,7 @@ app.post('/api/digests/:id/preview', requireAuth, (req, res) => {
         return res.status(404).json({ error: 'Дайджест не найден или нет прав' });
       }
       const { rows } = await pool.query(
-        `UPDATE digests SET preview_path = $1, updated_at = now() WHERE id = $2 RETURNING id, preview_path`,
+        `UPDATE digests SET preview_path = $1, updated_at = now() WHERE id = $2 AND deleted_at IS NULL RETURNING id, preview_path`,
         [path, id]
       );
       const old = oldRows[0].preview_path;
@@ -5444,7 +5473,7 @@ app.delete('/api/digests/:id/preview', requireAuth, async (req, res) => {
     const id = parseInt(req.params.id, 10);
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid id' });
     const { rows } = await pool.query(
-      `SELECT preview_path FROM digests WHERE id = $1 AND ($2::boolean OR author_id = $3)`,
+      `SELECT preview_path FROM digests WHERE id = $1 AND deleted_at IS NULL AND ($2::boolean OR author_id = $3)`,
       [id, req.user.role === 'admin', req.user.id]
     );
     if (!rows.length) return res.status(404).json({ error: 'Дайджест не найден или нет прав' });
@@ -7479,8 +7508,8 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
     }
     for (const x of (ndata.digests || [])) {
       await client.query(
-        'INSERT INTO digests (id, title, body, author_id, is_pinned, preview_path, post_at, hide_at, created_at, updated_at) VALUES ($1, $2, $3, (SELECT id FROM users WHERE id = $4), $5, $6, $7, $8, $9, $10)',
-        [x.id, x.title, x.body, x.author_id, x.is_pinned !== false, x.preview_path, x.post_at || null, x.hide_at || null, x.created_at || null, x.updated_at || null]
+        'INSERT INTO digests (id, title, body, author_id, is_pinned, preview_path, post_at, hide_at, created_at, updated_at, deleted_at) VALUES ($1, $2, $3, (SELECT id FROM users WHERE id = $4), $5, $6, $7, $8, $9, $10, $11)',
+        [x.id, x.title, x.body, x.author_id, x.is_pinned !== false, x.preview_path, x.post_at || null, x.hide_at || null, x.created_at || null, x.updated_at || null, x.deleted_at || null]
       );
     }
     for (const x of (ndata.digest_images || [])) {

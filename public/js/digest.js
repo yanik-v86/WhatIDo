@@ -12,7 +12,9 @@
   let activeDigestId = null;
   let digestNavObserver = null;
   let deletedMode = false;
+  let cardsView = false;
   const DRAFT_KEY = 'whatido:digest:draft';
+  const VIEW_KEY = 'whatido:digest:view';
 
   function draftPayload() {
     const titleEl = document.getElementById('digestTitle');
@@ -138,8 +140,17 @@
       else if (d.hide_at) badges.push('<span class="digest-badge dim"><i data-lucide="clock"></i>Скроется ' + esc(fmtDateTimeY(d.hide_at)) + '</span>');
     }
 
+    const metaHtml = '<div class="digest-meta">' +
+      '<span class="digest-avatar" aria-hidden="true">' + esc(digestInitial(d.author_name)) + '</span>' +
+      '<div class="digest-meta-text">' +
+        '<span class="digest-author">' + esc(d.author_name || '—') + '</span>' +
+        '<span class="digest-date"><i data-lucide="calendar"></i>' + esc(fmtDateTimeY(d.published_at || d.created_at)) + '</span>' +
+      '</div>' +
+    '</div>';
+
+    const coverMeta = cardsView && d.preview_path ? metaHtml : '';
     const cover = d.preview_path
-      ? '<div class="digest-cover"><button type="button" data-img="' + esc(d.preview_path) + '" title="Открыть обложку"><img src="' + esc(thumbSrc(d.preview_path)) + '" alt="' + esc(d.title) + '" loading="lazy" decoding="async"></button></div>'
+      ? '<div class="digest-cover"><button type="button" data-img="' + esc(d.preview_path) + '" title="Открыть обложку"><img src="' + esc(thumbSrc(d.preview_path)) + '" alt="' + esc(d.title) + '" loading="lazy" decoding="async"></button>' + coverMeta + '</div>'
       : '';
 
     const images = Array.isArray(d.images) ? d.images : [];
@@ -156,15 +167,15 @@
 
     const actions = [];
     if (deleted) {
-      actions.push('<button type="button" class="digest-act" data-action="restore" data-id="' + d.id + '"><i data-lucide="rotate-ccw"></i>Восстановить</button>');
-      actions.push('<button type="button" class="digest-act danger" data-action="permanent" data-id="' + d.id + '"><i data-lucide="trash-2"></i>Удалить навсегда</button>');
+      actions.push('<button type="button" class="digest-act" title="Восстановить" data-action="restore" data-id="' + d.id + '"><i data-lucide="rotate-ccw"></i>Восстановить</button>');
+      actions.push('<button type="button" class="digest-act danger" title="Удалить навсегда" data-action="permanent" data-id="' + d.id + '"><i data-lucide="trash-2"></i>Удалить навсегда</button>');
     } else {
       if (admin) {
-        actions.push('<button type="button" class="digest-act' + (pinned ? ' is-pinned' : '') + '" data-action="pin" data-id="' + d.id + '" data-pin="' + (pinned ? '0' : '1') + '"><i data-lucide="pin"></i>' + (pinned ? 'Открепить' : 'Закрепить') + '</button>');
+        actions.push('<button type="button" class="digest-act' + (pinned ? ' is-pinned' : '') + '" title="' + (pinned ? 'Открепить' : 'Закрепить') + '" data-action="pin" data-id="' + d.id + '" data-pin="' + (pinned ? '0' : '1') + '"><i data-lucide="pin"></i>' + (pinned ? 'Открепить' : 'Закрепить') + '</button>');
       }
       if (canEdit) {
-        actions.push('<button type="button" class="digest-act" data-action="edit" data-id="' + d.id + '"><i data-lucide="pencil"></i>Изменить</button>');
-        actions.push('<button type="button" class="digest-act danger" data-action="delete" data-id="' + d.id + '"><i data-lucide="trash-2"></i>Удалить</button>');
+        actions.push('<button type="button" class="digest-act" title="Изменить" data-action="edit" data-id="' + d.id + '"><i data-lucide="pencil"></i>Изменить</button>');
+        actions.push('<button type="button" class="digest-act danger" title="Удалить" data-action="delete" data-id="' + d.id + '"><i data-lucide="trash-2"></i>Удалить</button>');
       }
     }
 
@@ -184,19 +195,14 @@
       : '';
 
     return '<article class="digest-card' + (pinned ? ' pinned' : '') + (hidden ? ' digest-hidden' : '') + (deleted ? ' is-deleted' : '') + '" data-id="' + d.id + '">' +
+      (cardsView ? cover : '') +
       '<div class="digest-card-top">' +
         (badges.length ? '<div class="digest-badges">' + badges.join('') + '</div>' : '') +
         '<h3 class="digest-title">' + esc(d.title) + '</h3>' +
-        '<div class="digest-meta">' +
-          '<span class="digest-avatar" aria-hidden="true">' + esc(digestInitial(d.author_name)) + '</span>' +
-          '<div class="digest-meta-text">' +
-            '<span class="digest-author">' + esc(d.author_name || '—') + '</span>' +
-            '<span class="digest-date"><i data-lucide="calendar"></i>' + esc(fmtDateTimeY(d.published_at || d.created_at)) + '</span>' +
-          '</div>' +
-        '</div>' +
+        (cardsView && d.preview_path ? '' : metaHtml) +
       '</div>' +
       '<div class="digest-main">' +
-        cover +
+        (cardsView ? '' : cover) +
         '<div class="digest-content">' + bodyHtml + galleryHtml + '</div>' +
       '</div>' +
       footHtml +
@@ -339,6 +345,13 @@
     if (search) search.placeholder = deletedMode ? 'Поиск по удалённым' : 'Поиск по сообщениям';
     const nb = document.getElementById('digestNewBtn');
     if (nb) nb.style.display = (!deletedMode && isAdmin()) ? '' : 'none';
+  }
+
+  function applyViewMode() {
+    const list = document.getElementById('digestList');
+    if (list) list.classList.toggle('digest-cards', cardsView);
+    const toggle = document.getElementById('digestCardsView');
+    if (toggle) toggle.checked = cardsView;
   }
 
   async function toggleDeletedMode() {
@@ -831,6 +844,13 @@
     document.getElementById('digestNewBtn').addEventListener('click', function() { openDigestModal(null); });
     const delBtn = document.getElementById('digestDeletedBtn');
     if (delBtn) delBtn.addEventListener('click', function() { toggleDeletedMode(); });
+    const viewToggle = document.getElementById('digestCardsView');
+    if (viewToggle) viewToggle.addEventListener('change', function() {
+      cardsView = viewToggle.checked;
+      try { localStorage.setItem(VIEW_KEY, cardsView ? 'cards' : 'list'); } catch (e) {}
+      applyViewMode();
+      if (digestLoaded) renderDigests();
+    });
     const search = document.getElementById('digestSearch');
     if (search) search.addEventListener('input', function() { query = search.value; renderDigests(); });
     document.addEventListener('click', function(e) {
@@ -886,6 +906,8 @@
     if (nb) nb.style.display = isAdmin() ? '' : 'none';
     bindModal();
     bindPage();
+    try { cardsView = localStorage.getItem(VIEW_KEY) === 'cards'; } catch (e) {}
+    applyViewMode();
     applyDeletedModeUI();
     renderIcons();
     await loadDigests();

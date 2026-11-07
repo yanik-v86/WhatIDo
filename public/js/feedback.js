@@ -1207,7 +1207,6 @@
     });
     document.getElementById('fbQuickClose').addEventListener('click', closeQuickModal);
     document.getElementById('fbQuickCancel').addEventListener('click', closeQuickModal);
-    document.getElementById('fbQuickModal').addEventListener('click', e => { if (e.target.id === 'fbQuickModal') closeQuickModal(); });
     document.getElementById('fbQuickSave').addEventListener('click', () => saveQuickFeedback(false));
     document.getElementById('fbQuickSaveSend').addEventListener('click', () => saveQuickFeedback(true));
     document.getElementById('fbQuickImgbbBtn').addEventListener('click', () => openImgbbPicker('fbQuickText', quickFeedback ? quickFeedback.resident : ''));

@@ -118,6 +118,7 @@ const {
 const { ensureSidebarItemsTable, listSidebarItems, normalizeSidebarPayload } = require('./lib/sidebar');
 const { ensureDigestTable, listDigests, createDigest, updateDigest, softDeleteDigest, restoreDigest, deleteDigestPermanent, toggleDigestPin, listDigestImages, addDigestImage, deleteDigestImage, publishDueDigests } = require('./lib/digest');
 const { parseTaskKey, getTaskStates, getClosures, saveStepState, closeTask, reopenTask, ensurePostLessonTaskTables } = require('./lib/post-lesson-tasks');
+const { normalizeEntryClientId, findEntryByClientId, entryExistsByClientId } = require('./lib/entry-submit');
 
 const https = require('https');
 const path = require('path');
@@ -2728,7 +2729,9 @@ async function ensureEntryAiColumns() {
   await pool.query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS ai_checked_at TIMESTAMPTZ`);
   await pool.query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS ai_error TEXT`);
   await pool.query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS purge_at TIMESTAMPTZ`);
+  await pool.query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS client_id VARCHAR(64)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_entries_ai_pending ON entries(id) WHERE ai_status = 'pending' AND deleted_at IS NULL`);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_entries_client_id ON entries(client_id) WHERE client_id IS NOT NULL`);
   await pool.query(`
     CREATE OR REPLACE FUNCTION notify_entries_changed() RETURNS trigger AS $$
     BEGIN
@@ -12789,6 +12792,17 @@ app.get('/api/dashboard', requireAuth, async (req, res) => {
   }
 });
 
+app.get('/api/entries/status/:clientId', apiLimiter, async (req, res) => {
+  const clientId = normalizeEntryClientId(req.params.clientId);
+  if (!clientId) return res.status(400).json({ error: 'Неверный идентификатор' });
+  try {
+    res.json({ exists: await entryExistsByClientId(pool, clientId) });
+  } catch (err) {
+    console.error('GET /api/entries/status:', err);
+    res.status(500).json({ error: 'Не удалось проверить запись' });
+  }
+});
+
 const entryFields = upload.fields([{ name: 'photo', maxCount: 10 }, { name: 'files', maxCount: 10 }]);
 app.post('/api/entries', entryLimiter, (req, res, next) => {
   entryFields(req, res, (err) => {
@@ -12800,6 +12814,7 @@ app.post('/api/entries', entryLimiter, (req, res, next) => {
   });
 }, async (req, res) => {
   const { student_name, group_id, description, module_id, website } = req.body;
+  const clientId = normalizeEntryClientId(req.body.client_id);
   const photos = req.files?.photo || [];
   const projectFiles = req.files?.files || [];
   if (website) {
@@ -12812,6 +12827,14 @@ app.post('/api/entries', entryLimiter, (req, res, next) => {
     photos.forEach(removeUpload);
     projectFiles.forEach(removeUpload);
     return res.status(400).json({ error: 'All fields required' });
+  }
+  if (clientId) {
+    const existing = await findEntryByClientId(pool, clientId);
+    if (existing) {
+      photos.forEach(removeUpload);
+      projectFiles.forEach(removeUpload);
+      return res.status(201).json({ ...existing, files: 0, photos: 0, duplicate: true });
+    }
   }
   if (!photos.length) {
     projectFiles.forEach(removeUpload);
@@ -12874,9 +12897,9 @@ app.post('/api/entries', entryLimiter, (req, res, next) => {
     );
     const mainPhotoPath = photos.length ? `/uploads/${photos[0].filename}` : null;
     const { rows } = await client.query(
-      `INSERT INTO entries (student_name, group_id, module_id, description, description_original, photo_path)
-       VALUES ($1, $2, $3, $4, $4, $5) RETURNING *`,
-      [student_name.trim(), gid, mid, description.trim(), mainPhotoPath]
+      `INSERT INTO entries (student_name, group_id, module_id, description, description_original, photo_path, client_id)
+       VALUES ($1, $2, $3, $4, $4, $5, $6) RETURNING *`,
+      [student_name.trim(), gid, mid, description.trim(), mainPhotoPath, clientId]
     );
     for (let i = 0; i < photos.length; i++) {
       const p = photos[i];
@@ -12917,6 +12940,11 @@ app.post('/api/entries', entryLimiter, (req, res, next) => {
       await client.query('ROLLBACK').catch(() => {});
       photos.forEach(removeUpload);
       projectFiles.forEach(removeUpload);
+      if (clientId && e.code === '23505') {
+        const existing = await findEntryByClientId(pool, clientId).catch(() => null);
+        if (existing) return res.status(201).json({ ...existing, files: 0, photos: 0, duplicate: true });
+        if (!res.headersSent) return res.status(409).json({ error: 'Запись уже отправляется. Подождите немного.', code: 'duplicate_in_progress' });
+      }
       if (!res.headersSent) res.status(500).json({ error: e.message });
     }
     console.error('POST /api/entries:', e);

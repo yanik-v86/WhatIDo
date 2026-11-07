@@ -36,10 +36,87 @@ let captureHeight = 480;
 let captureQuality = 0.92;
 let sentTimerId = null;
 
+const PENDING_KEY = 'whatido_entry_pending';
+const PENDING_TTL_MS = 6 * 60 * 60 * 1000;
+const ENTRY_SUBMIT_TIMEOUT_MS = 300000;
+const ENTRY_VERIFY_ATTEMPTS = 4;
+const ENTRY_VERIFY_DELAY_MS = 1200;
+const ENTRY_RETRY_STATUS = new Set([502, 503, 504]);
+
+function storageGet(key) {
+  try { return localStorage.getItem(key); } catch (e) { return null; }
+}
+
+function storageSet(key, value) {
+  try { localStorage.setItem(key, value); } catch (e) { return false; }
+  return true;
+}
+
+function storageRemove(key) {
+  try { localStorage.removeItem(key); } catch (e) { /* ignore */ }
+}
+
+function isOffline() {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+function newClientId() {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  } catch (e) { /* ignore */ }
+  let id = '';
+  for (let i = 0; i < 4; i++) id += Math.random().toString(36).slice(2, 8);
+  return id;
+}
+
+function readPendingEntry() {
+  const raw = storageGet(PENDING_KEY);
+  if (!raw) return null;
+  try {
+    const p = JSON.parse(raw);
+    if (p && typeof p.id === 'string' && p.id) return p;
+  } catch (e) { /* ignore */ }
+  storageRemove(PENDING_KEY);
+  return null;
+}
+
+function pendingClientId() {
+  const p = readPendingEntry();
+  if (p && Date.now() - (Number(p.at) || 0) < PENDING_TTL_MS) return p.id;
+  const id = newClientId();
+  storageSet(PENDING_KEY, JSON.stringify({ id, at: Date.now() }));
+  return id;
+}
+
+function clearPendingEntry() {
+  storageRemove(PENDING_KEY);
+}
+
+async function entrySaved(clientId) {
+  if (!clientId || isOffline()) return false;
+  try {
+    const res = await fetch(`${API}/api/entries/status/${encodeURIComponent(clientId)}`, { cache: 'no-store' });
+    if (!res.ok) return false;
+    const data = await res.json();
+    return !!(data && data.exists);
+  } catch (e) {
+    return false;
+  }
+}
+
+async function verifyEntrySaved(clientId) {
+  for (let i = 0; i < ENTRY_VERIFY_ATTEMPTS; i++) {
+    if (await entrySaved(clientId)) return true;
+    if (isOffline()) return false;
+    if (i < ENTRY_VERIFY_ATTEMPTS - 1) await new Promise(r => setTimeout(r, ENTRY_VERIFY_DELAY_MS));
+  }
+  return false;
+}
+
 function unlockForm() {
   clearInterval(sentTimerId);
   sentTimerId = null;
-  localStorage.removeItem(SENT_KEY);
+  storageRemove(SENT_KEY);
   sentPanel.style.display = 'none';
   form.style.display = 'grid';
   toast.textContent = 'Можно отправить новую запись';
@@ -72,16 +149,26 @@ function showSent(title, text, unlockTime) {
 function cooldownMs() { return entryCooldownMin * 60 * 1000; }
 
 function checkPreviousSend() {
-  const raw = localStorage.getItem(SENT_KEY);
+  const raw = storageGet(SENT_KEY);
   if (!raw) return;
   const sentAt = parseInt(raw, 10);
-  if (!Number.isFinite(sentAt)) { localStorage.removeItem(SENT_KEY); return; }
+  if (!Number.isFinite(sentAt)) { storageRemove(SENT_KEY); return; }
   const unlockTime = sentAt + cooldownMs();
   if (Date.now() < unlockTime) {
     showSent('Запись уже отправлена', 'Ты уже отправил(а) запись сегодня. Дождись окончания отсчёта, чтобы отправить новую.', unlockTime);
   } else {
-    localStorage.removeItem(SENT_KEY);
+    storageRemove(SENT_KEY);
   }
+}
+
+async function checkPendingEntry() {
+  const p = readPendingEntry();
+  if (!p) return;
+  if (Date.now() - (Number(p.at) || 0) > PENDING_TTL_MS) { clearPendingEntry(); return; }
+  if (!(await entrySaved(p.id))) return;
+  clearPendingEntry();
+  storageSet(SENT_KEY, String(Date.now()));
+  showSent('Запись отправлена!', 'Спасибо! Твоя запись уже передана преподавателю.', Date.now() + cooldownMs());
 }
 
 function humanSize(b) {
@@ -381,6 +468,7 @@ async function resolveModuleId(name) {
     }
   } catch (e) { /* ignore */ }
   checkPreviousSend();
+  try { await checkPendingEntry(); } catch (e) { /* ignore */ }
 })();
 
 function showPreview(src) {
@@ -439,9 +527,6 @@ function capture() {
   }, 'image/jpeg', captureQuality);
 }
 
-const ENTRY_SUBMIT_TIMEOUT_MS = 180000;
-const ENTRY_RETRY_STATUS = new Set([502, 503, 504]);
-
 async function postEntryOnce(fd) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), ENTRY_SUBMIT_TIMEOUT_MS);
@@ -452,7 +537,7 @@ async function postEntryOnce(fd) {
   }
 }
 
-async function postEntry(fd) {
+async function postEntry(fd, clientId) {
   try {
     const res = await postEntryOnce(fd);
     if (ENTRY_RETRY_STATUS.has(res.status)) {
@@ -461,8 +546,28 @@ async function postEntry(fd) {
     }
     return { res, retried: false };
   } catch (err) {
-    await new Promise(r => setTimeout(r, 1500));
-    return { res: await postEntryOnce(fd), retried: true };
+    if (await verifyEntrySaved(clientId)) return { saved: true };
+    if (isOffline()) return { failed: true };
+    try {
+      return { res: await postEntryOnce(fd), retried: true };
+    } catch (err2) {
+      if (await verifyEntrySaved(clientId)) return { saved: true };
+      return { failed: true };
+    }
+  }
+}
+
+function finishEntrySent() {
+  clearPendingEntry();
+  try {
+    form.reset();
+    removePhoto();
+    clearFiles();
+    updateAttachHint();
+    storageSet(SENT_KEY, String(Date.now()));
+    showSent('Запись отправлена!', 'Спасибо! Твоя запись уже передана преподавателю.', Date.now() + cooldownMs());
+  } catch (e) {
+    notify('Запись отправлена!', false);
   }
 }
 
@@ -498,6 +603,7 @@ form.addEventListener('submit', async (e) => {
   btn.disabled = true;
   btn.textContent = 'Отправка...';
 
+  const clientId = pendingClientId();
   const fd = new FormData();
   fd.append('photo', capturedBlob, 'photo.jpg');
   selectedFiles.forEach(f => fd.append('files', f, f.name));
@@ -506,23 +612,39 @@ form.addEventListener('submit', async (e) => {
   fd.append('module_id', moduleId || '');
   fd.append('description', document.getElementById('descInput').value);
   fd.append('website', document.getElementById('hpWebsite').value);
+  fd.append('client_id', clientId);
 
   try {
-    const { res, retried } = await postEntry(fd);
+    const outcome = await postEntry(fd, clientId);
+    if (outcome.saved) {
+      finishEntrySent();
+      return;
+    }
+    if (!outcome.res) {
+      notify('Не удалось отправить запись. Проверь интернет и попробуй ещё раз.', true);
+      return;
+    }
+    const { res, retried } = outcome;
     if (res.status === 429) {
-      if (retried) {
-        form.reset();
-        removePhoto();
-        clearFiles();
-        updateAttachHint();
-        localStorage.setItem(SENT_KEY, String(Date.now()));
-        showSent('Запись отправлена!', 'Спасибо! Твоя запись уже передана преподавателю.', Date.now() + cooldownMs());
+      const e = await res.json().catch(() => ({}));
+      if (/Уже ответили/i.test((e && e.error) || '')) {
+        finishEntrySent();
         return;
       }
+      if (retried && await verifyEntrySaved(clientId)) {
+        finishEntrySent();
+        return;
+      }
+      notify((e && e.error) || 'Уже ответили: подождите', true);
+      return;
+    }
+    if (res.status === 409) {
       const e = await res.json().catch(() => ({}));
-      toast.textContent = e.error || 'Уже ответили: подождите';
-      toast.classList.add('show', 'error');
-      setTimeout(() => toast.classList.remove('show', 'error'), 3200);
+      if (e && e.code === 'duplicate_in_progress' && await verifyEntrySaved(clientId)) {
+        finishEntrySent();
+        return;
+      }
+      notify((e && e.error) || 'Не удалось отправить запись. Попробуй ещё раз.', true);
       return;
     }
     if (!res.ok) {
@@ -534,12 +656,7 @@ form.addEventListener('submit', async (e) => {
       notify(msg, true);
       return;
     }
-    form.reset();
-    removePhoto();
-    clearFiles();
-    updateAttachHint();
-    localStorage.setItem(SENT_KEY, String(Date.now()));
-    showSent('Запись отправлена!', 'Спасибо! Твоя запись уже передана преподавателю.', Date.now() + cooldownMs());
+    finishEntrySent();
   } catch (err) {
     notify('Не удалось отправить запись. Проверь интернет и попробуй ещё раз.', true);
   } finally {

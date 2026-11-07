@@ -83,6 +83,7 @@ CREATE TABLE IF NOT EXISTS entries (
   ai_error TEXT,
   photo_path VARCHAR(255),
   photo_original_path VARCHAR(255),
+  client_id VARCHAR(64),
   deleted_at TIMESTAMPTZ,
   purge_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT now()
@@ -95,9 +96,11 @@ ALTER TABLE entries ADD COLUMN IF NOT EXISTS ai_checked_at TIMESTAMPTZ;
 ALTER TABLE entries ADD COLUMN IF NOT EXISTS ai_error TEXT;
 ALTER TABLE entries ADD COLUMN IF NOT EXISTS module_id INT REFERENCES modules(id) ON DELETE SET NULL;
 ALTER TABLE entries ADD COLUMN IF NOT EXISTS purge_at TIMESTAMPTZ;
+ALTER TABLE entries ADD COLUMN IF NOT EXISTS client_id VARCHAR(64);
 
 CREATE INDEX IF NOT EXISTS idx_entries_ai_pending ON entries(id) WHERE ai_status = 'pending' AND deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_entries_module_id ON entries(module_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_entries_client_id ON entries(client_id) WHERE client_id IS NOT NULL;
 
 CREATE OR REPLACE FUNCTION notify_entries_changed() RETURNS trigger AS $$
 BEGIN

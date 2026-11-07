@@ -105,6 +105,12 @@ function nowYear() {
   try { return new Intl.DateTimeFormat('en-CA', { timeZone: DateTime.tz, year: 'numeric' }).format(new Date()); } catch { return String(new Date().getFullYear()); }
 }
 
+function isoDow(iso) {
+  const p = dtIsoMatch(iso);
+  if (!p) return -1;
+  return new Date(Date.UTC(Number(p.y), Number(p.m) - 1, Number(p.d))).getUTCDay();
+}
+
 function isoAddDays(iso, n) {
   const p = dtIsoMatch(iso);
   if (!p) return '';

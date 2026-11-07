@@ -10,6 +10,9 @@ let moduleFilterId = '';
 const MODULE_LIST_LIMIT = 1000;
 let moduleSearchTimer = null;
 let editModuleSearchTimer = null;
+let moduleFilterSeq = 0;
+let editModuleSeq = 0;
+const moduleOptionsKeys = new Map();
 let modulesLoaded = false;
 let groupsLoaded = false;
 let studentsLoaded = false;
@@ -643,10 +646,16 @@ async function loadGroupOptions() {
   groupsLoaded = true;
 }
 
-function renderModuleOptions(datalistId, list) {
+function renderModuleOptions(datalistId, list, force) {
   list.forEach(m => moduleNames.set(m.name, m.id));
   const dl = document.getElementById(datalistId);
   if (!dl) return;
+  const input = document.querySelector(`input[list="${datalistId}"]`);
+  const value = (input ? input.value : '').trim().toLowerCase();
+  if (!force && value && list.some(m => String(m.name).trim().toLowerCase() === value)) return;
+  const key = list.map(m => m.name).join('\n');
+  if (!force && key === moduleOptionsKeys.get(datalistId)) return;
+  moduleOptionsKeys.set(datalistId, key);
   dl.innerHTML = '';
   list.forEach(m => {
     const opt = document.createElement('option');
@@ -712,7 +721,7 @@ function fillEditModuleInput(entry) {
   if (!inp) return;
   if (entry.module_name && entry.module_id) moduleNames.set(entry.module_name, entry.module_id);
   inp.value = entry.module_name || '';
-  renderModuleOptions('editModuleList', editModules);
+  renderModuleOptions('editModuleList', editModules, true);
 }
 
 async function loadStudentOptions() {
@@ -2669,23 +2678,40 @@ async function delEntry(id) {
 
 document.getElementById('studentFilter').addEventListener('change', () => { page = 1; loadEntries(); });
 document.getElementById('groupFilter').addEventListener('change', () => { page = 1; loadEntries(); });
-document.getElementById('moduleFilter').addEventListener('change', applyModuleFilter);
+document.getElementById('moduleFilter').addEventListener('change', () => {
+  clearTimeout(moduleSearchTimer);
+  moduleFilterSeq++;
+  applyModuleFilter();
+});
 document.getElementById('moduleFilter').addEventListener('keydown', e => {
-  if (e.key === 'Enter') { e.preventDefault(); applyModuleFilter(); }
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    clearTimeout(moduleSearchTimer);
+    moduleFilterSeq++;
+    applyModuleFilter();
+  }
 });
 document.getElementById('moduleFilter').addEventListener('input', () => {
   clearTimeout(moduleSearchTimer);
   const q = document.getElementById('moduleFilter').value.trim();
+  const seq = ++moduleFilterSeq;
   moduleSearchTimer = setTimeout(async () => {
     const list = await fetchModules(q, q ? 20 : MODULE_LIST_LIMIT);
+    if (seq !== moduleFilterSeq) return;
     if (list) renderModuleOptions('moduleFilterList', list);
   }, 250);
+});
+document.getElementById('editModule').addEventListener('change', () => {
+  clearTimeout(editModuleSearchTimer);
+  editModuleSeq++;
 });
 document.getElementById('editModule').addEventListener('input', () => {
   clearTimeout(editModuleSearchTimer);
   const q = document.getElementById('editModule').value.trim();
+  const seq = ++editModuleSeq;
   editModuleSearchTimer = setTimeout(async () => {
     const list = await fetchModules(q, q ? 20 : MODULE_LIST_LIMIT);
+    if (seq !== editModuleSeq) return;
     if (list) renderModuleOptions('editModuleList', list);
   }, 250);
 });

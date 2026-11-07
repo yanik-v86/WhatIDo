@@ -486,7 +486,7 @@ form.addEventListener('submit', async (e) => {
   }
 
   // Проверка: если модуль требует вложений, то файлы должны быть прикреплены
-  const moduleAttachmentEnabled = moduleAttachments.get(moduleId) === true;
+  const moduleAttachmentEnabled = moduleAttachments.get((moduleInput.value || '').trim().toLowerCase()) === true;
   if (moduleAttachmentEnabled && selectedFiles.length === 0) {
     toast.textContent = 'Для этой темы необходимо прикрепить файлы';
     toast.classList.add('show', 'error');

@@ -125,7 +125,7 @@
       m.className = 'modal-overlay';
       m.id = 'fbVersionsModal';
       m.innerHTML = `
-      <div class="edit-modal" style="max-width:860px;width:94%;max-height:88dvh;overflow-y:auto">
+      <div class="edit-modal version-modal">
         <div class="fb-modal-head">
           <h3 id="fbVersionsTitle">История версий отзыва</h3>
           <button type="button" class="icon-btn" id="fbVersionsCloseBtn" title="Закрыть"><i data-lucide="x"></i></button>

@@ -1016,6 +1016,7 @@ body[data-page=settings] .page-head{align-items:flex-end}
 }
 
 .lesson-modal{max-width:560px;width:92vw}
+.version-modal{max-width:860px;width:94%;max-height:88dvh;overflow-y:auto}
 .lesson-modal .lesson-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .lesson-modal .hint{font-size:.78rem;color:var(--muted);text-align:right}
 .lesson-modal textarea{min-height:130px}

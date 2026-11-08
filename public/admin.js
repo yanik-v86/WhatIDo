@@ -1028,7 +1028,7 @@ function ensureLessonVersionsModal() {
   modal.className = 'modal-overlay';
   modal.id = 'lessonVersionsModal';
   modal.innerHTML = `
-    <div class="edit-modal lesson-modal">
+    <div class="edit-modal lesson-modal version-modal">
       <h3>История версий отчёта</h3>
       <div class="lesson-versions" id="lessonVersionsList"><div class="empty">Загрузка…</div></div>
       <div class="card-foot" style="justify-content:flex-end;gap:8px">

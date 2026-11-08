@@ -9603,8 +9603,9 @@ app.post('/api/lesson-reports/:id/versions/:versionId/restore', requireAuth, asy
 });
 
 app.get('/api/feedbacks/:id/versions', requireAuth, async (req, res) => {
-  const { fb, error, code } = await feedbackById(req.user, req.params.id);
-  if (!fb) return res.status(code || 404).json({ error });
+  const fb = await feedbackById(req.user, req.params.id);
+  if (!fb) return res.status(404).json({ error: 'Not found' });
+  if (fb.forbidden) return res.status(403).json({ error: 'Нет доступа' });
   const { rows } = await pool.query(
     `SELECT v.id, v.feedback_id, v.text, v.source, v.created_at, u.name AS author_name, u.username AS author_username
      FROM feedback_versions v
@@ -12998,22 +12999,23 @@ app.post('/api/entries', entryLimiter, (req, res, next) => {
     }
     await client.query('COMMIT');
     committed = true;
-    if (entryAutoChecker) entryAutoChecker.notify();
-    invalidateEntries();
-    invalidateStats();
-    broadcastEntryChanged();
-    res.status(201).json({ ...rows[0], files: projectFiles.length, photos: photos.length });
+    const entry = rows[0];
+    res.status(201).json({ ...entry, files: projectFiles.length, photos: photos.length });
     setImmediate(async () => {
       try {
+        if (entryAutoChecker) entryAutoChecker.notify();
+        invalidateEntries();
+        invalidateStats();
+        broadcastEntryChanged();
         for (let i = 0; i < photos.length; i++) {
           const { rows: ep } = await pool.query(
             'SELECT id FROM entry_photos WHERE entry_id = $1 AND photo_path = $2 ORDER BY sort_order LIMIT 1',
-            [rows[0].id, `/uploads/${photos[i].filename}`]
+            [entry.id, `/uploads/${photos[i].filename}`]
           );
           if (ep.length) enqueueFaceScanBackground('entry', ep[0].id, `/uploads/${photos[i].filename}`);
         }
       } catch (err) {
-        console.error('Entry face scan enqueue failed:', err);
+        console.error('Entry post-commit failed:', err);
       }
     });
   } catch (e) {

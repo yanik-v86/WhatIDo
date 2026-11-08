@@ -1417,6 +1417,22 @@ function createFeedbackWriter(opts) {
     return s.length > max ? s.slice(0, max) : s;
   }
 
+  async function saveFeedbackVersion(feedbackId, text, source, userId) {
+    if (!text || !text.trim()) return null;
+    const { rows } = await pool.query(
+      `INSERT INTO feedback_versions (feedback_id, text, source, author_id)
+       VALUES ($1, $2, $3, $4) RETURNING *`,
+      [feedbackId, text, source, userId || null]
+    );
+    await pool.query(
+      `DELETE FROM feedback_versions WHERE feedback_id = $1 AND id NOT IN (
+         SELECT id FROM feedback_versions WHERE feedback_id = $1 ORDER BY id DESC LIMIT $2
+      )`,
+      [feedbackId, 50]
+    );
+    return rows[0];
+  }
+
   function auditRun(row, res, attempt) {
     const payload = {
       id: row.id,
@@ -1458,6 +1474,9 @@ function createFeedbackWriter(opts) {
       params.push(row.id);
       await client.query(`UPDATE feedbacks SET ${sets.join(', ')} WHERE id=$${i}`, params);
       await client.query('COMMIT');
+      if (res.status === 'done' && res.text) {
+        try { await saveFeedbackVersion(row.id, res.text, 'ai', row.author_id); } catch (e) {}
+      }
     } catch (e) {
       try { await client.query('ROLLBACK'); } catch (e2) {}
       throw e;

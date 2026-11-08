@@ -44,6 +44,7 @@
           ${f.ai_status === 'error' ? `<button type="button" class="btn-link" data-retry="${f.id}">Повторить</button>` : ''}
           ${f.deleted_at ? '' : `<button type="button" class="btn-link" data-sent="${f.id}">${f.sent_at ? 'Вернуть' : 'Отправлено'}</button>`}
           ${aiMade ? `<button type="button" class="icon-btn" data-quick="${f.id}" title="Быстрое редактирование"><i data-lucide="zap"></i></button>` : ''}
+          <button type="button" class="icon-btn" data-versions="${f.id}" title="История версий"><i data-lucide="history"></i></button>
           <button type="button" class="icon-btn" data-edit="${f.id}" title="Изменить"><i data-lucide="pencil"></i></button>
           <button type="button" class="icon-btn danger" data-del="${f.id}" title="${f.deleted_at ? 'Удалить навсегда' : 'Удалить'}"><i data-lucide="trash-2"></i></button>
           ${f.deleted_at ? `<button type="button" class="btn-link" data-restore="${f.id}">Восстановить</button>` : ''}` : '';
@@ -115,6 +116,79 @@
     m.id = 'feedbackModal';
     document.body.appendChild(m);
     return m;
+  }
+
+  function ensureVersionsModal() {
+    let m = document.getElementById('fbVersionsModal');
+    if (!m) {
+      m = document.createElement('div');
+      m.className = 'modal-overlay';
+      m.id = 'fbVersionsModal';
+      m.innerHTML = `
+      <div class="edit-modal" style="max-width:860px;width:94%;max-height:88dvh;overflow-y:auto">
+        <div class="fb-modal-head">
+          <h3 id="fbVersionsTitle">История версий отзыва</h3>
+          <button type="button" class="icon-btn" id="fbVersionsCloseBtn" title="Закрыть"><i data-lucide="x"></i></button>
+        </div>
+        <div class="settings-field" style="padding:10px 14px">
+          <div id="fbVersionsList"><div class="empty">Загрузка…</div></div>
+        </div>
+        <div class="card-foot" style="justify-content:flex-end;gap:8px">
+          <button type="button" class="btn-primary ghost" id="fbVersionsCloseBtnFoot">Закрыть</button>
+        </div>
+      </div>`;
+      document.body.appendChild(m);
+    }
+    if (!m.dataset.versionHandlers) {
+      m.dataset.versionHandlers = '1';
+      m.addEventListener('click', e => { if (e.target === m) closeVersionsModal(); });
+      m.querySelectorAll('button[id^="fbVersionsClose"]').forEach(btn => {
+        btn.addEventListener('click', closeVersionsModal);
+      });
+    }
+    return m;
+  }
+
+  function closeVersionsModal() {
+    const m = document.getElementById('fbVersionsModal');
+    if (m) m.classList.remove('open');
+  }
+
+  function feedbackVersionItemHtml(v, index) {
+    const labels = { manual: 'Тьютор', ai: 'ИИ', restore: 'Восстановлено' };
+    const label = labels[v.source] || v.source || 'Версия';
+    const who = v.author_name || v.author_username || '';
+    return `
+      <div class="lesson-version${index === 0 ? ' current' : ''}">
+        <div class="lesson-version-head">
+          <span class="lesson-version-label">${esc(label)}</span>
+          <span class="lesson-version-time">${esc(fmtTs(v.created_at))}</span>
+        </div>
+        <div class="lesson-version-text">${esc(v.text || '')}</div>
+        <div class="lesson-version-foot">
+          ${who ? `<span class="lesson-version-author">${esc(who)}</span>` : ''}
+          ${index === 0 ? '<span class="lesson-badge">текущая</span>' : ''}
+        </div>
+      </div>`;
+  }
+
+  async function openVersionsModal(id) {
+    const modal = ensureVersionsModal();
+    const list = modal.querySelector('#fbVersionsList');
+    list.innerHTML = '<div class="empty">Загрузка…</div>';
+    modal.classList.add('open');
+    renderIcons();
+    try {
+      const res = await fetch(`${API}/api/feedbacks/${id}/versions`, { headers: hdr() });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { list.innerHTML = `<div class="empty">${esc(data.error || 'Не удалось загрузить историю')}</div>`; return; }
+      const items = data.items || [];
+      if (!items.length) { list.innerHTML = '<div class="empty">Версий пока нет</div>'; return; }
+      list.innerHTML = items.map(feedbackVersionItemHtml).join('');
+      renderIcons();
+    } catch {
+      list.innerHTML = '<div class="empty">Ошибка сети</div>';
+    }
   }
 
   function openModal({id}) {
@@ -1258,6 +1332,12 @@
         const id = parseInt(retry.dataset.id||retry.dataset.retry,10);
         if (!id) return;
         try { const r = await fetch(`${API}/api/feedbacks/${id}/ai/retry`, { method:'POST', headers: hdr() }); if (r.ok) loadFeedbacks(); } catch (e) {}
+        return;
+      }
+      const versions = e.target.closest('[data-versions]'); if (versions) {
+        const id = parseInt(versions.dataset.versions, 10);
+        if (!id) return;
+        openVersionsModal(id);
         return;
       }
     });

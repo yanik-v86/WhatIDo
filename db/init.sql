@@ -656,6 +656,16 @@ CREATE INDEX IF NOT EXISTS idx_feedbacks_date ON feedbacks(feedback_date DESC);
 CREATE INDEX IF NOT EXISTS idx_feedbacks_deleted ON feedbacks(deleted_at);
 CREATE INDEX IF NOT EXISTS idx_feedbacks_pending ON feedbacks(ai_status, id);
 
+CREATE TABLE IF NOT EXISTS feedback_versions (
+  id SERIAL PRIMARY KEY,
+  feedback_id INT NOT NULL REFERENCES feedbacks(id) ON DELETE CASCADE,
+  text TEXT NOT NULL,
+  source VARCHAR(20) NOT NULL DEFAULT 'manual',
+  author_id INT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_versions_feedback ON feedback_versions(feedback_id, id DESC);
+
 CREATE TABLE IF NOT EXISTS student_face_refs (
   id SERIAL PRIMARY KEY,
   student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE,

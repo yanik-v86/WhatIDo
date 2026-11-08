@@ -4005,6 +4005,15 @@ async function ensureFeedbacksTable() {
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_feedbacks_date ON feedbacks(feedback_date DESC)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_feedbacks_deleted ON feedbacks(deleted_at)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_feedbacks_pending ON feedbacks(ai_status, id)`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS feedback_versions (
+    id SERIAL PRIMARY KEY,
+    feedback_id INT NOT NULL REFERENCES feedbacks(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    source VARCHAR(20) NOT NULL DEFAULT 'manual',
+    author_id INT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ DEFAULT now()
+  )`);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_feedback_versions_feedback ON feedback_versions(feedback_id, id DESC)');
   await pool.query(`INSERT INTO settings (key,value) VALUES ('feedback_ai_enabled','true') ON CONFLICT (key) DO NOTHING`);
   await pool.query(`INSERT INTO settings (key,value) VALUES ('feedback_ai_prompt','${FEEDBACK_AI_DEFAULT_PROMPT.replace(/'/g,"''")}') ON CONFLICT (key) DO NOTHING`);
   await pool.query(`INSERT INTO settings (key,value) VALUES ('notify_feedback_ai_ready','false') ON CONFLICT (key) DO NOTHING`);
@@ -4543,6 +4552,7 @@ app.post('/api/feedbacks', requireAuth, asyncRoute(async (req, res) => {
     );
     const fb = insert.rows[0];
     await client.query('COMMIT');
+    await saveFeedbackVersion(fb.id, text || '', 'manual', req.user.id);
     await logAudit(req, 'feedback.create', { id: fb.id, group_id: groupId, resident, ai_check: aiCheck, ai_profile: aiProfile || null, ai_status: fb.ai_status, short_count: shortIds.length });
     invalidateFeedbacks();
     invalidateStats();
@@ -5958,6 +5968,7 @@ app.put('/api/feedbacks/:id', requireAuth, asyncRoute(async (req, res) => {
   } finally {
     client.release();
   }
+  await saveFeedbackVersion(id, text || '', 'manual', req.user.id);
   invalidateFeedbacks();
   invalidateStats();
   if (shortsTouched) invalidateShorts();
@@ -7410,6 +7421,7 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
     await client.query('DELETE FROM student_work_marks');
     await client.query('DELETE FROM project_files');
     await client.query('DELETE FROM lesson_report_versions');
+    await client.query('DELETE FROM feedback_versions');
     await client.query('DELETE FROM lesson_reports');
     await client.query('DELETE FROM feedbacks');
     await client.query('DELETE FROM entries');
@@ -7723,6 +7735,15 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
       await client.query(
         'INSERT INTO feedbacks (id, feedback_date, group_id, resident, topic, past_review, short_message_ids, text, ai_status, ai_checked_at, ai_error, ai_profile, ai_prompt, ai_model, ai_duration_ms, sent_at, author_id, branch_id, deleted_at, purge_at, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)',
         [x.id, x.feedback_date, okGroup ? x.group_id : null, x.resident, x.topic, x.past_review, Array.isArray(x.short_message_ids) ? x.short_message_ids : [], x.text || '', x.ai_status || 'none', x.ai_checked_at, x.ai_error, x.ai_profile, x.ai_prompt, x.ai_model, x.ai_duration_ms, x.sent_at, okUser ? x.author_id : null, okBranch ? x.branch_id : null, x.deleted_at, x.purge_at, x.created_at, x.updated_at]
+      );
+    }
+    for (const x of (ndata.feedback_versions || [])) {
+      const okFb = (await client.query('SELECT 1 FROM feedbacks WHERE id = $1', [x.feedback_id])).rowCount;
+      const okUser = x.author_id == null || (await client.query('SELECT 1 FROM users WHERE id = $1', [x.author_id])).rowCount;
+      if (!okFb) continue;
+      await client.query(
+        'INSERT INTO feedback_versions (id, feedback_id, text, source, author_id, created_at) VALUES ($1,$2,$3,$4,$5,$6)',
+        [x.id, okFb ? x.feedback_id : null, x.text || '', x.source || 'manual', okUser ? x.author_id : null, x.created_at]
       );
     }
     for (const x of ndata.audit_log) {
@@ -9305,6 +9326,22 @@ function parseLessonReportTime(v) {
   return s.length === 5 ? s + ':00' : s;
 }
 
+async function saveFeedbackVersion(feedbackId, text, source, userId) {
+  if (!text || !text.trim()) return null;
+  const { rows } = await pool.query(
+    `INSERT INTO feedback_versions (feedback_id, text, source, author_id)
+     VALUES ($1, $2, $3, $4) RETURNING *`,
+    [feedbackId, text, source, userId || null]
+  );
+  await pool.query(
+    `DELETE FROM feedback_versions WHERE feedback_id = $1 AND id NOT IN (
+       SELECT id FROM feedback_versions WHERE feedback_id = $1 ORDER BY id DESC LIMIT $2
+    )`,
+    [feedbackId, FEEDBACK_AI_VERSION_LIMIT]
+  );
+  return rows[0];
+}
+
 async function saveLessonReportVersion(reportId, text, source, userId) {
   if (!text || !text.trim()) return null;
   const { rows } = await pool.query(
@@ -9562,6 +9599,50 @@ app.post('/api/lesson-reports/:id/versions/:versionId/restore', requireAuth, asy
       : []
   });
   invalidateLessonReports();
+  res.json(rows[0]);
+});
+
+app.get('/api/feedbacks/:id/versions', requireAuth, async (req, res) => {
+  const { fb, error, code } = await feedbackById(req.user, req.params.id);
+  if (!fb) return res.status(code || 404).json({ error });
+  const { rows } = await pool.query(
+    `SELECT v.id, v.feedback_id, v.text, v.source, v.created_at, u.name AS author_name, u.username AS author_username
+     FROM feedback_versions v
+     LEFT JOIN users u ON u.id = v.author_id
+     WHERE v.feedback_id = $1
+     ORDER BY v.id DESC LIMIT $2`,
+    [fb.id, FEEDBACK_AI_VERSION_LIMIT]
+  );
+  res.json({ items: rows, current: fb.text, author_id: fb.author_id });
+});
+
+app.post('/api/feedbacks/:id/versions/:versionId/restore', requireAuth, async (req, res) => {
+  const { fb, error, code } = await feedbackById(req.user, req.params.id);
+  if (!fb) return res.status(code || 404).json({ error });
+  if (feedbackWriteBlocked(res, fb, req.user)) return;
+  const vid = Number(req.params.versionId);
+  if (!Number.isInteger(vid) || vid < 1) return res.status(400).json({ error: 'Некорректный идентификатор версии' });
+  const { rows: vrows } = await pool.query(
+    'SELECT * FROM feedback_versions WHERE id = $1 AND feedback_id = $2',
+    [vid, fb.id]
+  );
+  if (!vrows.length) return res.status(404).json({ error: 'Версия не найдена' });
+  const version = vrows[0];
+  const { rows } = await pool.query(
+    `UPDATE feedbacks SET text = $1, updated_at = now() WHERE id = $2 RETURNING *`,
+    [version.text, fb.id]
+  );
+  const d = textDiff(fb.text || '', version.text);
+  await saveFeedbackVersion(fb.id, version.text, 'restore', req.user.id);
+  await logAudit(req, 'feedback.version.restore', {
+    id: fb.id,
+    changed: d.changed,
+    fields: d.changed ? ['text'] : [],
+    changes: d.changed
+      ? [{ field: 'description', label: 'Текст отзыва', stats: d.stats, diff: d.segments, truncated: d.truncated }]
+      : []
+  });
+  invalidateFeedbacks();
   res.json(rows[0]);
 });
 

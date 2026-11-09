@@ -145,6 +145,19 @@
 </div>
 
 <div class="toast" id="toast"></div>
+
+<div class="modal-overlay" id="dashReasonModal">
+  <div class="edit-modal" style="max-width:520px;width:min(92vw,520px)">
+    <h3 id="dashReasonTitle" style="margin:0 0 10px 0">Укажите причину закрытия задачи</h3>
+    <p id="dashReasonSub" style="font-size:13px;color:var(--muted);margin-bottom:12px"></p>
+    <textarea id="dashReasonText" rows="4" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font:inherit;resize:vertical"></textarea>
+    <div class="actions" style="justify-content:flex-end;gap:8px;margin-top:12px">
+      <button type="button" class="cancel" id="dashReasonCancel">Отмена</button>
+      <button type="button" class="btn" id="dashReasonSave">Сохранить</button>
+    </div>
+  </div>
+</div>
+
 <script src="vendor/lucide.min.js"></script>
 <script src="js/datetime.js"></script>
 <script src="admin.js"></script>

@@ -140,7 +140,7 @@ function chatMessageHtml(m) {
   const who = mine ? 'Вы' : (m.sender_name || 'Тьютор');
   const role = mine ? '' : (m.sender_role === 'admin' ? 'администратор' : 'тьютор');
   if (m.deleted_at) return '';
-  const canDelete = mine || isAdmin();
+  const canDeleteAll = mine || isAdmin();
   return `<div class="msg ${mine ? 'msg-mine' : ''}" data-msg="${m.id}">
     <div class="msg-head">
       <span class="msg-who">${esc(who)}</span>
@@ -151,7 +151,7 @@ function chatMessageHtml(m) {
       <span class="msg-actions">
         <button type="button" class="msg-act" data-msg-reply="${m.id}" title="Ответить"><i data-lucide="corner-up-left"></i></button>
         ${mine ? `<button type="button" class="msg-act" data-msg-edit="${m.id}" title="Редактировать"><i data-lucide="pencil"></i></button>` : ''}
-        ${canDelete ? `<button type="button" class="msg-act msg-act-del" data-msg-del="${m.id}" title="Удалить"><i data-lucide="trash-2"></i></button>` : ''}
+        <button type="button" class="msg-act msg-act-del${canDeleteAll ? '' : ' msg-act-del-own'}" data-msg-del="${m.id}" data-msg-del-all="${canDeleteAll ? 1 : 0}" title="${canDeleteAll ? 'Удалить' : 'Удалить только у себя'}"><i data-lucide="trash-2"></i></button>
       </span>
     </div>
     ${chatReplyHtml(m)}
@@ -572,6 +572,12 @@ function onChatMessageDelete(p) {
   applyChatThreadPreview(p);
   if (Number(p.thread_id) !== chatActiveId) return;
   const m = p.message;
+  if (p.for_me) {
+    const idx = chatMessages.findIndex(x => Number(x.id) === Number(m.id));
+    if (idx >= 0) chatMessages.splice(idx, 1);
+    renderChatMessages();
+    return;
+  }
   const idx = chatMessages.findIndex(x => Number(x.id) === Number(m.id));
   if (idx >= 0) chatMessages[idx] = { ...chatMessages[idx], ...m, body: '', files: [], edited_at: null };
   for (const x of chatMessages) {
@@ -652,14 +658,20 @@ async function deleteChatMessage(messageId) {
   const msg = chatMessages.find(m => Number(m.id) === Number(messageId));
   if (!msg) return;
   const mine = Number(msg.sender_id) === Number(currentUser?.id);
-  if (!confirm(mine
-    ? 'Удалить сообщение? Вложения будут удалены безвозвратно.'
-    : 'Удалить сообщение собеседника? Вложения будут удалены безвозвратно.')) return;
+  const canDeleteAll = mine || isAdmin();
+  let all = false;
+  if (canDeleteAll) {
+    all = confirm(mine
+      ? 'Удалить сообщение для всех? Вложения будут удалены безвозвратно.'
+      : 'Удалить сообщение для всех? Вложения будут удалены безвозвратно.');
+  } else {
+    if (!confirm('Удалить сообщение только у себя? Собеседник продолжит видеть его.')) return;
+  }
   try {
-    await chatApi(`/api/chat/threads/${chatActiveId}/messages/${messageId}`, { method: 'DELETE', headers: hdr() });
+    await chatApi(`/api/chat/threads/${chatActiveId}/messages/${messageId}?for_me=${all ? 0 : 1}`, { method: 'DELETE', headers: hdr() });
     const idx = chatMessages.findIndex(m => Number(m.id) === Number(messageId));
     if (idx >= 0) {
-      chatMessages[idx] = { ...chatMessages[idx], body: '', files: [], edited_at: null, deleted_at: new Date().toISOString() };
+      chatMessages.splice(idx, 1);
     }
     if (chatReplyTo && Number(chatReplyTo.id) === Number(messageId)) clearChatReply();
     renderChatMessages();

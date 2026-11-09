@@ -647,6 +647,12 @@ async function ensureChatTables() {
     created_at TIMESTAMPTZ DEFAULT now()
   )`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_chat_attachments_message ON chat_attachments(message_id)`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS chat_message_user_delete (
+    message_id INT NOT NULL REFERENCES chat_messages(id) ON DELETE CASCADE,
+    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    deleted_at TIMESTAMPTZ DEFAULT now(),
+    PRIMARY KEY (message_id, user_id)
+  )`);
   await pool.query(
     `INSERT INTO settings (key, value) VALUES ('chat_retention_days', $1) ON CONFLICT (key) DO NOTHING`,
     [String(CHAT_RETENTION_DEFAULT_DAYS)]
@@ -3170,6 +3176,17 @@ function publishChat(payload) {
   cache.publish(CHAT_CHANNEL, payload).catch(err => console.error('Chat publish failed:', err.message));
 }
 
+function publishChatToUser(user, payload) {
+  const target = Number(user && user.id);
+  for (const client of [...chatClients]) {
+    if (client.user && Number(client.user.id) === target) {
+      try {
+        writeChatFrame(client, payload.type || 'message', payload);
+      } catch (e) { chatClients.delete(client); }
+    }
+  }
+}
+
 const CHAT_EVENTS = new Set(['message', 'message_update', 'message_delete', 'thread_update']);
 
 cache.on(CHAT_CHANNEL, async message => {
@@ -3415,6 +3432,7 @@ app.get('/api/chat/threads/:id/messages', requireAuth, chatLimiter, async (req, 
       params.push(before);
       extra = ` AND m.id < $${params.length}`;
     }
+    params.push(req.user.id);
     const { rows } = await pool.query(
       `SELECT m.id, m.sender_id, m.body, m.edited_at, m.deleted_at, m.created_at, u.username, u.name, u.role,
               m.reply_to_id, rm.body AS reply_body, rm.deleted_at AS reply_deleted_at,
@@ -3426,6 +3444,10 @@ app.get('/api/chat/threads/:id/messages', requireAuth, chatLimiter, async (req, 
          LEFT JOIN chat_messages rm ON rm.id = m.reply_to_id
          LEFT JOIN users ru ON ru.id = rm.sender_id
         WHERE m.thread_id = $1${extra}
+          AND NOT EXISTS (
+            SELECT 1 FROM chat_message_user_delete d
+            WHERE d.message_id = m.id AND d.user_id = $${params.length}
+          )
         ORDER BY m.id DESC
         LIMIT $${params.length + 1}`,
       [...params, limit]
@@ -3759,6 +3781,32 @@ app.delete('/api/chat/threads/:id/messages/:messageId', requireAuth, chatLimiter
     const acc = await chatMessageFor(req.user, req.params.id, req.params.messageId);
     if (acc.error) return res.status(acc.error).json({ error: acc.message });
     const message = acc.message;
+    const forMe = String(req.query.for_me || '').toLowerCase() === '1';
+    if (forMe) {
+      const already = await pool.query(
+        'SELECT 1 FROM chat_message_user_delete WHERE message_id = $1 AND user_id = $2',
+        [message.id, req.user.id]
+      );
+      if (already.rows.length) return res.status(404).json({ error: 'Сообщение уже скрыто' });
+      await pool.query(
+        'INSERT INTO chat_message_user_delete (message_id, user_id, deleted_at) VALUES ($1, $2, now()) ON CONFLICT DO NOTHING',
+        [message.id, req.user.id]
+      );
+      const preview = await refreshChatThreadPreview(acc.thread.id);
+      publishChatToUser(req.user, {
+        type: 'message_delete',
+        for_me: true,
+        thread_id: acc.thread.id,
+        tutor_id: acc.thread.tutor_id, peer_id: acc.thread.peer_id,
+        message: { id: message.id, sender_id: message.sender_id },
+        preview,
+      });
+      await logAudit(req, 'chat.message.delete.for_me', {
+        thread_id: acc.thread.id,
+        message_id: message.id,
+      });
+      return res.json({ ok: true, id: message.id, for_me: true });
+    }
     if (message.deleted_at) return res.status(404).json({ error: 'Сообщение уже удалено' });
     const isAuthor = Number(message.sender_id) === Number(req.user.id);
     if (!isAuthor && req.user.role !== 'admin') return res.status(403).json({ error: 'Можно удалять только свои сообщения' });

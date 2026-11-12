@@ -889,6 +889,9 @@ ALTER TABLE farewell_messages ADD COLUMN IF NOT EXISTS ai_prompt TEXT;
 ALTER TABLE farewell_messages ADD COLUMN IF NOT EXISTS ai_model TEXT;
 ALTER TABLE farewell_messages ADD COLUMN IF NOT EXISTS ai_duration_ms INTEGER;
 ALTER TABLE farewell_messages ADD COLUMN IF NOT EXISTS author_id INT;
+ALTER TABLE farewell_messages ADD COLUMN IF NOT EXISTS sent_at TIMESTAMPTZ;
+ALTER TABLE farewell_messages ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+ALTER TABLE farewell_messages ADD COLUMN IF NOT EXISTS purge_at TIMESTAMPTZ;
 ALTER TABLE farewell_messages ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT now();
 
 

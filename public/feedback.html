@@ -64,6 +64,13 @@
     #fbPromptModal { overflow:auto; align-items:flex-start; padding:4vh 16px; }
     #fbPromptModal > .edit-modal { margin:auto; }
     #fbQuickModal { z-index:105; }
+    #fwQuickModal { z-index:105; }
+    .fw-text { position:relative; max-height:130px; overflow:hidden; }
+    .fw-text.open { max-height:none; }
+    .fw-text:not(.open)::after { content:''; position:absolute; left:0; right:0; bottom:0; height:30px; background:linear-gradient(rgba(255,255,255,0), var(--card)); pointer-events:none; }
+    .fw-text-more { display:none; align-self:flex-end; font-size:.72rem; padding:2px 8px; }
+    .fw-text-more.visible { display:inline-flex; }
+    .fb-ai-pop .fb-ai-sep { border-top:1px solid var(--border); margin-top:4px; padding-top:10px; }
     #fbImgbbModal { z-index:110; }
     #fwSettingsModal { z-index:105; overflow:auto; align-items:flex-start; padding:4vh 16px; }
     #fwSettingsModal > .edit-modal { margin:auto; }
@@ -150,7 +157,9 @@
       <div class="hint" id="feedbackState" style="margin-bottom:12px"></div>
       <div class="feedback-list" id="feedbackList"><div class="empty">Загрузка…</div></div>
       <div class="pager" id="pager"></div>
-      <div class="hint" id="farewellState" style="margin:20px 0 8px;font-weight:600">Прощальные сообщения</div>
+      <div class="hint" id="farewellState" style="margin:20px 0 8px;font-weight:600;display:flex;align-items:center;gap:14px;flex-wrap:wrap">Прощальные сообщения
+        <label class="toggle" style="font-weight:400"><input type="checkbox" id="fwDeletedToggle"><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text">Удалённые</span></label>
+      </div>
       <div class="feedback-list" id="farewellList"><div class="empty">Пока нет прощальных сообщений</div></div>
     </main>
   </div>
@@ -480,6 +489,35 @@
           <button type="button" class="btn-primary ghost" id="fbQuickCancel">Отмена</button>
           <button type="button" class="btn-primary" id="fbQuickSave">Сохранить</button>
           <button type="button" class="btn-primary" id="fbQuickSaveSend" style="background:#fff;color:#333;border:1px solid #ccc">сохр и отпр</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="fwQuickModal">
+    <div class="edit-modal" style="max-width:760px;width:96%;max-height:92dvh;overflow-y:auto">
+      <div class="fb-modal-head">
+        <h3>Быстрое редактирование прощального сообщения</h3>
+        <button type="button" class="icon-btn" id="fwQuickClose" title="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <div class="settings-stack">
+        <div class="fb-quick-head" id="fwQuickHead">
+          <div id="fwQuickPhotoWrap"></div>
+          <div class="fb-quick-meta">
+            <div class="fb-quick-resident" id="fwQuickResident">—</div>
+            <div class="fb-quick-topic" id="fwQuickTopic" hidden></div>
+            <div class="fb-quick-date" id="fwQuickDate"></div>
+          </div>
+        </div>
+        <div class="settings-field">
+          <label>Текст прощального сообщения</label>
+          <textarea id="fwQuickText" class="settings-input" rows="8" maxlength="100000" placeholder="Текст прощального сообщения"></textarea>
+          <div class="hint" id="fwQuickTextHint">0 / 100000</div>
+        </div>
+        <div class="card-foot" style="justify-content:flex-end;gap:8px">
+          <button type="button" class="btn-primary ghost" id="fwQuickCancel">Отмена</button>
+          <button type="button" class="btn-primary" id="fwQuickSave">Сохранить</button>
+          <button type="button" class="btn-primary" id="fwQuickSaveSend" style="background:#fff;color:#333;border:1px solid #ccc">сохр и отпр</button>
         </div>
       </div>
     </div>

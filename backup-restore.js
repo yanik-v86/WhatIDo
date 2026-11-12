@@ -607,6 +607,9 @@ function normalizeRestoreData(data) {
     ai_model: optStr(r.ai_model, 200),
     ai_duration_ms: optInt(r.ai_duration_ms, 0, 86400000),
     author_id: optInt(r.author_id),
+    sent_at: optTs(r.sent_at),
+    deleted_at: optTs(r.deleted_at),
+    purge_at: optTs(r.purge_at),
     created_at: optTs(r.created_at),
     updated_at: optTs(r.updated_at),
   }));

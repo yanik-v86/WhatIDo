@@ -680,6 +680,9 @@ CREATE TABLE IF NOT EXISTS farewell_messages (
   ai_model TEXT,
   ai_duration_ms INTEGER,
   author_id INT REFERENCES users(id) ON DELETE SET NULL,
+  sent_at TIMESTAMPTZ,
+  deleted_at TIMESTAMPTZ,
+  purge_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now()
 );

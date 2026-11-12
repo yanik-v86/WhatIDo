@@ -23,13 +23,13 @@
     }
   }
 
-  function fbAuthorHtml(f) {
+  function fbAuthorHtml(f, label) {
     const name = String(f.author_name || f.author_username || '').trim();
     if (!name) return '';
     const av = f.author_avatar
       ? `<span class="fb-author-av"><img src="${escapeHtml(thumbSrc(f.author_avatar))}" alt="" loading="lazy"></span>`
       : `<span class="fb-author-av">${escapeHtml(name.charAt(0).toUpperCase())}</span>`;
-    return `<span class="fb-author" title="Автор отзыва: ${escapeHtml(name)}">${av}<span class="fb-author-name">${escapeHtml(name)}</span></span>`;
+    return `<span class="fb-author" title="${escapeHtml(label || 'Автор отзыва')}: ${escapeHtml(name)}">${av}<span class="fb-author-name">${escapeHtml(name)}</span></span>`;
   }
 
   function fbItemHtml(f) {
@@ -1197,7 +1197,48 @@
       const btn = e.target.closest('[data-fw-template]');
       if (btn) document.getElementById('fwPrompt').value = btn.dataset.fwText || '';
     });
-    document.getElementById('farewellList').addEventListener('click', e => {
+    document.getElementById('farewellList').addEventListener('click', async e => {
+      const moreBtn = e.target.closest('[data-fw-more]');
+      if (moreBtn) {
+        const wrap = moreBtn.previousElementSibling;
+        if (wrap && wrap.classList.contains('fw-text')) {
+          const open = wrap.classList.toggle('open');
+          moreBtn.textContent = open ? 'Свернуть' : 'Показать полностью';
+        }
+        return;
+      }
+      const aiinfo = e.target.closest('[data-aiinfo]');
+      if (aiinfo) {
+        const pop = document.getElementById(`fwAiPop-${aiinfo.dataset.aiinfo}`);
+        if (pop) { const wasOpen = !pop.hidden; closeAiPops(); pop.hidden = wasOpen; }
+        return;
+      }
+      const sentBtn = e.target.closest('[data-sent]');
+      if (sentBtn) {
+        const id = parseInt(sentBtn.dataset.sent, 10);
+        if (!id) return;
+        const f = fwItems.find(x => parseInt(x.id, 10) === id);
+        const next = !(f && f.sent_at);
+        try { const r = await fetch(`${API}/api/farewells/${id}/sent`, { method:'PUT', headers: {...hdr(), 'Content-Type':'application/json'}, body: JSON.stringify({ sent: next }) }); if (r.ok) loadFarewells(); } catch (e2) {}
+        return;
+      }
+      const quickBtn = e.target.closest('[data-quick]'); if (quickBtn) { openFwQuickModal(parseInt(quickBtn.dataset.quick, 10)); return; }
+      const del = e.target.closest('[data-del]'); if (del) {
+        const id = parseInt(del.dataset.id || del.dataset.del, 10);
+        if (!id) return;
+        const row = fwItems.find(x => parseInt(x.id, 10) === id);
+        const perm = !!(row && row.deleted_at);
+        if (!confirm(perm ? 'Удалить прощальное сообщение навсегда? Это действие нельзя отменить.' : 'Удалить прощальное сообщение?')) return;
+        const url = perm ? `${API}/api/farewells/${id}/permanent` : `${API}/api/farewells/${id}`;
+        try { const r = await fetch(url, { method: 'DELETE', headers: hdr() }); if (r.ok) loadFarewells(); } catch (e2) {}
+        return;
+      }
+      const restore = e.target.closest('[data-restore]'); if (restore) {
+        const id = parseInt(restore.dataset.restore, 10);
+        if (!id) return;
+        try { const r = await fetch(`${API}/api/farewells/${id}/restore`, { method: 'PUT', headers: hdr() }); if (r.ok) loadFarewells(); } catch (e2) {}
+        return;
+      }
       const btn = e.target.closest('[data-fw-retry]');
       if (!btn) return;
       btn.disabled = true;
@@ -1205,6 +1246,16 @@
         .then(r => { if (r.ok) loadFarewells(); else btn.disabled = false; })
         .catch(() => { btn.disabled = false; });
     });
+    const fwQuickClose = document.getElementById('fwQuickClose');
+    if (fwQuickClose) {
+      fwQuickClose.addEventListener('click', closeFwQuickModal);
+      document.getElementById('fwQuickCancel').addEventListener('click', closeFwQuickModal);
+      document.getElementById('fwQuickSave').addEventListener('click', () => saveFwQuick(false));
+      document.getElementById('fwQuickSaveSend').addEventListener('click', () => saveFwQuick(true));
+      document.getElementById('fwQuickText').addEventListener('input', setFwTextHint);
+      document.getElementById('fwQuickModal').addEventListener('click', e => { if (e.target.id === 'fwQuickModal') closeFwQuickModal(); });
+      document.getElementById('fwDeletedToggle').addEventListener('change', loadFarewells);
+    }
     loadFarewells();
     document.getElementById('fbPromptText').addEventListener('input', promptTextSync);
     document.getElementById('fbPromptTpl').addEventListener('change', e => {
@@ -1666,35 +1717,139 @@
       if (btn) btn.disabled = false;
     }
   }
+  function fwGroupName(resident) {
+    const gid = residentGroups.get(normName(resident));
+    if (!gid) return '';
+    const sel = document.getElementById('fbGroupFilter');
+    const opt = sel ? sel.querySelector(`option[value="${gid}"]`) : null;
+    return opt ? opt.textContent : '';
+  }
+
+  function fwAiInfoHtml(f) {
+    const srcCount = Array.isArray(f.source_feedback_ids) ? f.source_feedback_ids.length : 0;
+    const ctx = `<div class="fb-ai-row fb-ai-sep"><span>Отзывов в контексте</span><b>${srcCount}</b></div>`;
+    return fbAiInfoHtml(f) + ctx;
+  }
+
   function fwItemHtml(f) {
     const when = f.created_at ? fmtTs(f.created_at) : '';
-    const srcCount = Array.isArray(f.source_feedback_ids) ? f.source_feedback_ids.length : 0;
-    const retry = f.ai_status === 'error' ? `<button type="button" class="btn-xs" data-fw-retry="${f.id}">Повторить</button>` : '';
-    const body = (f.ai_status === 'done' && f.text)
-      ? `<div class="lesson-text" style="white-space:pre-wrap">${linkifyTextHtml(f.text)}</div>`
-      : (f.ai_status === 'error' ? `<div class="fb-ai-err">${escapeHtml(f.ai_error || 'Ошибка обработки')}</div>` : '');
-    return `<div class="lesson-item feedback-item">
-      <div class="fb-card-group-row">
-        <div class="lesson-author">${escapeHtml(f.resident || '')}</div>
-        <div class="lesson-when">${escapeHtml(when)}</div>
-        <div class="lesson-actions">${aiBadge(f.ai_status)}${retry}</div>
+    const hasAiInfo = f.ai_status !== 'none' || !!f.ai_prompt;
+    const aiDone = f.ai_status === 'done';
+    const aiMade = aiDone ? ' fb-ai-made' : '';
+    const del = f.deleted_at ? ' style="opacity:.5"' : '';
+    const retry = f.ai_status === 'error' && !f.deleted_at ? `<button type="button" class="btn-link" data-fw-retry="${f.id}">Повторить</button>` : '';
+    const actions = (hasAiInfo || retry || !f.deleted_at) ? `<div class="lesson-actions">
+          ${hasAiInfo ? `<button type="button" class="btn-link" data-aiinfo="${f.id}">AI</button>` : ''}
+          ${retry}
+          ${f.deleted_at ? '' : `<button type="button" class="btn-link" data-sent="${f.id}">${f.sent_at ? 'Вернуть' : 'Отправлено'}</button>`}
+          ${f.deleted_at ? '' : `<button type="button" class="icon-btn" data-quick="${f.id}" title="Быстрое редактирование"><i data-lucide="zap"></i></button>`}
+          <button type="button" class="icon-btn danger" data-del="${f.id}" title="${f.deleted_at ? 'Удалить навсегда' : 'Удалить'}"><i data-lucide="trash-2"></i></button>
+          ${f.deleted_at ? `<button type="button" class="btn-link" data-restore="${f.id}">Восстановить</button>` : ''}
+        </div>` : '';
+    const body = (aiDone && f.text)
+      ? `<div class="fw-text"><div class="lesson-text">${linkifyTextHtml(f.text)}</div></div>
+         <button type="button" class="btn-link fw-text-more" data-fw-more>Показать полностью</button>`
+      : (f.ai_status === 'error' && !f.deleted_at ? `<div class="fb-ai-err">${escapeHtml(f.ai_error || 'Ошибка обработки')}</div>` : '');
+    const gname = fwGroupName(f.resident);
+    return `<div class="lesson-item feedback-item${aiMade}" data-id="${f.id}"${del}>
+      ${f.deleted_at ? `<div class="fb-card-meta"><span class="lesson-badge">Удалено</span></div>` : ''}
+      <div class="fb-card-resident">
+        ${cardResidentPhoto(f.resident)}
+        <div class="fb-card-info">
+          <div class="fb-card-group-row">
+            ${gname ? `<span class="lesson-author">${escapeHtml(gname)}</span>` : ''}
+            <span class="lesson-when">${escapeHtml(when)}</span>
+            ${actions}
+          </div>
+          ${f.resident ? `<div class="lesson-group">${escapeHtml(f.resident)}</div>` : ''}
+          ${f.topic ? `<div class="lesson-topic">${escapeHtml(f.topic)}</div>` : ''}
+        </div>
       </div>
-      ${f.topic ? `<div class="fb-card-info"><span class="lesson-topic">${escapeHtml(f.topic)}</span></div>` : ''}
       ${body}
-      <div class="fb-card-foot"><span class="hint">Отзывов в контексте: ${srcCount}${f.ai_model ? ' · модель: ' + escapeHtml(f.ai_model) : ''}</span></div>
+      <div class="fb-card-foot">
+        ${aiBadge(f.ai_status)}
+        ${f.sent_at ? '<span class="ai-badge ai-badge-sent">Отправлено</span>' : ''}
+        ${fbAuthorHtml(f, 'Автор прощального сообщения')}
+      </div>
+      <div class="fb-ai-pop" id="fwAiPop-${f.id}" hidden>${fwAiInfoHtml(f)}</div>
     </div>`;
   }
+  let fwItems = [];
   async function loadFarewells() {
     const el = document.getElementById('farewellList');
     if (!el) return;
+    const q = new URLSearchParams({ limit: '10' });
+    const dt = document.getElementById('fwDeletedToggle');
+    if (dt && dt.checked) q.set('deleted', '1');
     try {
-      const r = await fetch(`${API}/api/farewells?limit=10`, { headers: hdr() });
+      const r = await fetch(`${API}/api/farewells?${q}`, { headers: hdr() });
       if (!r.ok) { el.innerHTML = '<div class="empty">Ошибка загрузки прощальных сообщений</div>'; return; }
       const j = await r.json();
       const items = j.items || [];
+      fwItems = items;
       el.innerHTML = items.length ? items.map(fwItemHtml).join('') : '<div class="empty">Пока нет прощальных сообщений</div>';
+      el.querySelectorAll('.fw-text').forEach(w => {
+        if (w.scrollHeight > w.clientHeight + 2) { const b = w.nextElementSibling; if (b && b.classList.contains('fw-text-more')) b.classList.add('visible'); }
+      });
+      if (window.lucide) lucide.createIcons();
     } catch (e) {
       el.innerHTML = '<div class="empty">Ошибка сети</div>';
+    }
+  }
+
+  let quickFarewell = null;
+  function setFwTextHint() {
+    const ta = document.getElementById('fwQuickText');
+    const hint = document.getElementById('fwQuickTextHint');
+    if (ta && hint) hint.textContent = `${ta.value.length} / 100000`;
+  }
+  async function openFwQuickModal(id) {
+    const m = document.getElementById('fwQuickModal');
+    const f = fwItems.find(x => parseInt(x.id, 10) === id);
+    if (!m || !f) return;
+    quickFarewell = f;
+    m.classList.add('open');
+    try { await loadStudentPhotos(); } catch (e) {}
+    const wrap = document.getElementById('fwQuickPhotoWrap');
+    if (wrap) wrap.innerHTML = cardResidentPhoto(f.resident);
+    const res = document.getElementById('fwQuickResident');
+    if (res) res.textContent = f.resident || 'Резидент не указан';
+    const topic = document.getElementById('fwQuickTopic');
+    if (topic) { topic.textContent = f.topic || ''; topic.hidden = !f.topic; }
+    const date = document.getElementById('fwQuickDate');
+    if (date) date.textContent = fmtTs(f.created_at);
+    const ta = document.getElementById('fwQuickText');
+    if (ta) ta.value = f.text || '';
+    setFwTextHint();
+    if (window.lucide) lucide.createIcons();
+  }
+  function closeFwQuickModal() {
+    const m = document.getElementById('fwQuickModal');
+    if (m) m.classList.remove('open');
+    quickFarewell = null;
+  }
+  async function saveFwQuick(send) {
+    if (!quickFarewell) return;
+    const ta = document.getElementById('fwQuickText');
+    if (!ta) return;
+    const id = quickFarewell.id;
+    const btn = send ? document.getElementById('fwQuickSaveSend') : document.getElementById('fwQuickSave');
+    const prev = btn ? btn.textContent : '';
+    try {
+      if (btn) { btn.disabled = true; btn.textContent = 'Сохранение...'; }
+      const r = await fetch(`${API}/api/farewells/${id}`, { method: 'PUT', headers: {...hdr(), 'Content-Type':'application/json'}, body: JSON.stringify({ text: ta.value.trim() }) });
+      if (r.ok) {
+        if (send) {
+          try { await fetch(`${API}/api/farewells/${id}/sent`, { method:'PUT', headers: {...hdr(), 'Content-Type':'application/json'}, body: JSON.stringify({ sent: true }) }); } catch (e) {}
+        }
+        closeFwQuickModal(); loadFarewells(); return;
+      }
+      const err = await r.json().catch(() => null);
+      alert((err && err.error) || `Ошибка ${r.status}`);
+    } catch (e) {
+      alert('Ошибка сети');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = prev; }
     }
   }
 

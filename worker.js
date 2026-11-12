@@ -1729,9 +1729,6 @@ function createFarewellWorker(opts) {
   }
 
   async function processOne(row) {
-    let context = '';
-    context += `Ученик: ${row.resident || ''}\n`;
-    context += `Тема: ${row.topic || 'не указана'}\n`;
     let sources = [];
     const ids = Array.isArray(row.source_feedback_ids) ? row.source_feedback_ids.slice(0, MAX_FEEDBACKS) : [];
     if (ids.length) {
@@ -1740,21 +1737,27 @@ function createFarewellWorker(opts) {
           `SELECT f.feedback_date, f.topic, f.text, g.name AS group_name
            FROM feedbacks f LEFT JOIN groups g ON g.id = f.group_id
            WHERE f.id = ANY($1::int[]) AND f.deleted_at IS NULL
-           ORDER BY f.id`,
+           ORDER BY f.feedback_date ASC, f.id ASC`,
           [ids]
         );
         sources = fr.rows;
       } catch (e) {}
     }
-    if (sources.length) {
-      context += 'Отзывы о занятиях (выбраны автором):\n';
-      for (const s of sources) {
-        const body = String(s.text || '').slice(0, FEEDBACK_TEXT_CAP);
-        context += `- ${s.feedback_date || ''} – ${s.topic || '-'} – ${body}\n`;
-      }
-    } else {
-      context += 'Отзывы о занятиях: не выбраны\n';
-    }
+    const fmtDateRu = d => {
+      const s = String(d || '');
+      return /^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)}` : s;
+    };
+    const feedbacksBlock = sources.length
+      ? 'Отзывы по пройденным модулям резидента (используй как основу содержания):\nЗаписи упорядочены ХРОНОЛОГИЧЕСКИ — от самого старого к самому новому, каждая помечена датой в квадратных скобках [ДД.ММ.ГГГГ]. Учитывай эти даты и последовательность развития резидента.\n'
+        + sources.map(s => {
+          const body = String(s.text || '').slice(0, FEEDBACK_TEXT_CAP);
+          return `[${fmtDateRu(s.feedback_date)}]${s.topic ? ' Тема: ' + s.topic : ''}\n${body}`;
+        }).join('\n\n')
+      : 'Отзывы по пройденным модулям резидента: не выбраны';
+    let context = '';
+    context += `Ученик: ${row.resident || ''}\n`;
+    context += `Тема: ${row.topic || 'не указана'}\n`;
+    context += feedbacksBlock + '\n';
     if (row.template_text && String(row.template_text).trim()) {
       context += `Прошлое прощальное сообщение (шаблон):\n${String(row.template_text).slice(0, FEEDBACK_TEXT_CAP)}\n`;
     }
@@ -1765,9 +1768,10 @@ function createFarewellWorker(opts) {
       resident: row.resident || '',
       topic: row.topic || '',
       wishes: wish || 'нет',
+      feedbacks: feedbacksBlock,
       context: context,
     };
-    const hasKeys = /\{(resident|topic|wishes|context)\}/.test(systemPrompt);
+    const hasKeys = /\{(resident|topic|wishes|feedbacks|context)\}/.test(systemPrompt);
     if (hasKeys) {
       systemPrompt = systemPrompt.replace(/\{(\w+)\}/g, (m, k) => (Object.prototype.hasOwnProperty.call(keys, k) ? String(keys[k]) : m));
     } else if (wish) {

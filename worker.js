@@ -1750,8 +1750,8 @@ function createFarewellWorker(opts) {
     const feedbacksBlock = sources.length
       ? 'Отзывы по пройденным модулям резидента (используй как основу содержания):\nЗаписи упорядочены ХРОНОЛОГИЧЕСКИ — от самого старого к самому новому, каждая помечена датой в квадратных скобках [ДД.ММ.ГГГГ]. Учитывай эти даты и последовательность развития резидента.\n'
         + sources.map(s => {
-          const body = String(s.text || '').slice(0, FEEDBACK_TEXT_CAP);
-          return `[${fmtDateRu(s.feedback_date)}]${s.topic ? ' Тема: ' + s.topic : ''}\n${body}`;
+          const body = String(s.text || '').replace(/\s+/g, ' ').trim().slice(0, FEEDBACK_TEXT_CAP);
+          return `[${fmtDateRu(s.feedback_date)}] - ${s.topic || 'без темы'} - ${body}`;
         }).join('\n\n')
       : 'Отзывы по пройденным модулям резидента: не выбраны';
     let context = '';

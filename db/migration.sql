@@ -852,6 +852,45 @@ INSERT INTO settings (key, value) VALUES ('feedback_ai_prompt','Ты — пом�
 INSERT INTO settings (key, value) VALUES ('notify_feedback_ai_ready','true') ON CONFLICT (key) DO NOTHING;
 INSERT INTO settings (key, value) VALUES ('notify_feedback_ai_error','true') ON CONFLICT (key) DO NOTHING;
 UPDATE settings SET value = 'true' WHERE key = 'notify_feedback_ai_ready' AND value IN ('false');
+INSERT INTO settings (key, value) VALUES ('notify_farewell_ai_done','true') ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('notify_farewell_ai_error','true') ON CONFLICT (key) DO NOTHING;
+
+-- Прощальные сообщения об ученике (очередь ИИ)
+CREATE TABLE IF NOT EXISTS farewell_messages (
+  id BIGSERIAL PRIMARY KEY,
+  resident TEXT NOT NULL,
+  topic TEXT,
+  source_feedback_ids INT[] NOT NULL DEFAULT '{}'::int[],
+  template_id BIGINT REFERENCES farewell_messages(id) ON DELETE SET NULL,
+  template_text TEXT,
+  prompt TEXT,
+  ai_profile TEXT,
+  ai_status VARCHAR(20) NOT NULL DEFAULT 'pending',
+  text TEXT,
+  ai_error TEXT,
+  ai_prompt TEXT,
+  ai_model TEXT,
+  ai_duration_ms INTEGER,
+  author_id INT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  updated_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_farewell_resident ON farewell_messages (resident);
+CREATE INDEX IF NOT EXISTS idx_farewell_pending ON farewell_messages (id) WHERE ai_status = 'pending';
+ALTER TABLE farewell_messages ADD COLUMN IF NOT EXISTS source_feedback_ids INT[] NOT NULL DEFAULT '{}'::int[];
+ALTER TABLE farewell_messages ADD COLUMN IF NOT EXISTS template_id BIGINT;
+ALTER TABLE farewell_messages ADD COLUMN IF NOT EXISTS template_text TEXT;
+ALTER TABLE farewell_messages ADD COLUMN IF NOT EXISTS prompt TEXT;
+ALTER TABLE farewell_messages ADD COLUMN IF NOT EXISTS ai_profile TEXT;
+ALTER TABLE farewell_messages ADD COLUMN IF NOT EXISTS ai_status VARCHAR(20) NOT NULL DEFAULT 'pending';
+ALTER TABLE farewell_messages ADD COLUMN IF NOT EXISTS text TEXT;
+ALTER TABLE farewell_messages ADD COLUMN IF NOT EXISTS ai_error TEXT;
+ALTER TABLE farewell_messages ADD COLUMN IF NOT EXISTS ai_prompt TEXT;
+ALTER TABLE farewell_messages ADD COLUMN IF NOT EXISTS ai_model TEXT;
+ALTER TABLE farewell_messages ADD COLUMN IF NOT EXISTS ai_duration_ms INTEGER;
+ALTER TABLE farewell_messages ADD COLUMN IF NOT EXISTS author_id INT;
+ALTER TABLE farewell_messages ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT now();
+
 
 CREATE TABLE IF NOT EXISTS user_settings (
   user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

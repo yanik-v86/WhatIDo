@@ -246,6 +246,8 @@ const NOTIFY_ICONS = {
   'lesson.ai.formatted': 'file-check',
   'feedback.ai.ready': 'message-square-heart',
   'feedback.ai.error': 'message-square-x',
+  'farewell.ai.done': 'mail-x',
+  'farewell.ai.error': 'mail-warning',
   'face.scan.done': 'scan-face',
   'face.recognized': 'user-round-check',
   'face.scan.error': 'scan-search',

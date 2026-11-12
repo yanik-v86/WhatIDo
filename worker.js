@@ -1546,6 +1546,350 @@ function createFeedbackWriter(opts) {
   return { start, stop, notify, getInfo };
 }
 
+function createFarewellWorker(opts) {
+  const pool = opts.pool;
+  const logAudit = opts.logAudit;
+  const aiUrl = (opts.aiUrl || process.env.AI_URL || 'http://text-corrector:8080');
+  const defaultPrompt = opts.defaultPrompt || '';
+  const bus = opts.bus;
+  const onDone = opts.onDone || (() => {});
+
+  const AI_MODEL = process.env.AI_MODEL || 'qwen2.5-1.5b-instruct-q4_k_m.gguf';
+  const TIMEOUT_MS = opts.timeoutMs || parseInt(process.env.FAREWELL_AI_TIMEOUT_MS || '180000', 10) || 180000;
+  const MAX_ATTEMPTS = 3;
+  const IDLE_MIN_MS = 500;
+  const IDLE_MAX_MS = 30000;
+  const TEXT_MAX = 8000;
+  const MAX_INPUT_CHARS = 20000;
+  const MAX_FEEDBACKS = 30;
+  const FEEDBACK_TEXT_CAP = 2500;
+  const MAX_TOKENS_CAP = 8192;
+
+  let running = false;
+  let timer = null;
+  let stopped = false;
+  let idleMs = IDLE_MIN_MS;
+  let inFlight = false;
+
+  function notify() {
+    if (!running || inFlight) return;
+    clearTimeout(timer);
+    timer = setTimeout(tick, 50);
+  }
+
+  if (bus && typeof bus.subscribe === 'function') {
+    try { bus.subscribe(notify); } catch (e) {}
+  }
+
+  async function getPersonalModels(authorId) {
+    if (!authorId) return [];
+    try {
+      const r = await pool.query(`SELECT value FROM user_settings WHERE user_id = $1 AND key = 'feedback_models'`, [authorId]);
+      const raw = r.rows[0] && r.rows[0].value;
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  async function resolveActiveProfile(profileId, authorId) {
+    try {
+      const activeRow = await pool.query(`SELECT value FROM settings WHERE key = 'ai_active_profile'`);
+      const active = (activeRow.rows[0] && activeRow.rows[0].value) || 'native';
+      const profilesRow = await pool.query(`SELECT value FROM settings WHERE key = 'ai_profiles'`);
+      let profiles = [];
+      try { profiles = JSON.parse((profilesRow.rows[0] && profilesRow.rows[0].value) || '[]'); } catch (e) {}
+      if (profileId) {
+        const mine = await getPersonalModels(authorId);
+        const own = mine.find(x => String(x.id) === String(profileId));
+        if (own) return { type: 'profile', profile: own };
+        const p = profiles.find(x => String(x.id) === String(profileId));
+        if (p) return { type: 'profile', profile: p };
+      }
+      if (String(active) !== 'native') {
+        const p = profiles.find(x => String(x.id) === String(active));
+        if (p) return { type: 'profile', profile: p };
+      }
+      return { type: 'native', model: AI_MODEL, baseUrl: aiUrl };
+    } catch (e) {
+      return { type: 'native', model: AI_MODEL, baseUrl: aiUrl };
+    }
+  }
+
+  function normalizeOpenAiBase(baseUrl) {
+    const b = (baseUrl || '').replace(/\/$/, '');
+    return b.includes('/v1') ? b : `${b}/v1`;
+  }
+
+  async function callModel(systemPrompt, userText, profileId, authorId) {
+    const text = String(userText || '');
+    const resolved = await resolveActiveProfile(profileId, authorId);
+    const modelName = resolved.type === 'profile'
+      ? (resolved.profile.model || AI_MODEL)
+      : (resolved.model || AI_MODEL);
+    if (text.length > MAX_INPUT_CHARS) {
+      return { content: text.slice(0, TEXT_MAX), model: modelName, finishReason: 'input_truncated' };
+    }
+    const controller = new AbortController();
+    const timerAbort = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    try {
+      let url, headers, model, maxTokens;
+      if (resolved.type === 'profile') {
+        const p = resolved.profile;
+        const base = normalizeOpenAiBase(p.base_url || aiUrl);
+        url = `${base}/chat/completions`;
+        headers = { 'Content-Type': 'application/json' };
+        if (p.api_key) headers.Authorization = `Bearer ${p.api_key}`;
+        model = p.model || AI_MODEL;
+        maxTokens = parseInt(p.max_tokens, 10) || Math.min(8192, Math.max(4096, text.length * 2 + 512));
+      } else {
+        const base = normalizeOpenAiBase(resolved.baseUrl || aiUrl);
+        url = `${base}/chat/completions`;
+        headers = { 'Content-Type': 'application/json' };
+        model = resolved.model || AI_MODEL;
+        maxTokens = Math.min(8192, Math.max(4096, text.length * 2 + 512));
+      }
+      const messages = [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: text }
+      ];
+      for (let i = 0; i < 2; i++) {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ model, messages, temperature: 0.4, max_tokens: maxTokens }),
+          signal: controller.signal
+        });
+        if (!res.ok) throw await aiHttpErrorFromResponse(res);
+        const data = await res.json();
+        const choice = data.choices && data.choices[0];
+        const content = (choice && choice.message && choice.message.content || '').trim();
+        const finishReason = (choice && choice.finish_reason) || '';
+        if (!content && finishReason === 'length' && maxTokens < MAX_TOKENS_CAP) {
+          maxTokens = Math.min(MAX_TOKENS_CAP, maxTokens * 4);
+          continue;
+        }
+        return { content, finishReason, model: modelName };
+      }
+      return { content: '', finishReason: 'length', model: modelName };
+    } finally {
+      clearTimeout(timerAbort);
+    }
+  }
+
+  function normalizeOutput(s) {
+    let out = String(s || '').trim();
+    if (out.startsWith('```') && out.endsWith('```')) {
+      out = out.slice(3, -3).trim();
+    }
+    out = out.replace(/^(Прощальное сообщение:|Сообщение:|Итоговый текст:)\s*/i, '');
+    out = out.replace(/^"|"$/g, '');
+    out = out.replace(/\n{3,}/g, '\n\n');
+    return out;
+  }
+
+  async function claimNext() {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const q = `SELECT * FROM farewell_messages
+                 WHERE ai_status = 'pending'
+                 ORDER BY id ASC
+                 FOR UPDATE SKIP LOCKED
+                 LIMIT 1`;
+      const r = await client.query(q);
+      if (r.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+      const row = r.rows[0];
+      await client.query(`UPDATE farewell_messages SET ai_status='processing', updated_at=now() WHERE id=$1`, [row.id]);
+      await client.query('COMMIT');
+      return row;
+    } catch (e) {
+      try { await client.query('ROLLBACK'); } catch (e2) {}
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
+
+  async function processOne(row) {
+    let context = '';
+    context += `Ученик: ${row.resident || ''}\n`;
+    context += `Тема: ${row.topic || 'не указана'}\n`;
+    let sources = [];
+    const ids = Array.isArray(row.source_feedback_ids) ? row.source_feedback_ids.slice(0, MAX_FEEDBACKS) : [];
+    if (ids.length) {
+      try {
+        const fr = await pool.query(
+          `SELECT f.feedback_date, f.topic, f.text, g.name AS group_name
+           FROM feedbacks f LEFT JOIN groups g ON g.id = f.group_id
+           WHERE f.id = ANY($1::int[]) AND f.deleted_at IS NULL
+           ORDER BY f.id`,
+          [ids]
+        );
+        sources = fr.rows;
+      } catch (e) {}
+    }
+    if (sources.length) {
+      context += 'Отзывы о занятиях (выбраны автором):\n';
+      for (const s of sources) {
+        const body = String(s.text || '').slice(0, FEEDBACK_TEXT_CAP);
+        context += `- ${s.feedback_date || ''} – ${s.topic || '-'} – ${body}\n`;
+      }
+    } else {
+      context += 'Отзывы о занятиях: не выбраны\n';
+    }
+    if (row.template_text && String(row.template_text).trim()) {
+      context += `Прошлое прощальное сообщение (шаблон):\n${String(row.template_text).slice(0, FEEDBACK_TEXT_CAP)}\n`;
+    }
+    let systemPrompt = defaultPrompt || 'Напиши прощальное сообщение об ученике по переданному контексту. Только готовый текст, без пояснений.';
+    const wish = String(row.prompt || '').trim();
+    if (wish) systemPrompt += `\n\nПОЖЕЛАНИЯ АВТОРА (соблюдай их):\n${wish.slice(0, 8000)}`;
+    const userMsg = context || 'Сформируй прощальное сообщение';
+    const t0 = Date.now();
+    let call;
+    try {
+      call = await callModel(systemPrompt, userMsg, row.ai_profile || null, row.author_id || null);
+    } catch (e) {
+      return { status: 'error', error: e.message || 'error', prompt: systemPrompt, input: userMsg, durationMs: Date.now() - t0 };
+    }
+    const durationMs = Date.now() - t0;
+    const meta = { prompt: systemPrompt, input: userMsg, output: call.content, model: call.model, durationMs };
+    let norm = normalizeOutput(call.content);
+    if (!norm) {
+      const reason = call.finishReason ? ` (finish_reason=${call.finishReason})` : '';
+      return { status: 'error', error: `Пустой ответ от модели${reason}`, ...meta };
+    }
+    if (norm.length > TEXT_MAX) norm = norm.slice(0, TEXT_MAX);
+    return { status: 'done', text: norm, ...meta };
+  }
+
+  function capStr(v, max) {
+    if (v == null) return null;
+    const s = String(v);
+    return s.length > max ? s.slice(0, max) : s;
+  }
+
+  function auditRun(row, res, attempt) {
+    if (!logAudit) return;
+    const payload = {
+      id: row.id,
+      status: res.status,
+      attempt: attempt || 1,
+      model: res.model || null,
+      profile: row.ai_profile || 'native',
+      duration_ms: Number.isFinite(res.durationMs) ? Math.round(res.durationMs) : null,
+      prompt: capStr(res.prompt, 12000),
+      input: capStr(res.input, 12000),
+      error: res.error ? String(res.error).slice(0, 500) : null,
+    };
+    if (res.status === 'error') {
+      Promise.resolve(logAudit(null, 'farewell.ai.error', payload)).catch(() => {});
+      return;
+    }
+    payload.output = capStr(res.output, 8000);
+    payload.len_after = res.text ? res.text.length : null;
+    Promise.resolve(logAudit(null, 'farewell.ai.run', payload)).catch(() => {});
+  }
+
+  async function finish(row, res, attempt) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const sets = [];
+      const params = [];
+      let i = 1;
+      sets.push(`ai_status=$${i++}`); params.push(res.status);
+      if (res.error) { sets.push(`ai_error=$${i++}`); params.push(res.error); } else { sets.push(`ai_error=NULL`); }
+      sets.push(`ai_prompt=$${i++}`); params.push(res.prompt != null ? res.prompt : null);
+      sets.push(`ai_model=$${i++}`); params.push(res.model != null ? res.model : null);
+      sets.push(`ai_duration_ms=$${i++}`); params.push(Number.isFinite(res.durationMs) ? Math.round(res.durationMs) : null);
+      if (res.status === 'done' && res.text) { sets.push(`text=$${i++}`); params.push(res.text); }
+      sets.push(`updated_at=now()`);
+      params.push(row.id);
+      await client.query(`UPDATE farewell_messages SET ${sets.join(', ')} WHERE id=$${i}`, params);
+      await client.query('COMMIT');
+    } catch (e) {
+      try { await client.query('ROLLBACK'); } catch (e2) {}
+      throw e;
+    } finally {
+      client.release();
+    }
+    auditRun(row, res, attempt);
+    try { onDone({ row, status: res.status, text: res.text, error: res.error }); } catch (e) {}
+  }
+
+  async function tick() {
+    if (stopped || !running || inFlight) return;
+    inFlight = true;
+    try {
+      let attempts = 0;
+      while (attempts < MAX_ATTEMPTS) {
+        attempts++;
+        const row = await claimNext();
+        if (!row) break;
+        let res;
+        try {
+          res = await processOne(row);
+        } catch (e) {
+          res = { status: 'error', error: e.message };
+        }
+        if (res.status === 'error' && attempts < MAX_ATTEMPTS) {
+          const client = await pool.connect();
+          try {
+            await client.query('BEGIN');
+            await client.query(`UPDATE farewell_messages SET ai_status='pending', updated_at=now(), ai_error=$2 WHERE id=$1`, [row.id, res.error || 'error']);
+            await client.query('COMMIT');
+          } catch (e2) {
+            try { await client.query('ROLLBACK'); } catch (e3) {}
+          } finally {
+            client.release();
+          }
+          idleMs = IDLE_MIN_MS;
+          continue;
+        }
+        await finish(row, res, attempts);
+        idleMs = IDLE_MIN_MS;
+      }
+    } catch (e) {
+      idleMs = Math.min(idleMs * 2, IDLE_MAX_MS);
+    } finally {
+      inFlight = false;
+      timer = setTimeout(tick, idleMs);
+    }
+  }
+
+  async function resetStale() {
+    try {
+      await pool.query(`UPDATE farewell_messages SET ai_status='pending', ai_error=NULL WHERE ai_status='processing'`);
+    } catch (e) {}
+  }
+
+  function start() {
+    if (running) return;
+    running = true;
+    stopped = false;
+    idleMs = IDLE_MIN_MS;
+    resetStale().finally(() => { tick(); });
+  }
+
+  function stop() {
+    running = false;
+    stopped = true;
+    if (timer) { clearTimeout(timer); timer = null; }
+  }
+
+  function getInfo() {
+    return { running, inFlight, idleMs };
+  }
+
+  return { start, stop, notify, getInfo };
+}
+
 function createNoteTitleWorker({ pool, getSetting, logAudit, aiUrl, model, defaultPrompt, bus, onDone }) {
   const AI_URL = aiUrl || process.env.AI_URL || 'http://text-corrector:8080';
   const MODEL = model || process.env.AI_MODEL || 'qwen2.5-1.5b-instruct-q4_k_m.gguf';
@@ -2035,4 +2379,4 @@ function createDigestPublisher({ pool, onDone }) {
   return { start, stop, notify };
 }
 
-module.exports = { createEntryAutoChecker, createPhotoEnhanceWorker, createLessonReportChecker, createFeedbackWriter, createNoteTitleWorker, createFaceScanWorker, createDigestPublisher, lessonTopicPosition };
+module.exports = { createEntryAutoChecker, createPhotoEnhanceWorker, createLessonReportChecker, createFeedbackWriter, createNoteTitleWorker, createFaceScanWorker, createDigestPublisher, createFarewellWorker, lessonTopicPosition };

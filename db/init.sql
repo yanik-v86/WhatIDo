@@ -663,6 +663,29 @@ CREATE INDEX IF NOT EXISTS idx_feedbacks_date ON feedbacks(feedback_date DESC);
 CREATE INDEX IF NOT EXISTS idx_feedbacks_deleted ON feedbacks(deleted_at);
 CREATE INDEX IF NOT EXISTS idx_feedbacks_pending ON feedbacks(ai_status, id);
 
+-- Прощальные сообщения об ученике (очередь ИИ)
+CREATE TABLE IF NOT EXISTS farewell_messages (
+  id BIGSERIAL PRIMARY KEY,
+  resident TEXT NOT NULL,
+  topic TEXT,
+  source_feedback_ids INT[] NOT NULL DEFAULT '{}'::int[],
+  template_id BIGINT REFERENCES farewell_messages(id) ON DELETE SET NULL,
+  template_text TEXT,
+  prompt TEXT,
+  ai_profile TEXT,
+  ai_status VARCHAR(20) NOT NULL DEFAULT 'pending',
+  text TEXT,
+  ai_error TEXT,
+  ai_prompt TEXT,
+  ai_model TEXT,
+  ai_duration_ms INTEGER,
+  author_id INT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  updated_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_farewell_resident ON farewell_messages (resident);
+CREATE INDEX IF NOT EXISTS idx_farewell_pending ON farewell_messages (id) WHERE ai_status = 'pending';
+
 CREATE TABLE IF NOT EXISTS feedback_versions (
   id SERIAL PRIMARY KEY,
   feedback_id INT NOT NULL REFERENCES feedbacks(id) ON DELETE CASCADE,

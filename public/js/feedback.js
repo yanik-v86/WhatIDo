@@ -483,6 +483,8 @@
       });
       const dl = document.getElementById('fbResidentList');
       if (dl) dl.innerHTML = (rows||[]).map(x => `<option value="${escapeHtml(x.name)}">`).join('');
+      const fdl = document.getElementById('fwResidentList');
+      if (fdl) fdl.innerHTML = (rows||[]).map(x => `<option value="${escapeHtml(x.name)}">`).join('');
       residentNamesLoaded = true;
     } catch (e) {}
   }
@@ -1140,6 +1142,39 @@
     document.getElementById('fbPromptModal').addEventListener('click', e => { if (e.target.id === 'fbPromptModal') closePromptModal(); });
     document.getElementById('imgModal').addEventListener('click', e => e.currentTarget.classList.remove('open'));
     document.addEventListener('keydown', e => { if (e.key === 'Escape') document.getElementById('imgModal').classList.remove('open'); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeFwSettingsModal(); });
+    document.getElementById('farewellBtn').addEventListener('click', openFarewellModal);
+    document.getElementById('fwCancel').addEventListener('click', closeFarewellModal);
+    document.getElementById('fwForm').addEventListener('submit', submitFarewell);
+    document.getElementById('fwSettingsBtn').addEventListener('click', () => { syncFwModels(); document.getElementById('fwSettingsModal').classList.add('open'); });
+    document.getElementById('fwSettingsClose').addEventListener('click', closeFwSettingsModal);
+    document.getElementById('fwSettingsDone').addEventListener('click', closeFwSettingsModal);
+    document.getElementById('fwSettingsModal').addEventListener('click', e => { if (e.target.id === 'fwSettingsModal') closeFwSettingsModal(); });
+    document.getElementById('fwPickBtn').addEventListener('click', () => {
+      const wrap = document.getElementById('fwFeedbacksWrap');
+      if (!wrap) return;
+      if (wrap.style.display === 'none') {
+        const resident = document.getElementById('fwResident').value.trim();
+        if (resident && !fwFbItems.length) loadFwFeedbacks(resident);
+        wrap.style.display = '';
+      } else {
+        wrap.style.display = 'none';
+      }
+    });
+    document.getElementById('fwResident').addEventListener('input', onFwResidentChange);
+    document.getElementById('fwTemplateBtns').addEventListener('click', e => {
+      const btn = e.target.closest('[data-fw-template]');
+      if (btn) document.getElementById('fwPrompt').value = btn.dataset.fwText || '';
+    });
+    document.getElementById('farewellList').addEventListener('click', e => {
+      const btn = e.target.closest('[data-fw-retry]');
+      if (!btn) return;
+      btn.disabled = true;
+      fetch(`${API}/api/farewells/${btn.dataset.fwRetry}/ai/retry`, { method: 'POST', headers: hdr() })
+        .then(r => { if (r.ok) loadFarewells(); else btn.disabled = false; })
+        .catch(() => { btn.disabled = false; });
+    });
+    loadFarewells();
     document.getElementById('fbPromptText').addEventListener('input', promptTextSync);
     document.getElementById('fbPromptTpl').addEventListener('change', e => {
       if (!promptTpls) return;
@@ -1348,8 +1383,183 @@
     if (window.lucide) lucide.createIcons();
   });
 
-  let liveSource = null, liveReconnectTimer = null;
-  function connectFeedbackLive() {
+  // --- Прощальное сообщение (farewell) ---
+  let fwFbItems = [];
+  let fwResidentTimer = null;
+
+  function openFarewellModal() {
+    const m = document.getElementById('farewellModal');
+    if (!m) return;
+    m.classList.add('open');
+    resetFarewellForm();
+  }
+  function closeFarewellModal() {
+    const m = document.getElementById('farewellModal');
+    if (m) m.classList.remove('open');
+    closeFwSettingsModal();
+  }
+  function closeFwSettingsModal() {
+    const m = document.getElementById('fwSettingsModal');
+    if (m) m.classList.remove('open');
+  }
+  function resetFarewellForm() {
+    document.getElementById('fwResident').value = '';
+    document.getElementById('fwTopic').value = '';
+    document.getElementById('fwPrompt').value = '';
+    fwFbItems = [];
+    const list = document.getElementById('fwFeedbacksList');
+    if (list) list.innerHTML = '';
+    const wrap = document.getElementById('fwFeedbacksWrap');
+    if (wrap) wrap.style.display = 'none';
+    const btns = document.getElementById('fwTemplateBtns');
+    if (btns) btns.innerHTML = '';
+    hideFwStatus();
+    syncFwModels(true);
+  }
+  function syncFwModels(reset) {
+    const src = document.getElementById('fbModel');
+    const dst = document.getElementById('fwModel');
+    if (!src || !dst) return;
+    const keep = dst.value;
+    dst.innerHTML = src.innerHTML;
+    if (!reset && keep && [...dst.options].some(o => o.value === keep)) dst.value = keep;
+    else if ([...dst.options].some(o => o.value === aiActive)) dst.value = aiActive;
+    else dst.value = [...dst.options].some(o => o.value === 'native') ? 'native' : '';
+  }
+  function showFwStatus(msg) {
+    const el = document.getElementById('fwStatus');
+    if (!el) return;
+    el.textContent = msg;
+    el.hidden = false;
+  }
+  function hideFwStatus() {
+    const el = document.getElementById('fwStatus');
+    if (el) { el.textContent = ''; el.hidden = true; }
+  }
+  function onFwResidentChange() {
+    const name = document.getElementById('fwResident').value.trim();
+    clearTimeout(fwResidentTimer);
+    if (!name) {
+      fwFbItems = [];
+      const wrap = document.getElementById('fwFeedbacksWrap');
+      if (wrap) wrap.style.display = 'none';
+      const list = document.getElementById('fwFeedbacksList');
+      if (list) list.innerHTML = '';
+      const btns = document.getElementById('fwTemplateBtns');
+      if (btns) btns.innerHTML = '';
+      return;
+    }
+    fwResidentTimer = setTimeout(() => {
+      loadFwFeedbacks(name);
+      loadFwTemplates(name);
+    }, 300);
+  }
+  async function loadFwFeedbacks(resident) {
+    const list = document.getElementById('fwFeedbacksList');
+    const wrap = document.getElementById('fwFeedbacksWrap');
+    if (!list || !wrap) return;
+    const exact = normName(resident);
+    try {
+      const q = encodeURIComponent(resident);
+      const [ra, rb] = await Promise.all([
+        fetch(`${API}/api/feedbacks?resident=${q}&limit=100`, { headers: hdr() }),
+        fetch(`${API}/api/feedbacks?resident=${q}&limit=100&status=sent`, { headers: hdr() }),
+      ]);
+      const ja = ra.ok ? await ra.json() : { items: [] };
+      const jb = rb.ok ? await rb.json() : { items: [] };
+      const seen = new Set();
+      fwFbItems = [...(ja.items || []), ...(jb.items || [])].filter(f => {
+        if (!f || seen.has(f.id)) return false;
+        seen.add(f.id);
+        return normName(f.resident) === exact;
+      }).sort((x, y) => (y.id - x.id)).slice(0, 60);
+      if (!fwFbItems.length) {
+        list.innerHTML = '<div class="hint">Отзывов по этому ученику не найдено</div>';
+        wrap.style.display = '';
+        return;
+      }
+      list.innerHTML = fwFbItems.map(f => {
+        const text = (f.text || '').replace(/\s+/g, ' ').slice(0, 160);
+        return `<div class="fw-fb-item"><input type="checkbox" name="fwFeedback" value="${f.id}" checked><label><span class="fw-fb-line1">${escapeHtml(f.feedback_date || '')} – ${escapeHtml(f.topic || '-')}</span><span class="fw-fb-line2">${escapeHtml(text)}</span></label></div>`;
+      }).join('');
+      wrap.style.display = '';
+    } catch (e) {
+      list.innerHTML = '<div class="hint">Ошибка загрузки отзывов</div>';
+      wrap.style.display = '';
+    }
+  }
+  async function loadFwTemplates(resident) {
+    const wrap = document.getElementById('fwTemplateBtns');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    const exact = normName(resident);
+    try {
+      const r = await fetch(`${API}/api/farewells/templates?resident=${encodeURIComponent(resident)}`, { headers: hdr() });
+      if (!r.ok) return;
+      const j = await r.json();
+      const items = (j.items || []).filter(t => normName(t.resident) === exact);
+      if (!items.length) { wrap.innerHTML = '<span class="hint">Прежних прощальных сообщений об этом ученике нет</span>'; return; }
+      wrap.innerHTML = items.map(t => `<button type="button" class="fw-tpl-btn" data-fw-template="${t.id}" data-fw-text="${escapeHtml(t.text || '')}" title="Подставить как шаблон">${escapeHtml(fmtDate(String(t.created_at || '').slice(0, 10)))}</button>`).join('');
+    } catch (e) {}
+  }
+  async function submitFarewell(e) {
+    e.preventDefault();
+    const resident = document.getElementById('fwResident').value.trim();
+    if (!resident) { showFwStatus('Укажите фамилию и имя ученика'); return; }
+    const ids = [...document.querySelectorAll('#fwFeedbacksList input[name="fwFeedback"]:checked')].map(i => parseInt(i.value, 10)).filter(Number.isInteger);
+    const body = {
+      resident,
+      topic: document.getElementById('fwTopic').value.trim() || null,
+      source_feedback_ids: ids,
+      prompt: document.getElementById('fwPrompt').value.trim() || null,
+      ai_profile: document.getElementById('fwModel').value || null,
+    };
+    const btn = document.getElementById('fwSubmit');
+    if (btn) btn.disabled = true;
+    try {
+      const r = await fetch(`${API}/api/farewells`, { method: 'POST', headers: { ...hdr(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { showFwStatus(j.error || 'Не удалось отправить в очередь'); if (btn) btn.disabled = false; return; }
+      closeFarewellModal();
+      loadFarewells();
+    } catch (e2) {
+      showFwStatus('Ошибка сети');
+      if (btn) btn.disabled = false;
+    }
+  }
+  function fwItemHtml(f) {
+    const when = f.created_at ? fmtTs(f.created_at) : '';
+    const srcCount = Array.isArray(f.source_feedback_ids) ? f.source_feedback_ids.length : 0;
+    const retry = f.ai_status === 'error' ? `<button type="button" class="btn-xs" data-fw-retry="${f.id}">Повторить</button>` : '';
+    const body = (f.ai_status === 'done' && f.text)
+      ? `<div class="lesson-text" style="white-space:pre-wrap">${linkifyTextHtml(f.text)}</div>`
+      : (f.ai_status === 'error' ? `<div class="fb-ai-err">${escapeHtml(f.ai_error || 'Ошибка обработки')}</div>` : '');
+    return `<div class="lesson-item feedback-item">
+      <div class="fb-card-group-row">
+        <div class="lesson-author">${escapeHtml(f.resident || '')}</div>
+        <div class="lesson-when">${escapeHtml(when)}</div>
+        <div class="lesson-actions">${aiBadge(f.ai_status)}${retry}</div>
+      </div>
+      ${f.topic ? `<div class="fb-card-info"><span class="lesson-topic">${escapeHtml(f.topic)}</span></div>` : ''}
+      ${body}
+      <div class="fb-card-foot"><span class="hint">Отзывов в контексте: ${srcCount}${f.ai_model ? ' · модель: ' + escapeHtml(f.ai_model) : ''}</span></div>
+    </div>`;
+  }
+  async function loadFarewells() {
+    const el = document.getElementById('farewellList');
+    if (!el) return;
+    try {
+      const r = await fetch(`${API}/api/farewells?limit=10`, { headers: hdr() });
+      if (!r.ok) { el.innerHTML = '<div class="empty">Ошибка загрузки прощальных сообщений</div>'; return; }
+      const j = await r.json();
+      const items = j.items || [];
+      el.innerHTML = items.length ? items.map(fwItemHtml).join('') : '<div class="empty">Пока нет прощальных сообщений</div>';
+    } catch (e) {
+      el.innerHTML = '<div class="empty">Ошибка сети</div>';
+    }
+  }
+
+  let liveSource = null, liveReconnectTimer = null;  function connectFeedbackLive() {
     if (liveSource) { liveSource.close(); liveSource = null; }
     const connect = () => {
       const t = sessionStorage.getItem('authToken');
@@ -1357,6 +1567,7 @@
       liveSource = new EventSource(`${API}/api/events?token=${encodeURIComponent(t)}`);
       liveSource.addEventListener('feedbacks_changed', () => { page = 1; loadFeedbacks(); });
       liveSource.addEventListener('feedback_status', () => { loadFeedbacks(); });
+      liveSource.addEventListener('farewell_status', () => { loadFarewells(); });
       liveSource.onerror = () => {
         if (liveSource) { liveSource.close(); liveSource = null; }
         if (liveReconnectTimer) clearTimeout(liveReconnectTimer);

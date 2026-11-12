@@ -19,14 +19,14 @@ const BACKUP_TABLES = [
   'lesson_reports', 'lesson_report_versions', 'audit_log', 'notifications',
   'notification_reads', 'banned_ips', 'chat_threads', 'chat_messages', 'chat_attachments',
   'short_messages', 'feedbacks', 'feedback_versions', 'bookmarks', 'student_face_refs', 'photo_faces',
-  'student_work_marks', 'achievement_types', 'student_achievements', 'doc_sections', 'doc_articles', 'doc_images', 'doc_files', 'sidebar_items', 'digests', 'digest_images',
+  'student_work_marks', 'achievement_types', 'student_achievements', 'doc_sections', 'doc_articles', 'doc_images', 'doc_files', 'sidebar_items', 'digests', 'digest_images', 'farewell_messages',
 ];
 const BACKUP_SEQUENCE_TABLES = [
   'groups', 'students', 'entries', 'project_files', 'branches', 'users', 'user_notes', 'group_photos',
   'entry_photos', 'modules', 'student_photos', 'share_links', 'photo_jobs', 'lesson_reports',
   'lesson_report_versions', 'feedback_versions', 'audit_log', 'notifications', 'chat_threads', 'chat_messages',
   'chat_attachments', 'short_messages', 'feedbacks', 'bookmarks', 'student_face_refs', 'photo_faces',
-  'student_work_marks', 'achievement_types', 'student_achievements', 'doc_sections', 'doc_articles', 'doc_images', 'doc_files', 'sidebar_items', 'digests', 'digest_images',
+  'student_work_marks', 'achievement_types', 'student_achievements', 'doc_sections', 'doc_articles', 'doc_images', 'doc_files', 'sidebar_items', 'digests', 'digest_images', 'farewell_messages',
 ];
 
 function isSupportedBackupVersion(data) {
@@ -588,6 +588,25 @@ function normalizeRestoreData(data) {
     created_at: optTs(r.created_at),
     updated_at: optTs(r.updated_at),
   }));
+  const farewell_messages = (data.farewell_messages || []).map(r => ({
+    id: reqInt(r.id),
+    resident: reqStr(r.resident, 200),
+    topic: optStr(r.topic),
+    source_feedback_ids: Array.isArray(r.source_feedback_ids) ? r.source_feedback_ids.map(v => reqInt(v)) : [],
+    template_id: optInt(r.template_id),
+    template_text: optText(r.template_text, 100000),
+    prompt: optText(r.prompt, 16000),
+    ai_profile: optStr(r.ai_profile),
+    ai_status: optStr(r.ai_status) || 'pending',
+    text: optText(r.text, 100000),
+    ai_error: optStr(r.ai_error),
+    ai_prompt: optText(r.ai_prompt, 100000),
+    ai_model: optStr(r.ai_model, 200),
+    ai_duration_ms: optInt(r.ai_duration_ms, 0, 86400000),
+    author_id: optInt(r.author_id),
+    created_at: optTs(r.created_at),
+    updated_at: optTs(r.updated_at),
+  }));
   const user_settings = (data.user_settings || []).map(x => {
     const key = reqStr(x.key, 100);
     const max = USER_SETTING_VALUE_MAX[key] || USER_SETTING_VALUE_MAX_DEFAULT;
@@ -759,7 +778,7 @@ function normalizeRestoreData(data) {
     created_at: optTs(x.created_at),
     updated_at: optTs(x.updated_at),
   })).filter(x => x.source_id && x.photo_path);
-  return { groups, students, entries, project_files, settings, branches, users, user_branches, user_settings, user_notes, entry_photos, student_photos, group_photos, share_links, modules, photo_jobs, lesson_reports, lesson_report_versions, audit_log, notifications, notification_reads, banned_ips, chat_threads, chat_messages, chat_attachments, short_messages, feedbacks, bookmarks, achievement_types: achievementTypes, student_achievements: studentAchievements, student_face_refs: faceRefs, photo_faces: faceRows, student_work_marks, doc_sections: docSections, doc_articles: docArticles, doc_images: docImages, doc_files: docFiles, sidebar_items: sidebarItems, digests, digest_images: digestImages };
+  return { groups, students, entries, project_files, settings, branches, users, user_branches, user_settings, user_notes, entry_photos, student_photos, group_photos, share_links, modules, photo_jobs, lesson_reports, lesson_report_versions, audit_log, notifications, notification_reads, banned_ips, chat_threads, chat_messages, chat_attachments, short_messages, feedbacks, farewell_messages, bookmarks, achievement_types: achievementTypes, student_achievements: studentAchievements, student_face_refs: faceRefs, photo_faces: faceRows, student_work_marks, doc_sections: docSections, doc_articles: docArticles, doc_images: docImages, doc_files: docFiles, sidebar_items: sidebarItems, digests, digest_images: digestImages };
 }
 
 module.exports = {

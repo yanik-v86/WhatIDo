@@ -56,6 +56,9 @@
     .fb-top-row { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; margin-bottom:12px; }
     @media (max-width:700px) { .fb-top-row { grid-template-columns:1fr; gap:8px; } }
     .fb-top-row .settings-field { display:flex; flex-direction:column; gap:5px; min-width:0; }
+    .fw-top-row { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px; margin-bottom:12px; }
+    @media (max-width:700px) { .fw-top-row { grid-template-columns:1fr; gap:8px; } }
+    .fw-top-row .settings-field { display:flex; flex-direction:column; gap:5px; min-width:0; }
     .fb-top-row .fb-mark-wrap { width:100%; }
     #fbResidentPhoto[hidden] { display:none; }
     .fb-resident-photo { width:34px; height:34px; flex:none; border-radius:50%; overflow:hidden; border:1px solid var(--border); background:var(--bg); cursor:pointer; display:inline-flex; align-items:center; justify-content:center; position:relative; }
@@ -78,11 +81,6 @@
     .fw-tpl-btns:empty { display:none; }
     .fw-tpl-btn { font-size:.78rem; padding:4px 10px; border:1px solid var(--border); border-radius:999px; background:rgba(127,127,127,.08); color:var(--text); cursor:pointer; }
     .fw-tpl-btn:hover, .fw-tpl-btn.active { border-color:var(--accent); color:var(--accent); }
-    .fw-fb-line1 { display:block; font-size:.78rem; color:var(--muted); }
-    .fw-fb-line2 { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; font-size:.84rem; }
-    .fw-fb-item { display:flex; align-items:flex-start; gap:8px; padding:8px 10px; border:1px solid var(--border); border-radius:10px; background:rgba(127,127,127,.05); margin-bottom:6px; }
-    .fw-fb-item input { margin-top:3px; flex:none; }
-    .fw-fb-item label { min-width:0; flex:1; cursor:pointer; }
     .fw-ai-pop pre { margin:0; max-height:260px; overflow:auto; white-space:pre-wrap; word-break:break-word; font-size:12px; line-height:1.45; background:rgba(127,127,127,.08); border:1px solid var(--border); border-radius:8px; padding:8px 10px; }
     .feedback-item { position:relative; }
     .feedback-item.fb-ai-made { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 130 100'%3E%3Ctext x='128' y='92' text-anchor='end' font-family='Arial,Helvetica,sans-serif' font-weight='800' font-size='104' fill='%23808080' fill-opacity='0.1'%3EAI%3C/text%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 6px bottom 2px; background-size:auto 148px; }
@@ -254,20 +252,46 @@
         <button type="button" class="icon-btn" id="fwSettingsBtn" title="Модель и промпт прощального сообщения"><i data-lucide="settings"></i></button>
       </div>
       <form id="fwForm" class="settings-stack" autocomplete="off">
-        <div class="settings-field">
-          <label>Фамилия Имя <span style="color:#ef4444">*</span></label>
-          <input type="text" id="fwResident" class="settings-input" required maxlength="200" placeholder="Иванов Иван" list="fwResidentList" autocomplete="off">
-          <datalist id="fwResidentList"></datalist>
+        <div class="fw-top-row">
+          <div class="settings-field">
+            <label>Дата отзыва</label>
+            <input type="date" id="fwDate" class="settings-input">
+          </div>
+          <div class="settings-field">
+            <label>Фамилия Имя <span style="color:#ef4444">*</span></label>
+            <input type="text" id="fwResident" class="settings-input" required maxlength="200" placeholder="Иванов Иван" list="fwResidentList" autocomplete="off">
+            <datalist id="fwResidentList"></datalist>
+          </div>
+          <div class="settings-field">
+            <label>Тема</label>
+            <input type="text" id="fwTopic" class="settings-input" maxlength="500" placeholder="Тема / повод прощального сообщения" autocomplete="off">
+          </div>
         </div>
         <div class="settings-field">
-          <label>Тема</label>
-          <input type="text" id="fwTopic" class="settings-input" maxlength="500" placeholder="Тема / повод прощального сообщения" autocomplete="off">
+          <label>Текст прощального сообщения</label>
+          <textarea id="fwText" class="settings-input" rows="8" maxlength="100000" placeholder="Готовый текст — сохранится как есть при выключенном ИИ; при включённом ИИ это черновик, который модель переработает"></textarea>
+          <div class="hint">Выключенный ИИ — текст сохраняется без обработки</div>
         </div>
-        <div class="settings-field">
-          <button type="button" class="btn-primary ghost" id="fwPickBtn" style="text-align:left"><i data-lucide="list-checks"></i> Выберите отзывы для прощального сообщения (отмечены все)</button>
-          <div id="fwFeedbacksWrap" style="display:none;margin-top:8px">
-            <div class="shorts-list" id="fwFeedbacksList"></div>
-            <div class="hint">Эти отзывы будут переданы модели как контекст</div>
+        <div class="settings-stack-grid" style="align-items:start;grid-template-columns:repeat(3,minmax(0,1fr))">
+          <div class="settings-field">
+            <label>Прошлый отзыв</label>
+            <label class="toggle" style="align-items:center;margin:0">
+              <input type="checkbox" id="fwPastCheck" checked>
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              <span class="toggle-text">Добавить</span>
+            </label>
+          </div>
+          <div class="settings-field">
+            <label for="fwAiCheck">Сгенерировать отзыв ИИ</label>
+            <label class="toggle" style="align-items:center">
+              <input type="checkbox" id="fwAiCheck" checked>
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              <span class="toggle-text"><small>Отправить в очередь</small></span>
+            </label>
+          </div>
+          <div class="settings-field">
+            <label>Модель ИИ</label>
+            <select id="fwModel" class="settings-input"></select>
           </div>
         </div>
         <div class="settings-field">
@@ -293,11 +317,6 @@
       </div>
       <div class="settings-stack">
         <div class="settings-field">
-          <label>Модель ИИ</label>
-          <select id="fwModel" class="settings-input"></select>
-          <div class="hint">Пусто или «Нативная» — активная модель системы. Выбор сохраняется кнопкой «Сохранить» и подставляется в новые прощальные</div>
-        </div>
-        <div class="settings-field">
           <label>Шаблон промпта</label>
           <div class="fb-tpl-row">
             <select id="fwPromptTpl" class="settings-input"></select>
@@ -316,8 +335,8 @@
                 <div class="fb-key"><code>{resident}</code><span>фамилия и имя ученика</span></div>
                 <div class="fb-key"><code>{topic}</code><span>тема прощального сообщения</span></div>
                 <div class="fb-key"><code>{wishes}</code><span>содержимое поля «Шаблон / пожелания» из модалки прощального</span></div>
-                <div class="fb-key"><code>{feedbacks}</code><span>отзывы, отмеченные галочками: хронологически от старого к новому, каждая запись с датой [ДД.ММ.ГГГГ] — основа содержания</span></div>
-                <div class="fb-key"><code>{context}</code><span>весь контекст целиком: ученик, тема, выбранные отзывы о занятиях, прежнее прощальное сообщение</span></div>
+                <div class="fb-key"><code>{feedbacks}</code><span>прошлые отправленные отзывы об ученике (тумблер «Прошлый отзыв»): хронологически от старого к новому, каждая запись с датой [ДД.ММ.ГГГГ] — основа содержания</span></div>
+                <div class="fb-key"><code>{context}</code><span>весь контекст целиком: ученик, тема, дата, прошлые отзывы о занятиях, прежнее прощальное сообщение, черновик автора</span></div>
               </div>
               <div class="hint">Клик по ключу вставляет его в шаблон по позиции курсора. Если шаблон содержит хотя бы один ключ — данные подставляются по ним, и блок «КОНТЕКСТ» автоматически не добавляется. Без ключей контекст уйдёт в модель отдельным сообщением.</div>
             </div>

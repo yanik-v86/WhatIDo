@@ -668,6 +668,7 @@ CREATE TABLE IF NOT EXISTS farewell_messages (
   id BIGSERIAL PRIMARY KEY,
   resident TEXT NOT NULL,
   topic TEXT,
+  message_date DATE,
   source_feedback_ids INT[] NOT NULL DEFAULT '{}'::int[],
   template_id BIGINT REFERENCES farewell_messages(id) ON DELETE SET NULL,
   template_text TEXT,

@@ -1757,9 +1757,14 @@ function createFarewellWorker(opts) {
     let context = '';
     context += `Ученик: ${row.resident || ''}\n`;
     context += `Тема: ${row.topic || 'не указана'}\n`;
+    if (row.message_date) context += `Дата прощального сообщения: ${fmtDateRu(row.message_date)}\n`;
     context += feedbacksBlock + '\n';
     if (row.template_text && String(row.template_text).trim()) {
       context += `Прошлое прощальное сообщение (шаблон):\n${String(row.template_text).slice(0, FEEDBACK_TEXT_CAP)}\n`;
+    }
+    const draft = row.ai_prompt == null ? String(row.text || '').trim() : '';
+    if (draft) {
+      context += `Черновик автора прощального сообщения (возьми за основу, аккуратно переработай: грамотность, порядок мыслей, стиль):\n${draft.slice(0, FEEDBACK_TEXT_CAP)}\n`;
     }
     let systemPrompt = await resolveFarewellPrompt(row);
     if (!systemPrompt) systemPrompt = 'Напиши прощальное сообщение об ученике по переданному контексту. Только готовый текст, без пояснений.';

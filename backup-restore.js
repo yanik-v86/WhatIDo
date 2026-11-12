@@ -595,6 +595,7 @@ function normalizeRestoreData(data) {
     id: reqInt(r.id),
     resident: reqStr(r.resident, 200),
     topic: optStr(r.topic),
+    message_date: optDate(r.message_date),
     source_feedback_ids: Array.isArray(r.source_feedback_ids) ? r.source_feedback_ids.map(v => reqInt(v)) : [],
     template_id: optInt(r.template_id),
     template_text: optText(r.template_text, 100000),

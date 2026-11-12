@@ -1458,6 +1458,7 @@
 
   // --- Прощальное сообщение (farewell) ---
   let fwFbItems = [];
+  let fwFbResident = '';
   let fwResidentTimer = null;
 
   function openFarewellModal() {
@@ -1484,6 +1485,7 @@
     document.getElementById('fwPastCheck').checked = true;
     document.getElementById('fwAiCheck').checked = true;
     fwFbItems = [];
+    fwFbResident = '';
     const list = document.getElementById('fwFeedbacksList');
     if (list) list.innerHTML = '';
     updateFwSubmitLabel();
@@ -1495,16 +1497,11 @@
   function onFwPastToggle() {
     const wrap = document.getElementById('fwFeedbacksWrap');
     if (!wrap) return;
-    const on = document.getElementById('fwPastCheck').checked;
-    wrap.style.display = on ? '' : 'none';
-    if (!on) return;
+    if (!document.getElementById('fwPastCheck').checked) { wrap.style.display = 'none'; return; }
     const resident = document.getElementById('fwResident').value.trim();
-    if (resident) { if (!fwFbItems.length) loadFwFeedbacks(resident); }
-    else if (!listHasItems()) loadFwFeedbacks('');
-  }
-  function listHasItems() {
-    const list = document.getElementById('fwFeedbacksList');
-    return !!(list && list.querySelector('input[name="fwFeedback"]'));
+    if (!resident) { wrap.style.display = 'none'; return; }
+    wrap.style.display = '';
+    if (fwFbResident !== normName(resident)) loadFwFeedbacks(resident);
   }
   function updateFwSubmitLabel() {
     const chk = document.getElementById('fwAiCheck');
@@ -1646,24 +1643,27 @@
     const name = document.getElementById('fwResident').value.trim();
     clearTimeout(fwResidentTimer);
     if (!name) {
-      if (!document.getElementById('fwPastCheck').checked) {
-        const wrap = document.getElementById('fwFeedbacksWrap');
-        if (wrap) wrap.style.display = 'none';
-      }
+      fwFbItems = [];
+      fwFbResident = '';
+      const list = document.getElementById('fwFeedbacksList');
+      if (list) list.innerHTML = '';
+      const wrap = document.getElementById('fwFeedbacksWrap');
+      if (wrap) wrap.style.display = 'none';
       return;
     }
     fwResidentTimer = setTimeout(() => {
       applyFwResidentAutoDate();
-      if (document.getElementById('fwPastCheck').checked) loadFwFeedbacks(name);
+      if (document.getElementById('fwPastCheck').checked && fwFbResident !== normName(name)) loadFwFeedbacks(name);
     }, 300);
   }
   async function loadFwFeedbacks(resident) {
     const list = document.getElementById('fwFeedbacksList');
     const wrap = document.getElementById('fwFeedbacksWrap');
     if (!list || !wrap) return;
-    const exact = normName(resident);
+    fwFbResident = normName(resident);
+    const exact = fwFbResident;
     try {
-      const qs = resident ? `?resident=${encodeURIComponent(resident)}&limit=100` : '?limit=100';
+      const qs = `?resident=${encodeURIComponent(resident)}&limit=100`;
       const [ra, rb] = await Promise.all([
         fetch(`${API}/api/feedbacks${qs}`, { headers: hdr() }),
         fetch(`${API}/api/feedbacks${qs}&status=sent`, { headers: hdr() }),
@@ -1677,7 +1677,7 @@
         return !exact || normName(f.resident) === exact;
       }).sort((x, y) => (y.id - x.id)).slice(0, 60);
       if (!fwFbItems.length) {
-        list.innerHTML = `<div class="hint">${resident ? 'Отзывов по этому ученику не найдено' : 'Отзывов не найдено'}</div>`;
+        list.innerHTML = '<div class="hint">Отзывов по этому ученику не найдено</div>';
         wrap.style.display = '';
         return;
       }

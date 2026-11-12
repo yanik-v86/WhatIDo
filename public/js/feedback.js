@@ -1182,6 +1182,7 @@
       fwPromptTextSync();
     });
     document.getElementById('fwAiCheck').addEventListener('change', updateFwSubmitLabel);
+    document.getElementById('fwPastCheck').addEventListener('change', onFwPastToggle);
     document.getElementById('fwResident').addEventListener('input', onFwResidentChange);
     document.getElementById('fwTemplateBtns').addEventListener('click', e => {
       const btn = e.target.closest('[data-fw-template]');
@@ -1456,6 +1457,7 @@
   });
 
   // --- Прощальное сообщение (farewell) ---
+  let fwFbItems = [];
   let fwResidentTimer = null;
 
   function openFarewellModal() {
@@ -1481,11 +1483,28 @@
     document.getElementById('fwDate').value = todayIso();
     document.getElementById('fwPastCheck').checked = true;
     document.getElementById('fwAiCheck').checked = true;
-    const btns = document.getElementById('fwTemplateBtns');
-    if (btns) btns.innerHTML = '';
+    fwFbItems = [];
+    const list = document.getElementById('fwFeedbacksList');
+    if (list) list.innerHTML = '';
     updateFwSubmitLabel();
     hideFwStatus();
     syncFwModels(true);
+    loadFwTemplates();
+    onFwPastToggle();
+  }
+  function onFwPastToggle() {
+    const wrap = document.getElementById('fwFeedbacksWrap');
+    if (!wrap) return;
+    const on = document.getElementById('fwPastCheck').checked;
+    wrap.style.display = on ? '' : 'none';
+    if (!on) return;
+    const resident = document.getElementById('fwResident').value.trim();
+    if (resident) { if (!fwFbItems.length) loadFwFeedbacks(resident); }
+    else if (!listHasItems()) loadFwFeedbacks('');
+  }
+  function listHasItems() {
+    const list = document.getElementById('fwFeedbacksList');
+    return !!(list && list.querySelector('input[name="fwFeedback"]'));
   }
   function updateFwSubmitLabel() {
     const chk = document.getElementById('fwAiCheck');
@@ -1627,14 +1646,50 @@
     const name = document.getElementById('fwResident').value.trim();
     clearTimeout(fwResidentTimer);
     if (!name) {
-      const btns = document.getElementById('fwTemplateBtns');
-      if (btns) btns.innerHTML = '';
+      if (!document.getElementById('fwPastCheck').checked) {
+        const wrap = document.getElementById('fwFeedbacksWrap');
+        if (wrap) wrap.style.display = 'none';
+      }
       return;
     }
     fwResidentTimer = setTimeout(() => {
       applyFwResidentAutoDate();
-      loadFwTemplates(name);
+      if (document.getElementById('fwPastCheck').checked) loadFwFeedbacks(name);
     }, 300);
+  }
+  async function loadFwFeedbacks(resident) {
+    const list = document.getElementById('fwFeedbacksList');
+    const wrap = document.getElementById('fwFeedbacksWrap');
+    if (!list || !wrap) return;
+    const exact = normName(resident);
+    try {
+      const qs = resident ? `?resident=${encodeURIComponent(resident)}&limit=100` : '?limit=100';
+      const [ra, rb] = await Promise.all([
+        fetch(`${API}/api/feedbacks${qs}`, { headers: hdr() }),
+        fetch(`${API}/api/feedbacks${qs}&status=sent`, { headers: hdr() }),
+      ]);
+      const ja = ra.ok ? await ra.json() : { items: [] };
+      const jb = rb.ok ? await rb.json() : { items: [] };
+      const seen = new Set();
+      fwFbItems = [...(ja.items || []), ...(jb.items || [])].filter(f => {
+        if (!f || seen.has(f.id)) return false;
+        seen.add(f.id);
+        return !exact || normName(f.resident) === exact;
+      }).sort((x, y) => (y.id - x.id)).slice(0, 60);
+      if (!fwFbItems.length) {
+        list.innerHTML = `<div class="hint">${resident ? 'Отзывов по этому ученику не найдено' : 'Отзывов не найдено'}</div>`;
+        wrap.style.display = '';
+        return;
+      }
+      list.innerHTML = fwFbItems.map(f => {
+        const text = (f.text || '').replace(/\s+/g, ' ').slice(0, 160);
+        return `<div class="fw-fb-item"><input type="checkbox" name="fwFeedback" value="${f.id}" checked><label><span class="fw-fb-line1">[${escapeHtml(f.feedback_date || '')}] - ${escapeHtml(f.topic || '-')} : ${escapeHtml(text)}</span></label></div>`;
+      }).join('');
+      wrap.style.display = '';
+    } catch (e) {
+      list.innerHTML = '<div class="hint">Ошибка загрузки отзывов</div>';
+      wrap.style.display = '';
+    }
   }
   function applyFwResidentAutoDate() {
     const idEl = document.getElementById('fwDate');
@@ -1644,30 +1699,31 @@
     const last = residentLastDates.get(k) || '';
     idEl.value = (last && last >= weekAgoIso()) ? last : todayIso();
   }
-  async function loadFwTemplates(resident) {
+  async function loadFwTemplates() {
     const wrap = document.getElementById('fwTemplateBtns');
     if (!wrap) return;
-    wrap.innerHTML = '';
-    const exact = normName(resident);
+    wrap.innerHTML = '<span class="hint">Загрузка…</span>';
     try {
-      const r = await fetch(`${API}/api/farewells/templates?resident=${encodeURIComponent(resident)}`, { headers: hdr() });
-      if (!r.ok) return;
+      const r = await fetch(`${API}/api/farewells/templates`, { headers: hdr() });
+      if (!r.ok) { wrap.innerHTML = ''; return; }
       const j = await r.json();
-      const items = (j.items || []).filter(t => normName(t.resident) === exact);
-      if (!items.length) { wrap.innerHTML = '<span class="hint">Прежних прощальных сообщений об этом ученике нет</span>'; return; }
-      wrap.innerHTML = items.map(t => `<button type="button" class="fw-tpl-btn" data-fw-template="${t.id}" data-fw-text="${escapeHtml(t.text || '')}" title="Подставить как шаблон">${escapeHtml(fmtDate(String(t.created_at || '').slice(0, 10)))}</button>`).join('');
-    } catch (e) {}
+      const items = j.items || [];
+      if (!items.length) { wrap.innerHTML = '<span class="hint">Прежних прощальных сообщений, созданных вами, нет</span>'; return; }
+      wrap.innerHTML = items.map(t => `<button type="button" class="fw-tpl-btn" data-fw-template="${t.id}" data-fw-text="${escapeHtml(t.text || '')}" title="Подставить как шаблон (${escapeHtml(t.resident || '')})">${escapeHtml(fmtDate(String(t.created_at || '').slice(0, 10)))} · ${escapeHtml(t.resident || '')}</button>`).join('');
+    } catch (e) { wrap.innerHTML = ''; }
   }
   async function submitFarewell(e) {
     e.preventDefault();
     const resident = document.getElementById('fwResident').value.trim();
     if (!resident) { showFwStatus('Укажите фамилию и имя ученика'); return; }
     const aiCheck = document.getElementById('fwAiCheck').checked;
+    const ids = [...document.querySelectorAll('#fwFeedbacksList input[name="fwFeedback"]:checked')].map(i => parseInt(i.value, 10)).filter(Number.isInteger);
     const body = {
       resident,
       topic: document.getElementById('fwTopic').value.trim() || null,
       message_date: document.getElementById('fwDate').value || null,
       past_review: document.getElementById('fwPastCheck').checked,
+      source_feedback_ids: ids,
       ai_check: aiCheck,
       text: document.getElementById('fwText').value.trim() || null,
       prompt: document.getElementById('fwPrompt').value.trim() || null,

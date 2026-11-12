@@ -81,6 +81,10 @@
     .fw-tpl-btns:empty { display:none; }
     .fw-tpl-btn { font-size:.78rem; padding:4px 10px; border:1px solid var(--border); border-radius:999px; background:rgba(127,127,127,.08); color:var(--text); cursor:pointer; }
     .fw-tpl-btn:hover, .fw-tpl-btn.active { border-color:var(--accent); color:var(--accent); }
+    .fw-fb-line1 { display:block; font-size:.78rem; color:var(--muted); overflow-wrap:anywhere; }
+    .fw-fb-item { display:flex; align-items:flex-start; gap:8px; padding:8px 10px; border:1px solid var(--border); border-radius:10px; background:rgba(127,127,127,.05); margin-bottom:6px; }
+    .fw-fb-item input { margin-top:3px; flex:none; }
+    .fw-fb-item label { min-width:0; flex:1; cursor:pointer; }
     .fw-ai-pop pre { margin:0; max-height:260px; overflow:auto; white-space:pre-wrap; word-break:break-word; font-size:12px; line-height:1.45; background:rgba(127,127,127,.08); border:1px solid var(--border); border-radius:8px; padding:8px 10px; }
     .feedback-item { position:relative; }
     .feedback-item.fb-ai-made { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 130 100'%3E%3Ctext x='128' y='92' text-anchor='end' font-family='Arial,Helvetica,sans-serif' font-weight='800' font-size='104' fill='%23808080' fill-opacity='0.1'%3EAI%3C/text%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 6px bottom 2px; background-size:auto 148px; }
@@ -274,11 +278,11 @@
         </div>
         <div class="settings-stack-grid" style="align-items:start;grid-template-columns:repeat(3,minmax(0,1fr))">
           <div class="settings-field">
-            <label>Прошлый отзыв</label>
+            <label>Прошлые отзывы</label>
             <label class="toggle" style="align-items:center;margin:0">
               <input type="checkbox" id="fwPastCheck" checked>
               <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              <span class="toggle-text">Добавить</span>
+              <span class="toggle-text">Выбрать</span>
             </label>
           </div>
           <div class="settings-field">
@@ -294,10 +298,15 @@
             <select id="fwModel" class="settings-input"></select>
           </div>
         </div>
+        <div class="settings-field" id="fwFeedbacksWrap" style="display:none">
+          <label>Прошлые сообщения «Обратная связь»</label>
+          <div class="shorts-list" id="fwFeedbacksList"></div>
+          <div class="hint">Отмеченные отзывы уйдут в промпт как [дата] - тема : сообщение отзыва</div>
+        </div>
         <div class="settings-field">
           <label>Шаблон / пожелания для прощального сообщения</label>
           <div class="fw-tpl-btns" id="fwTemplateBtns"></div>
-          <textarea id="fwPrompt" class="settings-input" rows="6" maxlength="15000" placeholder="Пожелания к тексту. Кнопками с датами выше можно подставить прежнее прощальное сообщение про этого ученика как шаблон"></textarea>
+          <textarea id="fwPrompt" class="settings-input" rows="6" maxlength="15000" placeholder="Пожелания к тексту. Кнопками с датами выше можно подставить прежнее прощальное сообщение, созданное вами"></textarea>
           <div class="hint">Пусто — используется системный промпт</div>
         </div>
         <div class="ai-status" id="fwStatus" hidden></div>
@@ -335,7 +344,7 @@
                 <div class="fb-key"><code>{resident}</code><span>фамилия и имя ученика</span></div>
                 <div class="fb-key"><code>{topic}</code><span>тема прощального сообщения</span></div>
                 <div class="fb-key"><code>{wishes}</code><span>содержимое поля «Шаблон / пожелания» из модалки прощального</span></div>
-                <div class="fb-key"><code>{feedbacks}</code><span>прошлые отправленные отзывы об ученике (тумблер «Прошлый отзыв»): хронологически от старого к новому, каждая запись с датой [ДД.ММ.ГГГГ] — основа содержания</span></div>
+                <div class="fb-key"><code>{feedbacks}</code><span>прошлые отзывы «Обратная связь», отмеченные тумблером «Прошлые отзывы»: хронологически от старого к новому, формат [ДД.ММ.ГГГГ] - тема : сообщение — основа содержания</span></div>
                 <div class="fb-key"><code>{context}</code><span>весь контекст целиком: ученик, тема, дата, прошлые отзывы о занятиях, прежнее прощальное сообщение, черновик автора</span></div>
               </div>
               <div class="hint">Клик по ключу вставляет его в шаблон по позиции курсора. Если шаблон содержит хотя бы один ключ — данные подставляются по ним, и блок «КОНТЕКСТ» автоматически не добавляется. Без ключей контекст уйдёт в модель отдельным сообщением.</div>

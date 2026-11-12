@@ -1716,6 +1716,18 @@ function createFarewellWorker(opts) {
     }
   }
 
+  async function resolveFarewellPrompt(row) {
+    let prompt = defaultPrompt;
+    try {
+      if (row.author_id) {
+        const r = await pool.query(`SELECT value FROM user_settings WHERE user_id = $1 AND key = 'farewell_prompt'`, [row.author_id]);
+        const own = r.rows[0] && r.rows[0].value;
+        if (own && own.trim()) prompt = own.trim();
+      }
+    } catch (e) {}
+    return prompt;
+  }
+
   async function processOne(row) {
     let context = '';
     context += `Ученик: ${row.resident || ''}\n`;
@@ -1746,9 +1758,21 @@ function createFarewellWorker(opts) {
     if (row.template_text && String(row.template_text).trim()) {
       context += `Прошлое прощальное сообщение (шаблон):\n${String(row.template_text).slice(0, FEEDBACK_TEXT_CAP)}\n`;
     }
-    let systemPrompt = defaultPrompt || 'Напиши прощальное сообщение об ученике по переданному контексту. Только готовый текст, без пояснений.';
+    let systemPrompt = await resolveFarewellPrompt(row);
+    if (!systemPrompt) systemPrompt = 'Напиши прощальное сообщение об ученике по переданному контексту. Только готовый текст, без пояснений.';
     const wish = String(row.prompt || '').trim();
-    if (wish) systemPrompt += `\n\nПОЖЕЛАНИЯ АВТОРА (соблюдай их):\n${wish.slice(0, 8000)}`;
+    const keys = {
+      resident: row.resident || '',
+      topic: row.topic || '',
+      wishes: wish || 'нет',
+      context: context,
+    };
+    const hasKeys = /\{(resident|topic|wishes|context)\}/.test(systemPrompt);
+    if (hasKeys) {
+      systemPrompt = systemPrompt.replace(/\{(\w+)\}/g, (m, k) => (Object.prototype.hasOwnProperty.call(keys, k) ? String(keys[k]) : m));
+    } else if (wish) {
+      systemPrompt += `\n\nПОЖЕЛАНИЯ АВТОРА (соблюдай их):\n${wish.slice(0, 8000)}`;
+    }
     const userMsg = context || 'Сформируй прощальное сообщение';
     const t0 = Date.now();
     let call;

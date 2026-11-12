@@ -242,7 +242,7 @@
     <div class="edit-modal" style="max-width:960px;width:96%;max-height:92dvh;overflow-y:auto">
       <div class="fb-modal-head">
         <h3>Прощальное сообщение</h3>
-        <button type="button" class="icon-btn" id="fwSettingsBtn" title="Настройки генерации (модель)"><i data-lucide="settings"></i></button>
+        <button type="button" class="icon-btn" id="fwSettingsBtn" title="Модель и промпт прощального сообщения"><i data-lucide="settings"></i></button>
       </div>
       <form id="fwForm" class="settings-stack" autocomplete="off">
         <div class="settings-field">
@@ -277,19 +277,46 @@
   </div>
 
   <div class="modal-overlay" id="fwSettingsModal">
-    <div class="edit-modal" style="max-width:640px">
+    <div class="edit-modal" style="max-width:900px">
       <div class="fb-modal-head">
-        <h3>Настройки генерации</h3>
+        <h3>Настройки прощального сообщения</h3>
         <button type="button" class="icon-btn" id="fwSettingsClose" title="Закрыть"><i data-lucide="x"></i></button>
       </div>
       <div class="settings-stack">
         <div class="settings-field">
           <label>Модель ИИ</label>
           <select id="fwModel" class="settings-input"></select>
-          <div class="hint">Пусто — активная модель системы. Список совпадает с моделями отзыва (кнопка настроек в модалке отзыва)</div>
+          <div class="hint">Пусто или «Нативная» — активная модель системы. Выбор сохраняется кнопкой «Сохранить» и подставляется в новые прощальные</div>
         </div>
+        <div class="settings-field">
+          <label>Шаблон промпта</label>
+          <div class="fb-tpl-row">
+            <select id="fwPromptTpl" class="settings-input"></select>
+            <input type="text" id="fwPromptTplName" class="settings-input" maxlength="100" placeholder="Название шаблона">
+            <button type="button" class="btn-primary ghost" id="fwPromptTplAdd">+ Новый шаблон</button>
+            <button type="button" class="btn-primary ghost" id="fwPromptTplDel">Удалить</button>
+          </div>
+          <textarea id="fwPromptText" class="settings-input" rows="14" maxlength="15000" placeholder="Загрузка…"></textarea>
+          <div class="hint"><span id="fwPromptCount">0 / 15000</span> · Пусто — используется системный шаблон</div>
+        </div>
+        <div class="settings-field">
+          <details class="fb-keys-details" id="fwPromptKeys">
+            <summary>Ключи подстановки в шаблон</summary>
+            <div class="fb-keys-body">
+              <div class="fb-keys">
+                <div class="fb-key"><code>{resident}</code><span>фамилия и имя ученика</span></div>
+                <div class="fb-key"><code>{topic}</code><span>тема прощального сообщения</span></div>
+                <div class="fb-key"><code>{wishes}</code><span>содержимое поля «Шаблон / пожелания» из модалки прощального</span></div>
+                <div class="fb-key"><code>{context}</code><span>весь контекст целиком: ученик, тема, выбранные отзывы о занятиях, прежнее прощальное сообщение</span></div>
+              </div>
+              <div class="hint">Клик по ключу вставляет его в шаблон по позиции курсора. Если шаблон содержит хотя бы один ключ — данные подставляются по ним, и блок «КОНТЕКСТ» автоматически не добавляется. Без ключей контекст уйдёт в модель отдельным сообщением.</div>
+            </div>
+          </details>
+        </div>
+        <div class="ai-status" id="fwPromptStatus" hidden></div>
         <div class="card-foot" style="justify-content:flex-end;gap:8px">
-          <button type="button" class="btn-primary" id="fwSettingsDone">Готово</button>
+          <button type="button" class="btn-primary ghost" id="fwPromptReset">Сбросить</button>
+          <button type="button" class="btn-primary" id="fwPromptSave">Сохранить</button>
         </div>
       </div>
     </div>

@@ -1146,10 +1146,41 @@
     document.getElementById('farewellBtn').addEventListener('click', openFarewellModal);
     document.getElementById('fwCancel').addEventListener('click', closeFarewellModal);
     document.getElementById('fwForm').addEventListener('submit', submitFarewell);
-    document.getElementById('fwSettingsBtn').addEventListener('click', () => { syncFwModels(); document.getElementById('fwSettingsModal').classList.add('open'); });
+    document.getElementById('fwSettingsBtn').addEventListener('click', openFwSettingsModal);
     document.getElementById('fwSettingsClose').addEventListener('click', closeFwSettingsModal);
-    document.getElementById('fwSettingsDone').addEventListener('click', closeFwSettingsModal);
     document.getElementById('fwSettingsModal').addEventListener('click', e => { if (e.target.id === 'fwSettingsModal') closeFwSettingsModal(); });
+    document.getElementById('fwPromptSave').addEventListener('click', saveFwPromptSettings);
+    document.getElementById('fwPromptReset').addEventListener('click', () => { const ta = document.getElementById('fwPromptText'); if (ta) ta.value = ''; fwPromptTextSync(); });
+    document.getElementById('fwPromptText').addEventListener('input', fwPromptTextSync);
+    document.getElementById('fwPromptTpl').addEventListener('change', e => {
+      if (!fwPromptTpls) return;
+      fwPromptTextSync();
+      fwPromptTpls.active = e.target.value;
+      renderFwPromptTemplates();
+    });
+    document.getElementById('fwPromptTplName').addEventListener('input', e => {
+      if (!fwPromptTpls) return;
+      const act = fwPromptTpls.items.find(t => t.id === fwPromptTpls.active);
+      if (!act) return;
+      act.name = e.target.value;
+      const sel = document.getElementById('fwPromptTpl');
+      if (sel && sel.options[sel.selectedIndex]) sel.options[sel.selectedIndex].textContent = e.target.value;
+    });
+    document.getElementById('fwPromptTplAdd').addEventListener('click', addFwPromptTemplate);
+    document.getElementById('fwPromptTplDel').addEventListener('click', deleteFwPromptTemplate);
+    document.getElementById('fwPromptKeys').addEventListener('click', e => {
+      const key = e.target.closest('.fb-key');
+      const ta = document.getElementById('fwPromptText');
+      const code = key && key.querySelector('code');
+      if (!ta || !code) return;
+      const token = code.textContent.trim();
+      const start = ta.selectionStart ?? ta.value.length;
+      const end = ta.selectionEnd ?? start;
+      ta.value = ta.value.slice(0, start) + token + ta.value.slice(end);
+      ta.focus();
+      ta.setSelectionRange(start + token.length, start + token.length);
+      fwPromptTextSync();
+    });
     document.getElementById('fwPickBtn').addEventListener('click', () => {
       const wrap = document.getElementById('fwFeedbacksWrap');
       if (!wrap) return;
@@ -1422,7 +1453,9 @@
     if (!src || !dst) return;
     const keep = dst.value;
     dst.innerHTML = src.innerHTML;
+    const pref = String(userSettings.settings.farewell_profile || '');
     if (!reset && keep && [...dst.options].some(o => o.value === keep)) dst.value = keep;
+    else if (pref && [...dst.options].some(o => o.value === pref)) dst.value = pref;
     else if ([...dst.options].some(o => o.value === aiActive)) dst.value = aiActive;
     else dst.value = [...dst.options].some(o => o.value === 'native') ? 'native' : '';
   }
@@ -1435,6 +1468,112 @@
   function hideFwStatus() {
     const el = document.getElementById('fwStatus');
     if (el) { el.textContent = ''; el.hidden = true; }
+  }
+  let fwPromptTpls = null;
+  function updateFwPromptCount() {
+    const el = document.getElementById('fwPromptCount');
+    const ta = document.getElementById('fwPromptText');
+    if (el && ta) el.textContent = `${ta.value.length} / 15000`;
+  }
+  function parseFwPromptTemplates() {
+    let data = null;
+    try { data = JSON.parse(userSettings.settings.farewell_prompts || ''); } catch (e) {}
+    let items = data && Array.isArray(data.items) ? data.items : [];
+    items = items
+      .filter(t => t && typeof t === 'object' && String(t.id || '').trim())
+      .map(t => ({ id: String(t.id).trim(), name: String(t.name || '').trim() || 'Шаблон', text: String(t.text || '').slice(0, 15000) }));
+    if (!items.length) items = [{ id: 'tpl-legacy', name: 'Шаблон', text: userSettings.settings.farewell_prompt || '' }];
+    let active = data ? String(data.active || '').trim() : '';
+    if (!items.some(t => t.id === active)) active = items[0].id;
+    return { active, items };
+  }
+  function renderFwPromptTemplates() {
+    const sel = document.getElementById('fwPromptTpl');
+    if (!sel || !fwPromptTpls) return;
+    const name = document.getElementById('fwPromptTplName');
+    const del = document.getElementById('fwPromptTplDel');
+    const ta = document.getElementById('fwPromptText');
+    sel.innerHTML = fwPromptTpls.items.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join('');
+    sel.value = fwPromptTpls.active;
+    const act = fwPromptTpls.items.find(t => t.id === fwPromptTpls.active);
+    if (name) name.value = act ? act.name : '';
+    if (del) del.disabled = fwPromptTpls.items.length <= 1;
+    if (ta && act) ta.value = act.text;
+    updateFwPromptCount();
+  }
+  function fwPromptTextSync() {
+    const ta = document.getElementById('fwPromptText');
+    const act = fwPromptTpls && fwPromptTpls.items.find(t => t.id === fwPromptTpls.active);
+    if (ta && act) act.text = ta.value;
+    updateFwPromptCount();
+  }
+  function addFwPromptTemplate() {
+    if (!fwPromptTpls) return;
+    if (fwPromptTpls.items.length >= 20) return alert('Не больше 20 шаблонов');
+    fwPromptTextSync();
+    const id = `tpl-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    fwPromptTpls.items.push({ id, name: `Шаблон ${fwPromptTpls.items.length + 1}`, text: '' });
+    fwPromptTpls.active = id;
+    renderFwPromptTemplates();
+    const name = document.getElementById('fwPromptTplName');
+    if (name) { name.focus(); name.select(); }
+  }
+  function deleteFwPromptTemplate() {
+    if (!fwPromptTpls || fwPromptTpls.items.length <= 1) return;
+    fwPromptTextSync();
+    const act = fwPromptTpls.items.find(t => t.id === fwPromptTpls.active);
+    if (!confirm(`Удалить шаблон «${act ? act.name : ''}»?`)) return;
+    const idx = fwPromptTpls.items.findIndex(t => t.id === fwPromptTpls.active);
+    fwPromptTpls.items.splice(idx, 1);
+    fwPromptTpls.active = fwPromptTpls.items[Math.min(idx, fwPromptTpls.items.length - 1)].id;
+    renderFwPromptTemplates();
+  }
+  function openFwSettingsModal() {
+    syncFwModels();
+    fwPromptTpls = parseFwPromptTemplates();
+    const ta = document.getElementById('fwPromptText');
+    if (ta) ta.placeholder = userSettings.defaults.farewell_prompt || 'Системный шаблон';
+    renderFwPromptTemplates();
+    const st = document.getElementById('fwPromptStatus');
+    if (st) st.hidden = true;
+    document.getElementById('fwSettingsModal').classList.add('open');
+  }
+  async function saveFwPromptSettings() {
+    const st = document.getElementById('fwPromptStatus');
+    if (!document.getElementById('fwModel').options.length) {
+      st.hidden = false;
+      st.innerHTML = '<span class="ai-badge error">Список моделей не загружен — сохранение отменено</span>';
+      return;
+    }
+    fwPromptTextSync();
+    if (fwPromptTpls) fwPromptTpls.items.forEach(t => { t.name = String(t.name || '').trim() || 'Шаблон'; });
+    const activeTpl = fwPromptTpls && fwPromptTpls.items.find(t => t.id === fwPromptTpls.active);
+    const body = {
+      settings: {
+        farewell_prompt: activeTpl ? activeTpl.text.trim() : '',
+        farewell_prompts: fwPromptTpls ? JSON.stringify(fwPromptTpls) : '',
+        farewell_profile: document.getElementById('fwModel').value || '',
+      }
+    };
+    try {
+      const r = await fetch(`${API}/api/user-settings`, { method: 'PUT', headers: { ...hdr(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        st.hidden = false;
+        st.innerHTML = `<span class="ai-badge error">${escapeHtml(j.error || 'Не удалось сохранить')}</span>`;
+        return;
+      }
+      userSettings.settings = j.settings || {};
+      userSettings.defaults = j.defaults || userSettings.defaults;
+      fwPromptTpls = parseFwPromptTemplates();
+      renderFwPromptTemplates();
+      st.hidden = false;
+      st.innerHTML = '<span class="ai-badge done">Сохранено</span>';
+      setTimeout(closeFwSettingsModal, 700);
+    } catch (e) {
+      st.hidden = false;
+      st.innerHTML = '<span class="ai-badge error">Не удалось сохранить</span>';
+    }
   }
   function onFwResidentChange() {
     const name = document.getElementById('fwResident').value.trim();

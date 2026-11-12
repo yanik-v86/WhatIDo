@@ -6619,8 +6619,8 @@ app.put('/api/settings', requireAdmin, async (req, res) => {
 });
 
 // --- User settings (персональные настройки пользователя) ---
-const USER_SETTINGS_KEYS = new Set(['feedback_prompt', 'feedback_profile', 'feedback_models', 'feedback_prompts']);
-const USER_SETTINGS_LIMITS = { feedback_prompt: 15000, feedback_profile: 100, feedback_models: 16000, feedback_prompts: 320000 };
+const USER_SETTINGS_KEYS = new Set(['feedback_prompt', 'feedback_profile', 'feedback_models', 'feedback_prompts', 'farewell_prompt', 'farewell_profile', 'farewell_prompts']);
+const USER_SETTINGS_LIMITS = { feedback_prompt: 15000, feedback_profile: 100, feedback_models: 16000, feedback_prompts: 320000, farewell_prompt: 15000, farewell_profile: 100, farewell_prompts: 320000 };
 
 function normalizeFeedbackModels(value) {
   let arr;
@@ -6687,7 +6687,7 @@ async function userSettingsPayload(userId) {
   const settings = {};
   rows.forEach(r => { if (USER_SETTINGS_KEYS.has(r.key)) settings[r.key] = r.value; });
   const globalPrompt = await getSetting('feedback_ai_prompt', FEEDBACK_AI_DEFAULT_PROMPT);
-  return { settings, defaults: { feedback_prompt: globalPrompt || FEEDBACK_AI_DEFAULT_PROMPT } };
+  return { settings, defaults: { feedback_prompt: globalPrompt || FEEDBACK_AI_DEFAULT_PROMPT, farewell_prompt: FAREWELL_AI_DEFAULT_PROMPT } };
 }
 
 app.get('/api/user-settings', requireAuth, async (req, res) => {
@@ -6712,7 +6712,7 @@ app.put('/api/user-settings', requireAuth, async (req, res) => {
       }
       continue;
     }
-    if (key === 'feedback_prompts') {
+    if ((key === 'feedback_prompts' || key === 'farewell_prompts')) {
       if (value) {
         try {
           entries.push([key, normalizePromptTemplates(value)]);
@@ -6737,6 +6737,18 @@ app.put('/api/user-settings', requireAuth, async (req, res) => {
     const prev = entries.findIndex(e => e[0] === 'feedback_prompt');
     if (prev !== -1) entries[prev][1] = mirror;
     else entries.push(['feedback_prompt', mirror]);
+  }
+  const fwTplIdx = entries.findIndex(e => e[0] === 'farewell_prompts');
+  if (fwTplIdx !== -1) {
+    let mirror = '';
+    if (entries[fwTplIdx][1]) {
+      const parsed = JSON.parse(entries[fwTplIdx][1]);
+      const act = parsed.items.find(t => t.id === parsed.active);
+      mirror = act ? act.text : '';
+    }
+    const prev = entries.findIndex(e => e[0] === 'farewell_prompt');
+    if (prev !== -1) entries[prev][1] = mirror;
+    else entries.push(['farewell_prompt', mirror]);
   }
   try {
     for (const [key, value] of entries) {

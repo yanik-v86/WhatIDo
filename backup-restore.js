@@ -9,6 +9,9 @@ const USER_SETTING_VALUE_MAX = {
   feedback_profile: 100,
   feedback_models: 16000,
   feedback_prompts: 320000,
+  farewell_prompt: 15000,
+  farewell_profile: 100,
+  farewell_prompts: 320000,
 };
 const USER_SETTING_VALUE_MAX_DEFAULT = 320000;
 const SETTINGS_VALUE_MAX = 320000;

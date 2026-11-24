@@ -1315,6 +1315,14 @@ off = parseInt(offset, 10); if (off > 0) { OFFSET $n }
 
 ## 22. Отчёты о занятиях
 
+### `GET /api/public/lesson-topic`
+
+- **Доступ:** публичный (`apiLimiter`), токен не нужен. Используется главной страницей `public/index.html` для автозаполнения `#moduleInput`.
+- **Query:** `group_id` (обязательный, положительное целое).
+- **Ответ 200:** `{ topic: string | null }` — название темы **без нумерации** (`Photoshop 3/5` → `Photoshop`), либо `null`, если для группы нет отчёта на сегодня с подходящим временем. Никаких других полей отчёта не возвращается.
+- **Ошибки:** 400 «Некорректный group_id», 500 при ошибке БД.
+- **Примечания:** дата и «сейчас» считаются на сервере в зоне приложения (`now() AT TIME ZONE $1`), параметр зоны приходит из настройки `timezone`. Условие совпадения: `lesson_reports.group_id = $group_id`, `lesson_date = сегодня`, `abs(lesson_time - локальное время) <= 3600` секунд; при нескольких отчётах берётся ближайший по времени. Логика — в `lib/lesson-reports.js` (`findCurrentLessonTopic`, `stripLessonTopicNumber`). Ответ не кэшируется.
+
 ### `GET /api/lesson-reports`
 
 - **Доступ:** `requireAuth`

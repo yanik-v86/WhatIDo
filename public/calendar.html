@@ -62,7 +62,23 @@
     .cal-event{position:absolute;border-radius:6px;padding:2px 5px;font-size:.72rem;line-height:1.25;overflow:hidden;cursor:pointer;border-left:3px solid var(--ev);background:color-mix(in srgb,var(--ev) 16%,#fff);color:var(--text);z-index:3}
     .cal-event:hover{filter:brightness(.97);z-index:4}
     .cal-event.is-source{background:color-mix(in srgb,var(--ev) 10%,#fff);color:var(--muted)}
+    .cal-event.is-assigned,.cal-allday-chip.is-assigned,.cal-month-chip.is-assigned{border-left-style:dashed}
+    .cal-event.is-common{outline:1px dashed var(--ev);outline-offset:-3px}
+    .cal-allday-chip.is-common,.cal-month-chip.is-common{border-left-width:5px}
+    .cal-assignee{flex:1;min-width:0;border:1px solid var(--border);border-radius:9px;padding:8px}
+    .cal-assignee-common{display:flex;align-items:center;gap:7px;font-size:.8rem;font-weight:600;cursor:pointer}
+    .cal-assignee-common input{accent-color:var(--accent);margin:0}
+    .cal-assignee-bar{display:flex;align-items:center;gap:8px;margin:8px 0 6px}
+    .cal-assignee-bar .cal-today-btn{padding:4px 9px;font-size:.7rem}
+    .cal-assignee-hint{font-size:.7rem;color:var(--muted)}
+    .cal-assignee-list{max-height:132px;overflow:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 10px}
+    .cal-assignee-list label{display:flex;align-items:center;gap:6px;font-size:.76rem;cursor:pointer;padding:3px 2px;border-radius:6px;min-width:0}
+    .cal-assignee-list label:hover{background:var(--bg)}
+    .cal-assignee-list input{accent-color:var(--accent);margin:0}
+    .cal-assignee-list span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .cal-assignee.is-common .cal-assignee-bar,.cal-assignee.is-common .cal-assignee-list{opacity:.45;pointer-events:none}
     .cal-event-time{font-weight:700;margin-right:4px}
+    .cal-owner{font-weight:700;opacity:.7}
     .cal-event svg{width:11px;height:11px;vertical-align:-1px;margin-right:3px}
     .cal-now{position:absolute;left:0;right:0;height:2px;background:#ef4444;z-index:5;pointer-events:none}
     .cal-now::before{content:'';position:absolute;left:-4px;top:-3px;width:8px;height:8px;border-radius:50%;background:#ef4444}
@@ -146,6 +162,7 @@
               <h2 id="calLabel"></h2>
             </div>
             <div class="cal-head-right">
+              <select class="settings-input cal-hidden" id="calUserFilter" style="width:auto;max-width:180px" aria-label="Календарь пользователя"></select>
               <div class="cal-views" id="calViews">
                 <button class="cal-view-btn" data-view="day" type="button">День</button>
                 <button class="cal-view-btn" data-view="week" type="button">Неделя</button>
@@ -168,6 +185,17 @@
         <button class="icon-btn" id="calCloseBtn" type="button" aria-label="Закрыть"><i data-lucide="x"></i></button>
       </div>
       <input class="cal-modal-title" id="calTitle" maxlength="200" placeholder="Добавьте заголовок" type="text">
+      <div class="cal-row cal-hidden" id="calAssigneeRow" style="align-items:flex-start">
+        <span class="cal-row-label" style="padding-top:6px">Кому</span>
+        <div class="cal-assignee" id="calAssigneeBox">
+          <label class="cal-assignee-common"><input type="checkbox" id="calAssigneeCommon"><span>Общее событие для всех</span></label>
+          <div class="cal-assignee-bar">
+            <button class="cal-today-btn" id="calAssigneeAllBtn" type="button">Выбрать всех</button>
+            <span class="cal-assignee-hint" id="calAssigneeHint"></span>
+          </div>
+          <div class="cal-assignee-list" id="calAssigneeList"></div>
+        </div>
+      </div>
       <div class="cal-row">
         <span class="cal-row-label">Начало</span>
         <div class="cal-datetime">

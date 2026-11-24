@@ -122,8 +122,11 @@ const { ensureDigestTable, listDigests, createDigest, updateDigest, softDeleteDi
 const {
   ensureCalendarEventsTable,
   normalizeCalendarRange,
+  calendarTarget,
+  calendarAudience,
+  listCalendarAssignableUsers,
   listCalendarEvents,
-  createCalendarEvent,
+  createCalendarEvents,
   updateCalendarEvent,
   softDeleteCalendarEvent,
   restoreCalendarEvent,
@@ -5580,18 +5583,28 @@ app.delete('/api/digests/:id/preview', requireAuth, async (req, res) => {
 
 // --- Calendar ---
 
+app.get('/api/calendar/users', apiLimiter, requireAuth, requireAdmin, async (req, res) => {
+  try {
+    res.json({ items: await listCalendarAssignableUsers(pool) });
+  } catch (e) {
+    console.error('calendar users:', e);
+    res.status(500).json({ error: 'Не удалось получить пользователей' });
+  }
+});
+
 app.get('/api/calendar/events', apiLimiter, requireAuth, async (req, res) => {
   try {
     const tz = await appTimezone();
     const range = normalizeCalendarRange({ from: req.query.from, to: req.query.to, today: await appTodayIso() });
     const scope = branchScope(req.user);
+    const target = await calendarTarget(pool, req.user, req.query.user_id);
     const [items, sources] = await Promise.all([
-      listCalendarEvents(pool, { userId: req.user.id, ...range, tz }),
+      listCalendarEvents(pool, { userId: req.user.id, isAdmin: target.isAdmin, targetUser: target.user, ...range, tz }),
       listWorkspaceSources(pool, { admin: scope.admin, branchIds: scope.ids, ...range, tz }),
     ]);
     res.json({ items, sources });
   } catch (e) {
-    if (e.status === 400) return res.status(400).json({ error: e.message });
+    if ([400, 403, 404].includes(e.status)) return res.status(e.status).json({ error: e.message });
     console.error('calendar list:', e);
     res.status(500).json({ error: 'Не удалось получить календарь' });
   }
@@ -5599,11 +5612,17 @@ app.get('/api/calendar/events', apiLimiter, requireAuth, async (req, res) => {
 
 app.post('/api/calendar/events', requireAuth, async (req, res) => {
   try {
-    const item = await createCalendarEvent(pool, { userId: req.user.id, data: req.body, tz: await appTimezone() });
-    await logAudit(req, 'calendar.event.create', { id: item.id, title: item.title, starts_at: item.starts_at });
-    res.json({ item });
+    const audience = await calendarAudience(pool, req.user, req.body);
+    const items = await createCalendarEvents(pool, {
+      userId: req.user.id, audience, data: req.body, tz: await appTimezone(),
+    });
+    await logAudit(req, 'calendar.event.create', {
+      count: items.length, user_ids: items.map(x => x.user_id),
+      is_common: audience.isCommon, title: items[0].title, starts_at: items[0].starts_at,
+    });
+    res.json({ items, item: items[0] });
   } catch (e) {
-    if (e.status === 400) return res.status(400).json({ error: e.message });
+    if ([400, 403, 404].includes(e.status)) return res.status(e.status).json({ error: e.message });
     console.error('calendar create:', e);
     res.status(500).json({ error: 'Не удалось создать событие' });
   }
@@ -5613,12 +5632,14 @@ app.put('/api/calendar/events/:id', requireAuth, async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid id' });
-    const item = await updateCalendarEvent(pool, { userId: req.user.id, id, data: req.body, tz: await appTimezone() });
-    await logAudit(req, 'calendar.event.update', { id, title: item.title, starts_at: item.starts_at });
+    const audience = await calendarAudience(pool, req.user, req.body);
+    const item = await updateCalendarEvent(pool, {
+      userId: req.user.id, audience, id, data: req.body, tz: await appTimezone(),
+    });
+    await logAudit(req, 'calendar.event.update', { id, title: item.title, starts_at: item.starts_at, user_id: item.user_id, is_common: item.is_common });
     res.json({ item });
   } catch (e) {
-    if (e.status === 400) return res.status(400).json({ error: e.message });
-    if (e.status === 404) return res.status(404).json({ error: e.message });
+    if ([400, 403, 404].includes(e.status)) return res.status(e.status).json({ error: e.message });
     console.error('calendar update:', e);
     res.status(500).json({ error: 'Не удалось обновить событие' });
   }
@@ -5628,11 +5649,11 @@ app.delete('/api/calendar/events/:id', requireAuth, async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid id' });
-    await softDeleteCalendarEvent(pool, { userId: req.user.id, id, purgeDays: await trashPurgeDays() });
+    await softDeleteCalendarEvent(pool, { userId: req.user.id, isAdmin: req.user.role === 'admin', id, purgeDays: await trashPurgeDays() });
     await logAudit(req, 'calendar.event.delete', { id });
     res.json({ ok: true });
   } catch (e) {
-    if (e.status === 404) return res.status(404).json({ error: e.message });
+    if ([400, 403, 404].includes(e.status)) return res.status(e.status).json({ error: e.message });
     console.error('calendar delete:', e);
     res.status(500).json({ error: 'Не удалось удалить событие' });
   }
@@ -5642,11 +5663,11 @@ app.put('/api/calendar/events/:id/restore', requireAuth, async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid id' });
-    await restoreCalendarEvent(pool, { userId: req.user.id, id });
+    await restoreCalendarEvent(pool, { userId: req.user.id, isAdmin: req.user.role === 'admin', id });
     await logAudit(req, 'calendar.event.restore', { id });
     res.json({ ok: true });
   } catch (e) {
-    if (e.status === 404) return res.status(404).json({ error: e.message });
+    if ([400, 403, 404].includes(e.status)) return res.status(e.status).json({ error: e.message });
     console.error('calendar restore:', e);
     res.status(500).json({ error: 'Не удалось восстановить событие' });
   }
@@ -5656,11 +5677,11 @@ app.delete('/api/calendar/events/:id/permanent', requireAuth, async (req, res) =
   try {
     const id = parseInt(req.params.id, 10);
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid id' });
-    await deleteCalendarEventPermanent(pool, { userId: req.user.id, id });
+    await deleteCalendarEventPermanent(pool, { userId: req.user.id, isAdmin: req.user.role === 'admin', id });
     await logAudit(req, 'calendar.event.permanent-delete', { id });
     res.json({ ok: true });
   } catch (e) {
-    if (e.status === 404) return res.status(404).json({ error: e.message });
+    if ([400, 403, 404].includes(e.status)) return res.status(e.status).json({ error: e.message });
     console.error('calendar permanent delete:', e);
     res.status(500).json({ error: 'Не удалось удалить событие навсегда' });
   }
@@ -7873,8 +7894,8 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
       const okUser = (await client.query('SELECT 1 FROM users WHERE id = $1', [x.user_id])).rowCount;
       if (!okUser) continue;
       await client.query(
-        'INSERT INTO calendar_events (id, user_id, title, notes, location, color, starts_at, ends_at, all_day, repeat_rule, repeat_until, reminder_minutes, created_at, updated_at, deleted_at, purge_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)',
-        [x.id, x.user_id, x.title, x.notes, x.location, x.color, x.starts_at, x.ends_at, x.all_day === true, x.repeat_rule, x.repeat_until || null, x.reminder_minutes || [], x.created_at || null, x.updated_at || null, x.deleted_at || null, x.purge_at || null]
+        'INSERT INTO calendar_events (id, user_id, is_common, title, notes, location, color, starts_at, ends_at, all_day, repeat_rule, repeat_until, reminder_minutes, created_at, updated_at, deleted_at, purge_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)',
+        [x.id, x.user_id, x.is_common === true, x.title, x.notes, x.location, x.color, x.starts_at, x.ends_at, x.all_day === true, x.repeat_rule, x.repeat_until || null, x.reminder_minutes || [], x.created_at || null, x.updated_at || null, x.deleted_at || null, x.purge_at || null]
       );
     }
     for (const x of (ndata.achievement_types || [])) {

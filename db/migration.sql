@@ -1160,5 +1160,7 @@ ALTER TABLE calendar_events ADD COLUMN IF NOT EXISTS repeat_until DATE;
 ALTER TABLE calendar_events ADD COLUMN IF NOT EXISTS reminder_minutes INT[] NOT NULL DEFAULT '{}';
 ALTER TABLE calendar_events ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
 ALTER TABLE calendar_events ADD COLUMN IF NOT EXISTS purge_at TIMESTAMPTZ;
+ALTER TABLE calendar_events ADD COLUMN IF NOT EXISTS is_common BOOLEAN NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS idx_calendar_events_user_start ON calendar_events(user_id, starts_at) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_calendar_events_common_start ON calendar_events(starts_at) WHERE deleted_at IS NULL AND is_common;
 CREATE INDEX IF NOT EXISTS idx_calendar_events_purge ON calendar_events(purge_at) WHERE purge_at IS NOT NULL;

@@ -755,6 +755,7 @@ function normalizeRestoreData(data) {
   const calendarEvents = (data.calendar_events || []).map(x => ({
     id: reqInt(x.id),
     user_id: reqInt(x.user_id),
+    is_common: x.is_common === true,
     title: optText(x.title, 200) || '',
     notes: optText(x.notes, 5000) || '',
     location: optText(x.location, 200) || '',

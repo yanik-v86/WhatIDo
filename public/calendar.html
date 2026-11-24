@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Календарь — Админ-панель</title>
+  <link rel="stylesheet" href="admin.css">
+  <style>
+    .cal-main{padding:24px}
+    .cal-app{display:grid;grid-template-columns:260px minmax(0,1fr);min-height:calc(100vh - 48px);border:1px solid var(--border);border-radius:var(--radius);background:var(--card);overflow:hidden}
+    .cal-side{border-right:1px solid var(--border);padding:16px;display:flex;flex-direction:column;gap:18px;overflow:auto}
+    .cal-side h4{margin:0 0 10px;font-size:.75rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+    .cal-mini-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:.85rem;font-weight:700}
+    .cal-mini-head span{white-space:nowrap}
+    .cal-mini-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+    .cal-mini-dow{font-size:.65rem;color:var(--muted);padding-bottom:3px}
+    .cal-mini-day{position:relative;height:26px;display:flex;align-items:center;justify-content:center;font-size:.75rem;border-radius:50%;cursor:pointer}
+    .cal-mini-day:hover{background:rgba(37,99,235,.08)}
+    .cal-mini-day.outer{color:#bdbdbd}
+    .cal-mini-day.today{background:var(--accent);color:#fff;font-weight:700}
+    .cal-mini-day.selected{box-shadow:inset 0 0 0 1.5px var(--accent);font-weight:700}
+    .cal-mini-day.today.selected{box-shadow:inset 0 0 0 1.5px #fff}
+    .cal-side-block{border-top:1px solid var(--border);padding-top:16px}
+    .cal-source-row,.cal-personal-row{display:flex;align-items:center;gap:9px;padding:6px 4px;border-radius:8px;font-size:.82rem;cursor:pointer}
+    .cal-source-row:hover,.cal-personal-row:hover{background:var(--bg)}
+    .cal-source-row input,.cal-personal-row input{accent-color:var(--accent);cursor:pointer;margin:0}
+    .cal-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;background:var(--ev)}
+    .cal-source-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .cal-source-count{color:var(--muted);font-size:.72rem}
+    .cal-side-foot{margin-top:auto;padding-top:12px;border-top:1px solid var(--border);font-size:.72rem;color:var(--muted);line-height:1.5}
+    .cal-view{display:flex;flex-direction:column;min-width:0}
+    .cal-head{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+    .cal-head-left,.cal-head-right{display:flex;align-items:center;gap:8px}
+    .cal-head-left{flex:1;min-width:0}
+    .cal-head h2{margin:0 0 0 6px;font-size:1.15rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .cal-nav-btn{width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);cursor:pointer;font-size:1rem}
+    .cal-nav-btn:hover{border-color:var(--accent);color:var(--accent)}
+    .cal-today-btn{border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);padding:7px 12px;font-size:.8rem;font-weight:600;cursor:pointer}
+    .cal-today-btn:hover{border-color:var(--accent);color:var(--accent)}
+    .cal-views{display:inline-flex;background:var(--bg);border-radius:9px;padding:3px;gap:2px}
+    .cal-view-btn{border:none;background:transparent;border-radius:7px;padding:6px 11px;font-size:.78rem;font-weight:600;color:var(--muted);cursor:pointer}
+    .cal-view-btn.on{background:var(--card);color:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+    .cal-new-btn{border:none;border-radius:9px;background:var(--accent);color:#fff;padding:9px 14px;font-size:.8rem;font-weight:600;cursor:pointer;white-space:nowrap}
+    .cal-new-btn:hover{filter:brightness(1.07)}
+    .cal-body{flex:1;min-height:0;overflow:auto}
+    .cal-grid{--cal-hour-h:56px;--cal-gutter:64px;display:grid;grid-template-columns:var(--cal-gutter) repeat(var(--cal-days),minmax(0,1fr));grid-template-rows:auto auto var(--cal-grid-h);min-width:calc(var(--cal-gutter) + var(--cal-days) * 110px)}
+    .cal-corner,.cal-dayhead,.cal-allday-label,.cal-allday-cell{border-bottom:1px solid var(--border);border-right:1px solid var(--border)}
+    .cal-corner,.cal-allday-label{font-size:.68rem;color:var(--muted);display:flex;align-items:center;justify-content:center}
+    .cal-dayhead{padding:9px 6px;text-align:center;min-height:64px}
+    .cal-dayhead.is-today{background:rgba(37,99,235,.03)}
+    .cal-dow{font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+    .cal-datenum{display:inline-flex;align-items:center;justify-content:center;min-width:31px;height:31px;border-radius:50%;margin-top:4px;font-size:1.08rem;font-weight:600}
+    .cal-dayhead.is-today .cal-datenum{background:var(--accent);color:#fff}
+    .cal-allday-cell{padding:3px 4px;min-height:28px;display:flex;flex-direction:column;gap:2px}
+    .cal-allday-label{justify-content:flex-end;padding-right:6px}
+    .cal-allday-chip{font-size:.68rem;padding:2px 5px;border-radius:5px;border-left:3px solid var(--ev);background:color-mix(in srgb,var(--ev) 14%,#fff);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+    .cal-gutter{position:relative;border-right:1px solid var(--border)}
+    .cal-hour-label{position:absolute;right:6px;transform:translateY(-50%);font-size:.67rem;color:var(--muted);white-space:nowrap}
+    .cal-now-label{position:absolute;right:4px;transform:translateY(-50%);font-size:.64rem;font-weight:700;color:#ef4444;background:var(--card);padding:0 2px;z-index:6}
+    .cal-day{position:relative;touch-action:none;border-right:1px solid var(--border);background-image:linear-gradient(to bottom,var(--border) 1px,transparent 1px),linear-gradient(to bottom,rgba(0,0,0,.035) 1px,transparent 1px);background-size:100% var(--cal-hour-h),100% calc(var(--cal-hour-h) / 2)}
+    .cal-day.is-today{background-color:rgba(37,99,235,.03)}
+    .cal-event{position:absolute;border-radius:6px;padding:2px 5px;font-size:.72rem;line-height:1.25;overflow:hidden;cursor:pointer;border-left:3px solid var(--ev);background:color-mix(in srgb,var(--ev) 16%,#fff);color:var(--text);z-index:3}
+    .cal-event:hover{filter:brightness(.97);z-index:4}
+    .cal-event.is-source{background:color-mix(in srgb,var(--ev) 10%,#fff);color:var(--muted)}
+    .cal-event-time{font-weight:700;margin-right:4px}
+    .cal-event svg{width:11px;height:11px;vertical-align:-1px;margin-right:3px}
+    .cal-now{position:absolute;left:0;right:0;height:2px;background:#ef4444;z-index:5;pointer-events:none}
+    .cal-now::before{content:'';position:absolute;left:-4px;top:-3px;width:8px;height:8px;border-radius:50%;background:#ef4444}
+    .cal-drag{position:absolute;left:3px;right:3px;border:1px dashed var(--accent);background:rgba(37,99,235,.12);border-radius:6px;pointer-events:none;z-index:7}
+    .cal-month-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));min-width:770px}
+    .cal-month-dow{padding:8px;text-align:center;font-size:.7rem;font-weight:700;color:var(--muted);text-transform:uppercase;border-bottom:1px solid var(--border)}
+    .cal-month-dow.weekend{color:#a3a3a3}
+    .cal-month-cell{min-height:120px;border-right:1px solid var(--border);border-bottom:1px solid var(--border);padding:5px;display:flex;flex-direction:column;gap:3px;cursor:pointer;overflow:hidden}
+    .cal-month-cell.outer{background:var(--bg)}
+    .cal-month-cell.is-today{background:rgba(37,99,235,.03)}
+    .cal-month-num{display:inline-flex;align-items:center;justify-content:center;min-width:25px;height:25px;border-radius:50%;font-size:.78rem;font-weight:600}
+    .cal-month-cell.is-today .cal-month-num{background:var(--accent);color:#fff}
+    .cal-month-chip{font-size:.68rem;padding:2px 5px;border-radius:5px;border-left:3px solid var(--ev);background:color-mix(in srgb,var(--ev) 13%,#fff);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+    .cal-month-chip.is-source{background:color-mix(in srgb,var(--ev) 8%,#fff);color:var(--muted)}
+    .cal-more{font-size:.68rem;color:var(--muted);padding-left:4px}
+    .cal-agenda{padding:6px 18px 24px;max-width:1000px}
+    .cal-agenda-day{border-bottom:1px solid var(--border);padding:16px 0 8px}
+    .cal-agenda-date{font-size:.85rem;font-weight:700;margin-bottom:8px}
+    .cal-agenda-row{display:flex;align-items:flex-start;gap:10px;padding:7px 8px;border-radius:8px;cursor:pointer}
+    .cal-agenda-row:hover{background:var(--bg)}
+    .cal-agenda-time{flex:0 0 92px;font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums}
+    .cal-agenda-body{min-width:0;flex:1}
+    .cal-agenda-title{font-size:.85rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .cal-agenda-meta{font-size:.72rem;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .cal-empty{padding:60px 20px;text-align:center;color:var(--muted);font-size:.9rem}
+    .cal-modal{max-width:520px;gap:12px;padding:20px}
+    .cal-modal-head{display:flex;align-items:center;justify-content:space-between}
+    .cal-modal-head h3{margin:0;font-size:1rem}
+    .cal-modal-title{border:none;border-bottom:1px solid var(--border);background:transparent;color:var(--text);font-size:1.15rem;font-weight:600;padding:9px 2px;width:100%;outline:none}
+    .cal-modal-title:focus{border-bottom-color:var(--accent)}
+    .cal-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    .cal-row-label{font-size:.78rem;color:var(--muted);flex:0 0 78px}
+    .cal-datetime{display:flex;align-items:center;gap:6px;flex:1;min-width:0}
+    .cal-datetime .settings-input{width:auto;min-width:0}
+    .cal-arrow{color:var(--muted)}
+    .cal-colors{display:flex;gap:7px;flex-wrap:wrap}
+    .cal-color{width:23px;height:23px;border-radius:50%;border:2px solid transparent;background:var(--ev);cursor:pointer;padding:0}
+    .cal-color.on{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ev)}
+    .cal-rem-chips{display:flex;gap:6px;flex-wrap:wrap}
+    .cal-rem-chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--border);border-radius:999px;padding:3px 8px;font-size:.72rem;cursor:pointer;background:var(--card)}
+    .cal-rem-chip:hover{border-color:#ef4444;color:#ef4444}
+    .cal-modal-foot{display:flex;align-items:center;gap:8px;margin-top:4px}
+    .cal-modal-foot .btn-primary:last-child{margin-left:auto}
+    .cal-danger{color:#dc2626;border:1px solid #fecaca;background:var(--card);border-radius:9px;padding:9px 13px;font-size:.8rem;font-weight:600;cursor:pointer}
+    .cal-hidden{display:none!important}
+    @media(max-width:900px){
+      .cal-main{padding:10px}
+      .cal-app{grid-template-columns:minmax(0,1fr)}
+      .cal-side{display:none}
+      .cal-head h2{font-size:1rem}
+      .cal-head-right{width:100%;justify-content:space-between}
+    }
+  </style>
+</head>
+<body data-page="calendar">
+  <div class="layout">
+    <div class="sidebar" id="sidebar"></div>
+    <div class="main cal-main">
+      <div class="cal-app">
+        <aside class="cal-side">
+          <div class="cal-mini">
+            <div class="cal-mini-head"><span id="calMiniLabel"></span><span id="calMiniNav"></span></div>
+            <div class="cal-mini-grid" id="calMini"></div>
+          </div>
+          <div class="cal-side-block">
+            <h4>Мои календари</h4>
+            <div id="calCalendars"></div>
+          </div>
+          <div class="cal-side-block">
+            <h4>Из системы</h4>
+            <div id="calSources"></div>
+          </div>
+          <div class="cal-side-foot">Напоминания сохраняются в событиях; доставка уведомлений будет добавлена отдельно.</div>
+        </aside>
+        <section class="cal-view">
+          <header class="cal-head">
+            <div class="cal-head-left">
+              <button class="cal-today-btn" id="calToday" type="button">Сегодня</button>
+              <button class="cal-nav-btn" id="calPrev" type="button" aria-label="Предыдущий период">←</button>
+              <button class="cal-nav-btn" id="calNext" type="button" aria-label="Следующий период">→</button>
+              <h2 id="calLabel"></h2>
+            </div>
+            <div class="cal-head-right">
+              <div class="cal-views" id="calViews">
+                <button class="cal-view-btn" data-view="day" type="button">День</button>
+                <button class="cal-view-btn" data-view="week" type="button">Неделя</button>
+                <button class="cal-view-btn" data-view="month" type="button">Месяц</button>
+                <button class="cal-view-btn" data-view="agenda" type="button">Повестка</button>
+              </div>
+              <button class="cal-new-btn" id="calNewBtn" type="button">+ Новое событие</button>
+            </div>
+          </header>
+          <div class="cal-body" id="calBody"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="calEventModal">
+    <div class="edit-modal cal-modal" role="dialog" aria-modal="true" aria-label="Событие">
+      <div class="cal-modal-head">
+        <h3 id="calModalTitle">Новое событие</h3>
+        <button class="icon-btn" id="calCloseBtn" type="button" aria-label="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <input class="cal-modal-title" id="calTitle" maxlength="200" placeholder="Добавьте заголовок" type="text">
+      <div class="cal-row">
+        <span class="cal-row-label">Начало</span>
+        <div class="cal-datetime">
+          <input class="settings-input" id="calStartDate" type="date">
+          <input class="settings-input cal-time" id="calStartTime" type="time">
+        </div>
+      </div>
+      <div class="cal-row">
+        <span class="cal-row-label">Окончание</span>
+        <div class="cal-datetime">
+          <input class="settings-input" id="calEndDate" type="date">
+          <input class="settings-input cal-time" id="calEndTime" type="time">
+        </div>
+      </div>
+      <div class="cal-row">
+        <label class="toggle" style="padding:4px 6px">
+          <input type="checkbox" id="calAllDay">
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          <span class="toggle-text"><small>Весь день</small></span>
+        </label>
+        <span class="cal-row-label" style="flex:0 0 auto">Повтор</span>
+        <select class="settings-input" id="calRepeat" style="width:auto;flex:1">
+          <option value="none">Не повторять</option>
+          <option value="daily">Каждый день</option>
+          <option value="weekly">Каждую неделю</option>
+          <option value="monthly">Каждый месяц</option>
+          <option value="yearly">Каждый год</option>
+        </select>
+      </div>
+      <div class="cal-row cal-hidden" id="calRepeatUntilRow">
+        <span class="cal-row-label">Повтор до</span>
+        <input class="settings-input" id="calRepeatUntil" type="date" style="width:auto">
+      </div>
+      <div class="cal-row">
+        <span class="cal-row-label">Личный календарь</span>
+        <div class="cal-colors" id="calColors"></div>
+      </div>
+      <input class="settings-input" id="calLocation" maxlength="200" placeholder="Добавить место" type="text">
+      <textarea class="settings-input" id="calNotes" maxlength="5000" placeholder="Добавить заметки" rows="3" style="resize:vertical"></textarea>
+      <div class="cal-row">
+        <span class="cal-row-label">Напоминания</span>
+        <div class="cal-rem-chips" id="calReminders"></div>
+        <select class="settings-input" id="calReminderAdd" style="width:auto">
+          <option value="0">в момент события</option>
+          <option value="5">за 5 минут</option>
+          <option value="10" selected>за 10 минут</option>
+          <option value="15">за 15 минут</option>
+          <option value="30">за 30 минут</option>
+          <option value="60">за 1 час</option>
+          <option value="120">за 2 часа</option>
+          <option value="1440">за 1 день</option>
+        </select>
+        <button class="cal-today-btn" id="calReminderAddBtn" type="button">+</button>
+      </div>
+      <div class="cal-modal-foot">
+        <button class="cal-danger cal-hidden" id="calDeleteBtn" type="button">Удалить</button>
+        <button class="btn-primary ghost" id="calCancelBtn" type="button">Отмена</button>
+        <button class="btn-primary" id="calSaveBtn" type="button">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="vendor/lucide.min.js"></script>
+  <script src="js/datetime.js"></script>
+  <script src="admin.js"></script>
+  <script src="js/calendar.js"></script>
+</body>
+</html>

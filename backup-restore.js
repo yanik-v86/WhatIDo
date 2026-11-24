@@ -22,14 +22,14 @@ const BACKUP_TABLES = [
   'lesson_reports', 'lesson_report_versions', 'audit_log', 'notifications',
   'notification_reads', 'banned_ips', 'chat_threads', 'chat_messages', 'chat_attachments',
   'short_messages', 'feedbacks', 'feedback_versions', 'bookmarks', 'student_face_refs', 'photo_faces',
-  'student_work_marks', 'achievement_types', 'student_achievements', 'doc_sections', 'doc_articles', 'doc_images', 'doc_files', 'sidebar_items', 'digests', 'digest_images', 'farewell_messages',
+  'student_work_marks', 'achievement_types', 'student_achievements', 'doc_sections', 'doc_articles', 'doc_images', 'doc_files', 'sidebar_items', 'digests', 'digest_images', 'farewell_messages', 'calendar_events',
 ];
 const BACKUP_SEQUENCE_TABLES = [
   'groups', 'students', 'entries', 'project_files', 'branches', 'users', 'user_notes', 'group_photos',
   'entry_photos', 'modules', 'student_photos', 'share_links', 'photo_jobs', 'lesson_reports',
   'lesson_report_versions', 'feedback_versions', 'audit_log', 'notifications', 'chat_threads', 'chat_messages',
   'chat_attachments', 'short_messages', 'feedbacks', 'bookmarks', 'student_face_refs', 'photo_faces',
-  'student_work_marks', 'achievement_types', 'student_achievements', 'doc_sections', 'doc_articles', 'doc_images', 'doc_files', 'sidebar_items', 'digests', 'digest_images', 'farewell_messages',
+  'student_work_marks', 'achievement_types', 'student_achievements', 'doc_sections', 'doc_articles', 'doc_images', 'doc_files', 'sidebar_items', 'digests', 'digest_images', 'farewell_messages', 'calendar_events',
 ];
 
 function isSupportedBackupVersion(data) {
@@ -749,6 +749,29 @@ function normalizeRestoreData(data) {
     size: optInt(x.size, 0, Number.MAX_SAFE_INTEGER) || 0,
     created_at: optTs(x.created_at),
   })).filter(x => x.digest_id && x.path);
+  const calendarColors = ['blue', 'green', 'orange', 'red', 'purple', 'pink', 'teal', 'brown'];
+  const calendarRepeat = ['none', 'daily', 'weekly', 'monthly', 'yearly'];
+  const calendarReminders = [0, 5, 10, 15, 30, 60, 120, 1440];
+  const calendarEvents = (data.calendar_events || []).map(x => ({
+    id: reqInt(x.id),
+    user_id: reqInt(x.user_id),
+    title: optText(x.title, 200) || '',
+    notes: optText(x.notes, 5000) || '',
+    location: optText(x.location, 200) || '',
+    color: calendarColors.includes(x.color) ? x.color : 'blue',
+    starts_at: optTs(x.starts_at),
+    ends_at: optTs(x.ends_at),
+    all_day: x.all_day === true,
+    repeat_rule: calendarRepeat.includes(x.repeat_rule) ? x.repeat_rule : 'none',
+    repeat_until: optDate(x.repeat_until),
+    reminder_minutes: Array.isArray(x.reminder_minutes)
+      ? [...new Set(x.reminder_minutes.map(Number).filter(n => calendarReminders.includes(n)))].sort((a, b) => a - b).slice(0, 5)
+      : [],
+    created_at: optTs(x.created_at),
+    updated_at: optTs(x.updated_at),
+    deleted_at: optTs(x.deleted_at),
+    purge_at: optTs(x.purge_at),
+  })).filter(x => x.starts_at && x.ends_at);
   const sidebarItems = (data.sidebar_items || []).map(x => ({
     id: reqInt(x.id),
     kind: ['item','divider','group'].includes(x.kind) ? x.kind : 'item',
@@ -785,7 +808,7 @@ function normalizeRestoreData(data) {
     created_at: optTs(x.created_at),
     updated_at: optTs(x.updated_at),
   })).filter(x => x.source_id && x.photo_path);
-  return { groups, students, entries, project_files, settings, branches, users, user_branches, user_settings, user_notes, entry_photos, student_photos, group_photos, share_links, modules, photo_jobs, lesson_reports, lesson_report_versions, audit_log, notifications, notification_reads, banned_ips, chat_threads, chat_messages, chat_attachments, short_messages, feedbacks, farewell_messages, bookmarks, achievement_types: achievementTypes, student_achievements: studentAchievements, student_face_refs: faceRefs, photo_faces: faceRows, student_work_marks, doc_sections: docSections, doc_articles: docArticles, doc_images: docImages, doc_files: docFiles, sidebar_items: sidebarItems, digests, digest_images: digestImages };
+  return { groups, students, entries, project_files, settings, branches, users, user_branches, user_settings, user_notes, entry_photos, student_photos, group_photos, share_links, modules, photo_jobs, lesson_reports, lesson_report_versions, audit_log, notifications, notification_reads, banned_ips, chat_threads, chat_messages, chat_attachments, short_messages, feedbacks, farewell_messages, bookmarks, calendar_events: calendarEvents, achievement_types: achievementTypes, student_achievements: studentAchievements, student_face_refs: faceRefs, photo_faces: faceRows, student_work_marks, doc_sections: docSections, doc_articles: docArticles, doc_images: docImages, doc_files: docFiles, sidebar_items: sidebarItems, digests, digest_images: digestImages };
 }
 
 module.exports = {

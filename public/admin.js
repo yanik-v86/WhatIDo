@@ -80,6 +80,7 @@ function buildSidebar(active) {
     { page: 'dashboard', label: 'Дашборд', icon: 'layout-dashboard', section: 'base', tutorVisible: true },
     { page: 'profile', label: 'Профиль', icon: 'user' },
     { page: 'journal', label: 'Журнал', icon: 'book-open' },
+    { page: 'calendar', label: 'Календарь', icon: 'calendar-days' },
     { page: 'lessons', label: 'Отчёты о занятиях', icon: 'notebook-pen' },
     { page: 'postlesson', label: 'Задачи после занятия', icon: 'list-checks' },
     { page: 'students', label: 'Ученики', icon: 'graduation-cap' },

@@ -1135,3 +1135,30 @@ ALTER TABLE sidebar_items ALTER COLUMN label SET DEFAULT '';
 ALTER TABLE sidebar_items DROP CONSTRAINT IF EXISTS sidebar_items_kind_check;
 ALTER TABLE sidebar_items ADD CONSTRAINT sidebar_items_kind_check CHECK (kind IN ('item','divider','group'));
 CREATE INDEX IF NOT EXISTS idx_sidebar_items_section_order ON sidebar_items(section, sort_order, id);
+
+CREATE TABLE IF NOT EXISTS calendar_events (
+  id SERIAL PRIMARY KEY,
+  user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title VARCHAR(200) NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  location VARCHAR(200) NOT NULL DEFAULT '',
+  color VARCHAR(20) NOT NULL DEFAULT 'blue',
+  starts_at TIMESTAMPTZ NOT NULL,
+  ends_at TIMESTAMPTZ NOT NULL,
+  all_day BOOLEAN NOT NULL DEFAULT false,
+  repeat_rule VARCHAR(20) NOT NULL DEFAULT 'none',
+  repeat_until DATE,
+  reminder_minutes INT[] NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at TIMESTAMPTZ,
+  purge_at TIMESTAMPTZ
+);
+ALTER TABLE calendar_events ADD COLUMN IF NOT EXISTS all_day BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE calendar_events ADD COLUMN IF NOT EXISTS repeat_rule VARCHAR(20) NOT NULL DEFAULT 'none';
+ALTER TABLE calendar_events ADD COLUMN IF NOT EXISTS repeat_until DATE;
+ALTER TABLE calendar_events ADD COLUMN IF NOT EXISTS reminder_minutes INT[] NOT NULL DEFAULT '{}';
+ALTER TABLE calendar_events ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+ALTER TABLE calendar_events ADD COLUMN IF NOT EXISTS purge_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_calendar_events_user_start ON calendar_events(user_id, starts_at) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_calendar_events_purge ON calendar_events(purge_at) WHERE purge_at IS NOT NULL;

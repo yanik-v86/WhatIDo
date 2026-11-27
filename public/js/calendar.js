@@ -91,7 +91,7 @@
 
   function renderUserFilter() {
     const sel = document.getElementById('calUserFilter');
-    sel.classList.toggle('cal-hidden', !isAdmin());
+    sel.closest('.cal-user-filter').classList.toggle('cal-hidden', !isAdmin());
     if (!isAdmin()) return;
     sel.innerHTML = '<option value="">Все пользователи</option>' + state.users.map(userOption).join('');
     sel.value = state.ownerFilter;

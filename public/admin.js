@@ -253,6 +253,7 @@ const NOTIFY_ICONS = {
   'face.recognized': 'user-round-check',
   'face.scan.error': 'scan-search',
   'chat.message': 'bell',
+  'calendar.reminder': 'bell-ring',
 };
 const NOTIFY_LEVELS = { warning: 'Предупреждение', critical: 'Важно', info: '' };
 

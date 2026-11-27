@@ -7,6 +7,7 @@
 *.crt
 certs/
 wg/
+tmp/
 
 # --- Run-time data / uploads ---
 uploads/

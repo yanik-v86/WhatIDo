@@ -427,11 +427,13 @@ CREATE TABLE IF NOT EXISTS notifications (
   target JSONB,
   admin_only BOOLEAN NOT NULL DEFAULT false,
   branch_id INT REFERENCES branches(id) ON DELETE SET NULL,
+  user_id INT REFERENCES users(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ DEFAULT now()
 );
 
 CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON notifications(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_notifications_branch_id ON notifications(branch_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications(user_id) WHERE user_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS notification_reads (
   user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -514,6 +516,8 @@ ON CONFLICT (key) DO NOTHING;
 INSERT INTO settings (key, value) VALUES ('notify_backup_create', 'false')
 ON CONFLICT (key) DO NOTHING;
 INSERT INTO settings (key, value) VALUES ('notify_system_test', 'true')
+ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('notify_calendar_reminder', 'true')
 ON CONFLICT (key) DO NOTHING;
 
 INSERT INTO settings (key, value) VALUES ('lesson_ai_enabled', 'true')
@@ -873,3 +877,14 @@ CREATE TABLE IF NOT EXISTS calendar_events (
 CREATE INDEX IF NOT EXISTS idx_calendar_events_user_start ON calendar_events(user_id, starts_at) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_calendar_events_common_start ON calendar_events(starts_at) WHERE deleted_at IS NULL AND is_common;
 CREATE INDEX IF NOT EXISTS idx_calendar_events_purge ON calendar_events(purge_at) WHERE purge_at IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS calendar_reminder_sent (
+  id BIGSERIAL PRIMARY KEY,
+  event_id INT NOT NULL REFERENCES calendar_events(id) ON DELETE CASCADE,
+  user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  occurrence_at TIMESTAMPTZ NOT NULL,
+  minutes INT NOT NULL,
+  sent_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (event_id, user_id, occurrence_at, minutes)
+);
+CREATE INDEX IF NOT EXISTS idx_calendar_reminder_sent_sent_at ON calendar_reminder_sent(sent_at);

@@ -484,6 +484,7 @@ function normalizeRestoreData(data) {
     target: optJsonText(x.target, 20000),
     admin_only: !!x.admin_only,
     branch_id: optInt(x.branch_id, 0, 2147483647),
+    user_id: optInt(x.user_id, 0, 2147483647),
     created_at: optTs(x.created_at),
   }));
   const notification_reads = (data.notification_reads || []).map(x => ({

@@ -701,9 +701,9 @@ X-Accel-Buffering: no
 
 Формат кадра — `writeNotifyFrame` (`server.js:278-280`), тот же `event:` / `data:` JSON.
 
-Поля строки уведомления (по выборке в `GET /api/notifications`, `server.js:1729`): `id, type, level, title, body, link, target, admin_only, branch_id, created_at, read`.
+Поля строки уведомления (по выборке в `GET /api/notifications`): `id, type, level, title, body, link, target, admin_only, branch_id, user_id, created_at, read`.
 
-**Фильтрация по видимости** (`notificationVisible`, `server.js:270-276`): админ видит всё; остальные — только `admin_only = false` **и** (`branch_id IS NULL` или филиал из `user_branches` клиента). Невидимые кадры не отправляются вовсе.
+**Фильтрация по видимости** (`notificationVisible`): сначала проверяется `user_id` — если он задан, уведомление видит только этот пользователь, включая админа. Для остальных: админ видит всё; остальные — только `admin_only = false` **и** (`branch_id IS NULL` или филиал из `user_branches` клиента). Невидимые кадры не отправляются вовсе.
 
 Транспорт: канал `whatido:notifications` (`NOTIFY_CHANNEL`, `server.js:224`); запись в БД → `cache.publish` → рассылка подключённым клиентам с фильтрацией. При недоступном Redis работает in-memory pub/sub.
 
@@ -778,14 +778,14 @@ off = parseInt(offset, 10); if (off > 0) { OFFSET $n }
 
 ## 11. Уведомления
 
-Общий лимитер `notificationLimiter`: 600 / 15 мин, `cache.rateLimitStore('notify')`, сообщение «Слишком много запросов. Попробуйте позже.». Видимость (`notificationsScope`): админ видит всё; не-admin — только `admin_only = false` и (`branch_id IS NULL` или филиал из `user_branches`).
+Общий лимитер `notificationLimiter`: 600 / 15 мин, `cache.rateLimitStore('notify')`, сообщение «Слишком много запросов. Попробуйте позже.». Видимость (`notificationsScope`): уведомления с `user_id` доступны только этому пользователю (админ — тоже только своим); для остальных админ видит всё, не-admin — только `admin_only = false` и (`branch_id IS NULL` или филиал из `user_branches`). Админские `DELETE /api/notifications/:id` и `DELETE /api/notifications` не удаляют чужие личные уведомления.
 
 ### `GET /api/notifications`
 
 - **Доступ:** `requireAuth` + `notificationLimiter`.
 - **Query:** `limit` (1…100, дефолт 30), `offset` (≥0, дефолт 0), `unread` (`'1'` — только непрочитанные).
 - **Тело:** нет.
-- **Ответ 200:** `{ items, total, unread }`. `items` — строки `{ id, type, level, title, body, link, target, admin_only, branch_id, created_at, read }` (`read` считается LEFT JOIN'ом на `notification_reads` текущего пользователя), сортировка `n.id DESC`; `total` и `unread` — из `notificationsCounts` по всей видимой выборке, а не по странице.
+- **Ответ 200:** `{ items, total, unread }`. `items` — строки `{ id, type, level, title, body, link, target, admin_only, branch_id, user_id, created_at, read }` (`read` считается LEFT JOIN'ом на `notification_reads` текущего пользователя), сортировка `n.id DESC`; `total` и `unread` — из `notificationsCounts` по всей видимой выборке, а не по странице.
 - **Ошибки:** 401 / 429.
 
 ### `GET /api/notifications/meta`
@@ -801,7 +801,7 @@ off = parseInt(offset, 10); if (off > 0) { OFFSET $n }
 - **Ответ 200:** `Content-Type: text/event-stream`, заголовки `Cache-Control: no-cache, no-transform`, `Connection: keep-alive`, `X-Accel-Buffering: no`.
 - **События:** `ready` — сразу после подключения, `data` = JSON `{ total, unread }` (из `notificationsCounts`); `notification` — при публикации в Redis-канал уведомлений, `data` = JSON строки уведомления (публикуется вся строка БД). Служебные кадры (не события): `:ok` при открытии и `:ping` раз в 25 с. Формат кадра: `event: <имя>\ndata: <json>\n\n`.
 - **Ошибки:** 401 пустым ответом без тела (нет валидной сессии); 500 при ошибке БД.
-- **Примечания:** клиент кладётся в `notifyClients`, рассылка фильтруется по `notificationVisible(user, payload)` (админ — всё, иначе `!admin_only` и филиал из `branch_ids`), удаляется из сета на `req.on('close')`. Rate limit на этот маршрут не навешен.
+- **Примечания:** клиент кладётся в `notifyClients`, рассылка фильтруется по `notificationVisible(user, payload)` (сначала `user_id`, затем админ — всё, иначе `!admin_only` и филиал из `branch_ids`), удаляется из сета на `req.on('close')`. Rate limit на этот маршрут не навешен.
 
 ### `POST /api/notifications/read-all`
 

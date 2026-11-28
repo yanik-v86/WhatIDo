@@ -17,9 +17,6 @@
     --text: #f1f5f9;
     --muted: #929db2;
 
-    --radius: 14px;
-    --sidebar: 250px;
-
     --accent-hover: #a78bfa;
     --accent-soft: rgba(139, 92, 246, .13);
     --accent-glow: rgba(139, 92, 246, .25);
@@ -577,14 +574,6 @@ html.midnight-neon body {
     background: var(--bg) !important;
     color: var(--text) !important;
     color-scheme: dark;
-}
-
-html.midnight-neon body,
-html.midnight-neon button,
-html.midnight-neon input,
-html.midnight-neon select,
-html.midnight-neon textarea {
-    font-family: inherit;
 }
 
 html.midnight-neon * {

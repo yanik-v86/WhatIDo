@@ -23,14 +23,14 @@ const BACKUP_TABLES = [
   'lesson_reports', 'lesson_report_versions', 'audit_log', 'notifications',
   'notification_reads', 'banned_ips', 'chat_threads', 'chat_messages', 'chat_attachments',
   'short_messages', 'feedbacks', 'feedback_versions', 'bookmarks', 'student_face_refs', 'photo_faces',
-  'student_work_marks', 'achievement_types', 'student_achievements', 'doc_sections', 'doc_articles', 'doc_images', 'doc_files', 'sidebar_items', 'digests', 'digest_images', 'farewell_messages', 'calendar_events',
+  'student_work_marks', 'achievement_types', 'student_achievements', 'doc_sections', 'doc_articles', 'doc_images', 'doc_files', 'sidebar_items', 'digests', 'digest_images', 'farewell_messages', 'calendar_events', 'calendar_action_log',
 ];
 const BACKUP_SEQUENCE_TABLES = [
   'groups', 'students', 'entries', 'project_files', 'branches', 'users', 'user_notes', 'group_photos',
   'entry_photos', 'modules', 'student_photos', 'share_links', 'photo_jobs', 'lesson_reports',
   'lesson_report_versions', 'feedback_versions', 'audit_log', 'notifications', 'chat_threads', 'chat_messages',
   'chat_attachments', 'short_messages', 'feedbacks', 'bookmarks', 'student_face_refs', 'photo_faces',
-  'student_work_marks', 'achievement_types', 'student_achievements', 'doc_sections', 'doc_articles', 'doc_images', 'doc_files', 'sidebar_items', 'digests', 'digest_images', 'farewell_messages', 'calendar_events',
+  'student_work_marks', 'achievement_types', 'student_achievements', 'doc_sections', 'doc_articles', 'doc_images', 'doc_files', 'sidebar_items', 'digests', 'digest_images', 'farewell_messages', 'calendar_events', 'calendar_action_log',
 ];
 
 function isSupportedBackupVersion(data) {
@@ -777,6 +777,41 @@ function normalizeRestoreData(data) {
     deleted_at: optTs(x.deleted_at),
     purge_at: optTs(x.purge_at),
   })).filter(x => x.starts_at && x.ends_at);
+  const calendarHistoryActions = ['created', 'updated', 'deleted', 'restored', 'permanent_deleted', 'undone'];
+  const calendarSnapshotRestore = value => (Array.isArray(value) ? value : [])
+    .filter(e => e && typeof e === 'object' && !Array.isArray(e)).slice(0, 60).map(e => ({
+      id: reqInt(e.id),
+      user_id: optInt(e.user_id, 1, Number.MAX_SAFE_INTEGER),
+      user_name: optText(e.user_name, 200),
+      is_common: e.is_common === true,
+      title: optText(e.title, 200),
+      notes: optText(e.notes, 5000),
+      location: optText(e.location, 200),
+      color: calendarColors.includes(e.color) ? e.color : 'blue',
+      starts_at: optTs(e.starts_at),
+      ends_at: optTs(e.ends_at),
+      all_day: e.all_day === true,
+      repeat_rule: calendarRepeat.includes(e.repeat_rule) ? e.repeat_rule : 'none',
+      repeat_until: optDate(e.repeat_until),
+      reminder_minutes: Array.isArray(e.reminder_minutes)
+        ? [...new Set(e.reminder_minutes.map(Number).filter(n => calendarReminders.includes(n)))].sort((a, b) => a - b).slice(0, 5)
+        : [],
+      deleted_at: optTs(e.deleted_at),
+      purge_at: optTs(e.purge_at),
+      created_at: optTs(e.created_at),
+      updated_at: optTs(e.updated_at),
+    })).filter(x => x.starts_at && x.ends_at);
+  const calendarActionLog = (data.calendar_action_log || []).map(x => ({
+    id: reqInt(x.id),
+    event_ids: Array.isArray(x.event_ids) ? x.event_ids.map(Number).filter(n => Number.isInteger(n) && n > 0).slice(0, 60) : [],
+    user_id: optInt(x.user_id, 1, Number.MAX_SAFE_INTEGER),
+    user_name: optText(x.user_name, 200),
+    action: calendarHistoryActions.includes(x.action) ? x.action : 'updated',
+    title: optText(x.title, 500),
+    before_state: calendarSnapshotRestore(x.before_state),
+    after_state: calendarSnapshotRestore(x.after_state),
+    created_at: optTs(x.created_at),
+  })).filter(x => x.id > 0 && x.before_state.length + x.after_state.length > 0);
   const sidebarItems = (data.sidebar_items || []).map(x => ({
     id: reqInt(x.id),
     kind: ['item','divider','group'].includes(x.kind) ? x.kind : 'item',
@@ -813,7 +848,7 @@ function normalizeRestoreData(data) {
     created_at: optTs(x.created_at),
     updated_at: optTs(x.updated_at),
   })).filter(x => x.source_id && x.photo_path);
-  return { groups, students, entries, project_files, settings, branches, users, user_branches, user_settings, user_notes, entry_photos, student_photos, group_photos, share_links, modules, photo_jobs, lesson_reports, lesson_report_versions, audit_log, notifications, notification_reads, banned_ips, chat_threads, chat_messages, chat_attachments, short_messages, feedbacks, farewell_messages, bookmarks, calendar_events: calendarEvents, achievement_types: achievementTypes, student_achievements: studentAchievements, student_face_refs: faceRefs, photo_faces: faceRows, student_work_marks, doc_sections: docSections, doc_articles: docArticles, doc_images: docImages, doc_files: docFiles, sidebar_items: sidebarItems, digests, digest_images: digestImages };
+  return { groups, students, entries, project_files, settings, branches, users, user_branches, user_settings, user_notes, entry_photos, student_photos, group_photos, share_links, modules, photo_jobs, lesson_reports, lesson_report_versions, audit_log, notifications, notification_reads, banned_ips, chat_threads, chat_messages, chat_attachments, short_messages, feedbacks, farewell_messages, bookmarks, calendar_events: calendarEvents, calendar_action_log: calendarActionLog, achievement_types: achievementTypes, student_achievements: studentAchievements, student_face_refs: faceRefs, photo_faces: faceRows, student_work_marks, doc_sections: docSections, doc_articles: docArticles, doc_images: docImages, doc_files: docFiles, sidebar_items: sidebarItems, digests, digest_images: digestImages };
 }
 
 module.exports = {

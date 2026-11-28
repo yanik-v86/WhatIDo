@@ -27,6 +27,17 @@
     rangeFrom: '', rangeTo: '', grid: null, uidMap: new Map(), editor: null,
     users: [], ownerFilter: '',
   };
+  const HISTORY_LABELS = {
+    created: 'Добавлено событие', updated: 'Изменено событие', deleted: 'Удалено событие',
+    restored: 'Восстановлено событие', permanent_deleted: 'Удалено навсегда', undone: 'Отменено действие',
+  };
+  const HISTORY_FIELDS = [
+    ['title', 'Заголовок'], ['user_name', 'Владелец'], ['is_common', 'Общее событие'],
+    ['starts_at', 'Начало'], ['ends_at', 'Окончание'], ['all_day', 'Весь день'],
+    ['repeat_rule', 'Повтор'], ['repeat_until', 'Повтор до'], ['location', 'Место'],
+    ['notes', 'Заметки'], ['reminder_minutes', 'Напоминания'], ['deleted_at', 'Состояние'],
+  ];
+  const historyState = { side: [], total: 0, full: [], fullTotal: 0, fullOffset: 0, userId: '', detailId: null, detailCount: 0, fullLoading: false, fullSeq: 0 };
   let calWeekStart = CAL_WEEK_START_DEFAULT;
   let calDayStart = CAL_DAY_START_DEFAULT;
   let calDayEnd = CAL_DAY_END_DEFAULT;
@@ -832,6 +843,7 @@
         saveState();
         renderUserFilter();
       }
+      await refreshHistory();
       await reload();
     } catch (e) {
       showToast(e.message, true);
@@ -844,6 +856,7 @@
       await request(`/api/calendar/events/${state.editor.id}`, { method: 'DELETE' });
       closeEditor();
       showToast('Событие удалено');
+      await refreshHistory();
       await reload();
     } catch (e) {
       showToast(e.message, true);
@@ -890,7 +903,288 @@
     reload();
   }
 
+  function historyAuthor(item) {
+    if (item.user_name) return item.user_name;
+    const found = state.users.find(u => Number(u.id) === Number(item.user_id));
+    return found ? userLabel(found) : (item.user_id ? `#${item.user_id}` : 'Система');
+  }
+
+  function historyLabel(item) {
+    return HISTORY_LABELS[item.action] || 'Изменение события';
+  }
+
+  function historyLine(item) {
+    return `${historyLabel(item)}: ${item.title || 'без названия'}`;
+  }
+
+  function historyTooltip(item) {
+    return `${historyAuthor(item)} — ${historyLine(item)} — ${fmtDateTime(item.created_at)}`;
+  }
+
+  function renderHistorySide() {
+    const block = document.getElementById('calHistoryBlock');
+    if (!isAdmin()) { block.classList.add('cal-hidden'); return; }
+    block.classList.remove('cal-hidden');
+    hideHistoryTip();
+    const list = document.getElementById('calHistoryList');
+    if (!historyState.side.length) {
+      list.innerHTML = '<div class="cal-hist-empty">Действий пока нет</div>';
+      return;
+    }
+    list.innerHTML = historyState.side.slice(0, 10).map(item =>
+      `<div class="cal-hist-row" data-log-id="${item.id}" data-tip="${attrEsc(historyTooltip(item))}">` +
+      `<span class="cal-hist-time">${esc(fmtDateTime(item.created_at))}</span>` +
+      `<span class="cal-hist-text">${esc(historyLine(item))}</span></div>`
+    ).join('');
+  }
+
+  async function loadHistorySide() {
+    if (!isAdmin()) return;
+    document.getElementById('calHistoryBlock').classList.remove('cal-hidden');
+    try {
+      const data = await request('/api/calendar/history?limit=10');
+      historyState.side = Array.isArray(data.items) ? data.items : [];
+      historyState.total = Number(data.total) || 0;
+      renderHistorySide();
+    } catch (e) {
+      console.error('calendar history:', e);
+      document.getElementById('calHistoryList').innerHTML = '<div class="cal-hist-empty">Не удалось загрузить историю</div>';
+    }
+  }
+
+  function initHistoryUserFilter() {
+    if (!isAdmin()) return;
+    const select = document.getElementById('calHistoryUser');
+    select.innerHTML = '<option value="">Все пользователи</option>' +
+      state.users.map(u => `<option value="${attrEsc(u.id)}">${esc(userLabel(u))}</option>`).join('');
+    select.value = historyState.userId && state.users.some(u => String(u.id) === historyState.userId)
+      ? historyState.userId : '';
+    historyState.userId = select.value;
+  }
+
+  function renderHistoryFull() {
+    const box = document.getElementById('calHistoryFull');
+    hideHistoryTip();
+    if (!historyState.full.length) {
+      box.innerHTML = `<div class="cal-hist-empty">${historyState.userId ? 'Ничего не найдено' : 'Действий пока нет'}</div>`;
+    } else {
+      box.innerHTML = historyState.full.map(item =>
+        `<div class="cal-hist-item" data-log-id="${item.id}" data-tip="${attrEsc(historyTooltip(item))}">` +
+        `<div class="cal-hist-item-head"><span>${esc(historyLine(item))}</span>` +
+        `<span>${esc(fmtDateTime(item.created_at))}</span></div>` +
+        `<div class="cal-hist-item-meta">${esc(historyAuthor(item))}</div></div>`
+      ).join('');
+    }
+    document.getElementById('calHistoryTotal').textContent = `Всего: ${historyState.fullTotal}`;
+    document.getElementById('calHistoryMoreBtn').classList.toggle('cal-hidden', historyState.full.length >= historyState.fullTotal);
+  }
+
+  async function loadHistoryFull(reset) {
+    if (historyState.fullLoading && !reset) return;
+    const seq = ++historyState.fullSeq;
+    historyState.fullLoading = true;
+    document.getElementById('calHistoryMoreBtn').disabled = true;
+    if (reset) {
+      historyState.fullOffset = 0;
+      historyState.full = [];
+    }
+    const params = new URLSearchParams({ limit: '50', offset: String(historyState.fullOffset) });
+    if (historyState.userId) params.set('user_id', historyState.userId);
+    try {
+      const data = await request(`/api/calendar/history?${params.toString()}`);
+      if (seq !== historyState.fullSeq) return;
+      const items = Array.isArray(data.items) ? data.items : [];
+      historyState.full = historyState.full.concat(items);
+      historyState.fullTotal = Number(data.total) || 0;
+      historyState.fullOffset = historyState.full.length;
+      renderHistoryFull();
+    } catch (e) {
+      if (seq === historyState.fullSeq) showToast(e.message || 'Не удалось загрузить историю', true);
+    } finally {
+      if (seq === historyState.fullSeq) {
+        historyState.fullLoading = false;
+        document.getElementById('calHistoryMoreBtn').disabled = false;
+      }
+    }
+  }
+
+  async function openHistoryModal() {
+    if (!isAdmin()) return;
+    document.getElementById('calHistoryModal').classList.add('open');
+    renderIcons();
+    await loadHistoryFull(true);
+  }
+
+  function closeHistoryModal() {
+    document.getElementById('calHistoryModal').classList.remove('open');
+    hideHistoryTip();
+  }
+
+  function closeActionModal() {
+    document.getElementById('calActionModal').classList.remove('open');
+    historyState.detailId = null;
+    historyState.detailCount = 0;
+    hideHistoryTip();
+  }
+
+  function showHistoryTip(el) {
+    const tip = document.getElementById('calHistTip');
+    tip.textContent = el.dataset.tip || '';
+    tip.classList.remove('cal-hidden');
+    const box = el.getBoundingClientRect();
+    const size = tip.getBoundingClientRect();
+    let left = box.right + 10;
+    if (left + size.width > window.innerWidth - 8) left = Math.max(8, box.left - size.width - 10);
+    let top = box.top;
+    if (top + size.height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - size.height - 8);
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+  }
+
+  function hideHistoryTip() {
+    document.getElementById('calHistTip').classList.add('cal-hidden');
+  }
+
+  function historyReminders(value) {
+    if (Array.isArray(value)) return value.map(Number).filter(n => Number.isInteger(n));
+    if (typeof value === 'string') {
+      const direct = Number(value);
+      if (Number.isInteger(direct)) return [direct];
+      try {
+        const parsed = JSON.parse(value);
+        if (Array.isArray(parsed)) return parsed.map(Number).filter(n => Number.isInteger(n));
+      } catch (_) {
+        return [];
+      }
+    }
+    return Number.isInteger(value) ? [value] : [];
+  }
+
+  function historyFieldValue(snap, key) {
+    if (!snap) return '—';
+    if (key === 'starts_at' || key === 'ends_at') return snap[key] ? fmtDateTime(snap[key]) : '—';
+    if (key === 'repeat_until') return snap.repeat_until ? fmtDateOnlyIso(snap.repeat_until) : '—';
+    if (key === 'repeat_rule') return REPEAT_LABELS[snap.repeat_rule] || snap.repeat_rule || '—';
+    if (key === 'is_common' || key === 'all_day') return snap[key] ? 'Да' : 'Нет';
+    if (key === 'deleted_at') return snap.deleted_at ? 'Удалено' : 'Активно';
+    if (key === 'reminder_minutes') {
+      const values = historyReminders(snap.reminder_minutes);
+      return values.length
+        ? values.map(n => n === 0 ? 'в момент события' : `за ${n} мин`).join(', ')
+        : 'Нет';
+    }
+    if (key === 'user_name') {
+      if (snap.user_name) return snap.user_name;
+      const found = state.users.find(u => Number(u.id) === Number(snap.user_id));
+      return found ? userLabel(found) : (snap.user_id ? `#${snap.user_id}` : '—');
+    }
+    return snap[key] ? String(snap[key]) : '—';
+  }
+
+  function renderActionPair(before, after, terminal, index, total) {
+    const snap = after || before || {};
+    const rows = HISTORY_FIELDS.map(([key, label]) => {
+      const was = historyFieldValue(before, key);
+      const now = terminal ? (key === 'deleted_at' ? 'Удалено навсегда' : '—') : historyFieldValue(after, key);
+      return `<tr class="${was === now ? '' : 'changed'}"><th>${esc(label)}</th><td>${esc(was)}</td><td>${esc(now)}</td></tr>`;
+    }).join('');
+    const heading = total > 1
+      ? `<div class="cal-hist-item-meta">Событие ${index + 1}: ${esc(snap.title || 'без названия')}</div>` : '';
+    const status = terminal ? '<div class="cal-hist-item-meta">Событие удалено навсегда</div>' : '';
+    return heading + status +
+      `<table class="cal-hist-diff"><thead><tr><th></th><th>Было</th><th>Стало</th></tr></thead><tbody>${rows}</tbody></table>`;
+  }
+
+  function renderActionDetail(item) {
+    const beforeList = Array.isArray(item.before_state) ? item.before_state : [];
+    const afterList = Array.isArray(item.after_state) ? item.after_state : [];
+    const terminal = item.action === 'permanent_deleted' && !afterList.length;
+    const pairs = terminal
+      ? beforeList.map(b => [b, null])
+      : Array.from({ length: Math.max(beforeList.length, afterList.length) }, (_, i) => [beforeList[i] || null, afterList[i] || null]);
+    document.getElementById('calActionTitle').textContent = historyLabel(item);
+    document.getElementById('calActionMeta').textContent =
+      `${historyAuthor(item)} · ${fmtDateTime(item.created_at)}` + (pairs.length > 1 ? ` · Событий: ${pairs.length}` : '');
+    document.getElementById('calActionDiff').innerHTML = pairs.length
+      ? pairs.map(([before, after], i) => renderActionPair(before, after, terminal, i, pairs.length)).join('')
+      : '<div class="cal-hist-empty">Изменений не зафиксировано</div>';
+    historyState.detailId = item.id;
+    historyState.detailCount = pairs.length;
+    document.getElementById('calActionModal').classList.add('open');
+    renderIcons();
+  }
+
+  async function openAction(id) {
+    try {
+      const item = await request(`/api/calendar/history/${id}`);
+      renderActionDetail(item);
+    } catch (e) {
+      showToast(e.message || 'Не удалось открыть действие', true);
+    }
+  }
+
+  async function undoAction() {
+    const id = historyState.detailId;
+    const count = historyState.detailCount;
+    const text = count > 1
+      ? `Отменить это действие? ${count} события вернутся к предыдущему состоянию.`
+      : 'Отменить это действие? Событие вернётся к предыдущему состоянию.';
+    if (!id || !confirm(text)) return;
+    try {
+      await request(`/api/calendar/history/${id}/undo`, { method: 'POST' });
+      closeActionModal();
+      showToast('Действие отменено');
+      await refreshHistory();
+      await reload();
+    } catch (e) {
+      showToast(e.message || 'Не удалось отменить действие', true);
+    }
+  }
+
+  async function refreshHistory() {
+    await loadHistorySide();
+    if (document.getElementById('calHistoryModal').classList.contains('open')) await loadHistoryFull(true);
+  }
+
+  function bindHistoryList(el) {
+    el.addEventListener('click', e => {
+      const row = e.target.closest('[data-log-id]');
+      if (row) openAction(Number(row.dataset.logId));
+    });
+    el.addEventListener('mouseover', e => {
+      const row = e.target.closest('[data-log-id]');
+      if (row) showHistoryTip(row);
+    });
+    el.addEventListener('mouseout', e => {
+      const row = e.target.closest('[data-log-id]');
+      if (row && !row.contains(e.relatedTarget)) hideHistoryTip();
+    });
+  }
+
+  function bindHistoryUi() {
+    if (!isAdmin()) return;
+    bindHistoryList(document.getElementById('calHistoryList'));
+    bindHistoryList(document.getElementById('calHistoryFull'));
+    document.getElementById('calHistoryAllBtn').addEventListener('click', openHistoryModal);
+    document.getElementById('calHistoryCloseBtn').addEventListener('click', closeHistoryModal);
+    document.getElementById('calHistoryModal').addEventListener('click', e => {
+      if (e.target.id === 'calHistoryModal') closeHistoryModal();
+    });
+    document.getElementById('calHistoryUser').addEventListener('change', e => {
+      historyState.userId = e.target.value;
+      loadHistoryFull(true);
+    });
+    document.getElementById('calHistoryMoreBtn').addEventListener('click', () => loadHistoryFull(false));
+    document.getElementById('calActionCloseBtn').addEventListener('click', closeActionModal);
+    document.getElementById('calActionCancelBtn').addEventListener('click', closeActionModal);
+    document.getElementById('calActionModal').addEventListener('click', e => {
+      if (e.target.id === 'calActionModal') closeActionModal();
+    });
+    document.getElementById('calActionUndoBtn').addEventListener('click', undoAction);
+  }
+
   function bindUi() {
+    bindHistoryUi();
     document.getElementById('calToday').addEventListener('click', () => {
       state.anchorIso = todayIso();
       saveState();
@@ -1011,6 +1305,8 @@
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape') {
         if (drag) cancelDrag();
+        else if (document.getElementById('calActionModal').classList.contains('open')) closeActionModal();
+        else if (document.getElementById('calHistoryModal').classList.contains('open')) closeHistoryModal();
         else if (document.getElementById('calEventModal').classList.contains('open')) closeEditor();
         return;
       }
@@ -1029,11 +1325,13 @@
     await loadCalendarSettings();
     loadState();
     await loadUsers();
+    initHistoryUserFilter();
     buildSidebar(document.body.dataset.page);
     bindUi();
     renderUserFilter();
     render();
     await reload();
+    await loadHistorySide();
   }
 
   init();

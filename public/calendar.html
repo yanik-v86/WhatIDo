@@ -128,6 +128,26 @@
     .cal-modal-foot{display:flex;align-items:center;gap:8px;margin-top:4px}
     .cal-modal-foot .btn-primary:last-child{margin-left:auto}
     .cal-danger{color:#dc2626;border:1px solid #fecaca;background:var(--card);border-radius:9px;padding:9px 13px;font-size:.8rem;font-weight:600;cursor:pointer}
+    .cal-hist-list{display:flex;flex-direction:column;gap:3px}
+    .cal-hist-row{padding:6px 7px;border:1px solid transparent;border-radius:8px;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+    .cal-hist-row:hover{background:var(--bg);border-color:var(--border)}
+    .cal-hist-time{font-size:.68rem;color:var(--muted);font-variant-numeric:tabular-nums}
+    .cal-hist-text{font-size:.78rem;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .cal-hist-more{border:none;background:transparent;color:var(--accent);font-size:.75rem;font-weight:600;cursor:pointer;padding:6px 2px;text-align:left}
+    .cal-hist-empty{font-size:.75rem;color:var(--muted)}
+    .cal-hist-tooltip{position:fixed;z-index:10000;max-width:320px;background:var(--card);border:1px solid var(--border);border-radius:9px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:8px 10px;font-size:.76rem;line-height:1.45;pointer-events:none}
+    .cal-hist-modal{max-width:720px;max-height:min(82vh,760px);overflow:auto;gap:12px;padding:20px}
+    .cal-hist-filters{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    .cal-hist-filters select{width:auto;max-width:230px}
+    .cal-hist-full{display:flex;flex-direction:column;gap:4px}
+    .cal-hist-item{padding:8px 10px;border:1px solid var(--border);border-radius:9px;cursor:pointer}
+    .cal-hist-item:hover{border-color:var(--accent);background:var(--bg)}
+    .cal-hist-item-head{display:flex;justify-content:space-between;gap:10px;font-size:.8rem;font-weight:600}
+    .cal-hist-item-meta{font-size:.72rem;color:var(--muted);margin-top:2px}
+    .cal-hist-diff{width:100%;border-collapse:collapse;font-size:.8rem}
+    .cal-hist-diff th,.cal-hist-diff td{border:1px solid var(--border);padding:6px 9px;text-align:left;vertical-align:top;word-break:break-word}
+    .cal-hist-diff th{width:130px;color:var(--muted);font-weight:600;background:var(--bg)}
+    .cal-hist-diff .changed td{background:rgba(37,99,235,.07)}
     .cal-hidden{display:none!important}
     @media(max-width:900px){
       .cal-main{padding:10px}
@@ -155,6 +175,11 @@
           <div class="cal-side-block">
             <h4>Из системы</h4>
             <div id="calSources"></div>
+          </div>
+          <div class="cal-side-block cal-hist-block cal-hidden" id="calHistoryBlock">
+            <h4>Действия</h4>
+            <div class="cal-hist-list" id="calHistoryList"></div>
+            <button class="cal-hist-more" id="calHistoryAllBtn" type="button">Вся история →</button>
           </div>
           <div class="cal-side-foot">Напоминания приходят в уведомления в выбранное время до события.</div>
         </aside>
@@ -263,6 +288,37 @@
     </div>
   </div>
 
+  <div class="modal-overlay" id="calHistoryModal">
+    <div class="edit-modal cal-hist-modal" role="dialog" aria-modal="true" aria-label="История действий календаря">
+      <div class="cal-modal-head">
+        <h3>История действий</h3>
+        <button class="icon-btn" id="calHistoryCloseBtn" type="button" aria-label="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <div class="cal-hist-filters">
+        <select class="settings-input" id="calHistoryUser" aria-label="Пользователь"><option value="">Все пользователи</option></select>
+        <span class="cal-hist-empty" id="calHistoryTotal"></span>
+      </div>
+      <div class="cal-hist-full" id="calHistoryFull"></div>
+      <button class="cal-hist-more" id="calHistoryMoreBtn" type="button">Показать ещё</button>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="calActionModal">
+    <div class="edit-modal cal-hist-modal" role="dialog" aria-modal="true" aria-label="Действие в календаре">
+      <div class="cal-modal-head">
+        <h3 id="calActionTitle">Действие</h3>
+        <button class="icon-btn" id="calActionCloseBtn" type="button" aria-label="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <div class="cal-hist-empty" id="calActionMeta"></div>
+      <div id="calActionDiff"></div>
+      <div class="cal-modal-foot">
+        <button class="btn-primary ghost" id="calActionCancelBtn" type="button">Закрыть</button>
+        <button class="cal-danger" id="calActionUndoBtn" type="button">Отменить действие</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="cal-hist-tooltip cal-hidden" id="calHistTip"></div>
   <div class="toast" id="toast"></div>
   <script src="vendor/lucide.min.js"></script>
   <script src="js/datetime.js"></script>

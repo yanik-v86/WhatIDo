@@ -217,6 +217,7 @@ CREATE TABLE IF NOT EXISTS users (
   email VARCHAR(255),
   phone VARCHAR(50),
   avatar VARCHAR(255),
+  color VARCHAR(7) NOT NULL DEFAULT '#2563eb',
   role VARCHAR(20) NOT NULL DEFAULT 'tutor' CHECK (role IN ('admin','tutor')),
   is_active BOOLEAN DEFAULT true,
   created_at TIMESTAMPTZ DEFAULT now()

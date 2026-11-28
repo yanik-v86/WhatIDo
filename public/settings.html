@@ -59,6 +59,7 @@
         <a href="#sec-stack" data-nav="sec-stack"><i data-lucide="server"></i> Стек</a>
         <a href="#sec-brand" data-nav="sec-brand"><i data-lucide="palette"></i> Брендинг</a>
         <a href="#sec-datetime" data-nav="sec-datetime"><i data-lucide="clock"></i> Дата и время</a>
+        <a href="#sec-calendar" data-nav="sec-calendar"><i data-lucide="calendar-days"></i> Календарь</a>
         <a href="#sec-antispam" data-nav="sec-antispam"><i data-lucide="shield"></i> Антиспам</a>
         <a href="#sec-share" data-nav="sec-share"><i data-lucide="link"></i> Публичные ссылки</a>
         <a href="#sec-form" data-nav="sec-form"><i data-lucide="file-text"></i> Форма ответа</a>
@@ -173,6 +174,40 @@
           </div>
         </div>
         <div class="data-stats" id="timePreview"></div>
+      </div>
+
+      <div class="settings-card" id="sec-calendar">
+        <div class="card-head">
+          <div class="ic"><i data-lucide="calendar-days"></i></div>
+          <h3>Календарь</h3>
+        </div>
+        <p class="hint">Первый день недели и отображаемый диапазон времени в дневном и недельном виде. Если событие выходит за диапазон, сетка расширяется автоматически.</p>
+        <div class="settings-row">
+          <div class="settings-field">
+            <label for="calWeekStart">Первый день недели</label>
+            <select id="calWeekStart" class="settings-input">
+              <option value="0">Воскресенье</option>
+              <option value="1">Понедельник</option>
+              <option value="2">Вторник</option>
+              <option value="3">Среда</option>
+              <option value="4">Четверг</option>
+              <option value="5">Пятница</option>
+              <option value="6">Суббота</option>
+            </select>
+          </div>
+          <div class="settings-field">
+            <label for="calDayStart">Начало отображения</label>
+            <input type="time" id="calDayStart" class="settings-input">
+            <span class="hint">По умолчанию 08:00</span>
+          </div>
+        </div>
+        <div class="settings-row">
+          <div class="settings-field">
+            <label for="calDayEnd">Конец отображения</label>
+            <input type="time" id="calDayEnd" class="settings-input">
+            <span class="hint">По умолчанию 21:00</span>
+          </div>
+        </div>
       </div>
 
       <div class="settings-card" id="sec-antispam">

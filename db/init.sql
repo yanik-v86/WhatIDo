@@ -147,6 +147,12 @@ INSERT INTO settings (key, value) VALUES ('timezone', 'Europe/Moscow')
 ON CONFLICT (key) DO NOTHING;
 INSERT INTO settings (key, value) VALUES ('time_format', '24h')
 ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('calendar_week_start', '1')
+ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('calendar_day_start', '08:00')
+ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('calendar_day_end', '21:00')
+ON CONFLICT (key) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS share_links (
   id SERIAL PRIMARY KEY,

@@ -701,6 +701,9 @@ WHERE key = 'lesson_ai_prompt' AND value IN (
 INSERT INTO settings (key, value) VALUES ('notify_lesson_ai_formatted', 'false') ON CONFLICT (key) DO NOTHING;
 INSERT INTO settings (key, value) VALUES ('timezone', 'Europe/Moscow') ON CONFLICT (key) DO NOTHING;
 INSERT INTO settings (key, value) VALUES ('time_format', '24h') ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('calendar_week_start', '1') ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('calendar_day_start', '08:00') ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('calendar_day_end', '21:00') ON CONFLICT (key) DO NOTHING;
 
 -- Short messages table migration
 DO $$

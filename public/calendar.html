@@ -61,7 +61,7 @@
     .cal-gutter{position:relative;border-right:1px solid var(--border)}
     .cal-hour-label{position:absolute;right:6px;transform:translateY(-50%);font-size:.67rem;color:var(--muted);white-space:nowrap}
     .cal-now-label{position:absolute;right:4px;transform:translateY(-50%);font-size:.64rem;font-weight:700;color:#ef4444;background:var(--card);padding:0 2px;z-index:6}
-    .cal-day{position:relative;touch-action:none;border-right:1px solid var(--border);background-image:linear-gradient(to bottom,var(--border) 1px,transparent 1px),linear-gradient(to bottom,rgba(0,0,0,.035) 1px,transparent 1px);background-size:100% var(--cal-hour-h),100% calc(var(--cal-hour-h) / 2)}
+    .cal-day{position:relative;touch-action:none;border-right:1px solid var(--border);background-image:linear-gradient(to bottom,var(--border) 1px,transparent 1px),linear-gradient(to bottom,rgba(0,0,0,.035) 1px,transparent 1px);background-size:100% var(--cal-hour-h),100% calc(var(--cal-hour-h) / 2);background-position:0 var(--cal-grid-offset,0px),0 var(--cal-grid-offset,0px)}
     .cal-day.is-today{background-color:rgba(37,99,235,.03)}
     .cal-event{position:absolute;border-radius:6px;padding:2px 5px;font-size:.72rem;line-height:1.25;overflow:hidden;cursor:pointer;border-left:3px solid var(--ev);background:color-mix(in srgb,var(--ev) 16%,#fff);color:var(--text);z-index:3}
     .cal-event:hover{filter:brightness(.97);z-index:4}
@@ -93,7 +93,8 @@
     .cal-month-cell{min-height:120px;border-right:1px solid var(--border);border-bottom:1px solid var(--border);padding:5px;display:flex;flex-direction:column;gap:3px;cursor:pointer;overflow:hidden}
     .cal-month-cell.outer{background:var(--bg)}
     .cal-month-cell.is-today{background:rgba(37,99,235,.03)}
-    .cal-month-num{display:inline-flex;align-items:center;justify-content:center;min-width:25px;height:25px;border-radius:50%;font-size:.78rem;font-weight:600}
+    .cal-month-num{display:inline-flex;align-items:center;justify-content:center;flex:0 0 25px;align-self:flex-start;width:25px;height:25px;border-radius:50%;font-size:.78rem;font-weight:600}
+    .cal-month-first{font-size:.7rem;color:var(--muted);margin-top:-2px;cursor:pointer}
     .cal-month-cell.is-today .cal-month-num{background:var(--accent);color:#fff}
     .cal-month-chip{font-size:.68rem;padding:2px 5px;border-radius:5px;border-left:3px solid var(--ev);background:color-mix(in srgb,var(--ev) 13%,#fff);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
     .cal-month-chip.is-source{background:color-mix(in srgb,var(--ev) 8%,#fff);color:var(--muted)}

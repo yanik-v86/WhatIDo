@@ -123,6 +123,12 @@ const { ensureDigestTable, listDigests, createDigest, updateDigest, softDeleteDi
 const {
   ensureCalendarEventsTable,
   normalizeCalendarRange,
+  normalizeCalendarWeekStart,
+  normalizeCalendarDayTime,
+  calendarDayRange,
+  CALENDAR_WEEK_START_DEFAULT,
+  CALENDAR_DAY_START_DEFAULT,
+  CALENDAR_DAY_END_DEFAULT,
   calendarTarget,
   calendarAudience,
   listCalendarAssignableUsers,
@@ -6718,8 +6724,8 @@ app.get('/api/settings', requireAdmin, async (_, res) => {
 
 app.get('/api/public-settings', apiLimiter, async (_, res) => {
   const out = await cacheWrap('public-settings', PUBLIC_TTL_MS, async () => {
-    const keys = ['system_name', 'system_logo', 'system_favicon', 'footer_left', 'footer_right', 'share_show_student_message', 'share_show_entry_date', 'share_show_student_names', 'share_show_group_photos', 'cookie_notice_text', 'spam_interval_min', 'photo_capture_resolution', 'photo_capture_quality', 'photo_enhance_engine', 'camera_enabled', 'photo_ai_face_mode', 'photo_ai_face_model', 'photo_ai_device_pref', 'timezone', 'time_format', 'feedback_imgbb_url', 'feedback_imgbb_key'];
-    const defaults = { system_name: 'WhatIDo', system_logo: '', system_favicon: '', spam_interval_min: '30', photo_capture_resolution: '640x480', photo_capture_quality: '0.92', photo_enhance_engine: 'auto', camera_enabled: 'true', photo_ai_face_mode: PHOTO_AI_DEFAULT_FACE_MODE, photo_ai_face_model: PHOTO_AI_FACE_MODEL, photo_ai_device_pref: 'auto', timezone: DEFAULT_TIMEZONE, time_format: '24h' };
+    const keys = ['system_name', 'system_logo', 'system_favicon', 'footer_left', 'footer_right', 'share_show_student_message', 'share_show_entry_date', 'share_show_student_names', 'share_show_group_photos', 'cookie_notice_text', 'spam_interval_min', 'photo_capture_resolution', 'photo_capture_quality', 'photo_enhance_engine', 'camera_enabled', 'photo_ai_face_mode', 'photo_ai_face_model', 'photo_ai_device_pref', 'timezone', 'time_format', 'calendar_week_start', 'calendar_day_start', 'calendar_day_end', 'feedback_imgbb_url', 'feedback_imgbb_key'];
+    const defaults = { system_name: 'WhatIDo', system_logo: '', system_favicon: '', spam_interval_min: '30', photo_capture_resolution: '640x480', photo_capture_quality: '0.92', photo_enhance_engine: 'auto', camera_enabled: 'true', photo_ai_face_mode: PHOTO_AI_DEFAULT_FACE_MODE, photo_ai_face_model: PHOTO_AI_FACE_MODEL, photo_ai_device_pref: 'auto', timezone: DEFAULT_TIMEZONE, time_format: '24h', calendar_week_start: CALENDAR_WEEK_START_DEFAULT, calendar_day_start: CALENDAR_DAY_START_DEFAULT, calendar_day_end: CALENDAR_DAY_END_DEFAULT };
     const result = {};
     for (const k of keys) result[k] = await getSetting(k, defaults[k] || '');
     const rm = /^(\d{2,5})x(\d{2,5})$/.exec(result.photo_capture_resolution);
@@ -6824,6 +6830,12 @@ app.put('/api/settings', requireAdmin, async (req, res) => {
     if (key === 'feedback_ai_prompt' && String(value).length > 15000) {
       return res.status(400).json({ error: 'feedback_ai_prompt длиннее 15000 символов' });
     }
+    if (key === 'calendar_week_start' && !normalizeCalendarWeekStart(value)) {
+      return res.status(400).json({ error: 'calendar_week_start должен быть числом от 0 (воскресенье) до 6 (суббота)' });
+    }
+    if ((key === 'calendar_day_start' || key === 'calendar_day_end') && !normalizeCalendarDayTime(value)) {
+      return res.status(400).json({ error: `${key} должен быть временем в формате ЧЧ:ММ` });
+    }
     if (key === 'timezone' && !validTimezone(String(value).trim())) {
       return res.status(400).json({ error: 'timezone должен быть корректным часовым поясом IANA, например Europe/Moscow' });
     }
@@ -6832,6 +6844,13 @@ app.put('/api/settings', requireAdmin, async (req, res) => {
     }
     if (key.startsWith('notify_') && key !== 'notify_retention_days' && !['true', 'false'].includes(String(value))) {
       return res.status(400).json({ error: `${key} должен быть true или false` });
+    }
+  }
+  if ('calendar_day_start' in settings || 'calendar_day_end' in settings) {
+    const start = settings.calendar_day_start ?? await getSetting('calendar_day_start', CALENDAR_DAY_START_DEFAULT);
+    const end = settings.calendar_day_end ?? await getSetting('calendar_day_end', CALENDAR_DAY_END_DEFAULT);
+    if (!calendarDayRange(start, end)) {
+      return res.status(400).json({ error: 'Время начала календаря должно быть раньше времени окончания' });
     }
   }
   const client = await pool.connect();

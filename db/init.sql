@@ -3,6 +3,7 @@ CREATE TABLE IF NOT EXISTS branches (
   name VARCHAR(200) NOT NULL UNIQUE,
   address TEXT,
   phone VARCHAR(50),
+  color VARCHAR(7) NOT NULL DEFAULT '#2563eb',
   created_at TIMESTAMPTZ DEFAULT now()
 );
 

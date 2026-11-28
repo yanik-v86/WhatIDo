@@ -362,6 +362,7 @@ function normalizeRestoreData(data) {
     name: reqStr(x.name, 200),
     address: optStr(x.address, 1000),
     phone: optStr(x.phone, 50),
+    color: normalizeUserColor(x.color),
     created_at: optTs(x.created_at),
   }));
   const users = (data.users || []).map(x => ({

@@ -90,6 +90,17 @@ const badUserColor = normalizeRestoreData({
 });
 ok('users.color невалидный заменяется дефолтом', badUserColor.users[0].color === '#2563eb', badUserColor.users[0]);
 
+const branchColor = normalizeRestoreData({
+  ...base,
+  branches: [{ id: 1, name: 'Центральный', color: '#16a34a' }],
+});
+ok('branches.color сохраняется', branchColor.branches[0].color === '#16a34a', branchColor.branches[0]);
+const badBranchColor = normalizeRestoreData({
+  ...base,
+  branches: [{ id: 1, name: 'Центральный', color: '#zzz' }],
+});
+ok('branches.color невалидный заменяется дефолтом', badBranchColor.branches[0].color === '#2563eb', badBranchColor.branches[0]);
+
 const prompts = normalizeRestoreData({
   ...base,
   user_settings: [{ user_id: 1, key: 'feedback_prompts', value: 'x'.repeat(20000) }],

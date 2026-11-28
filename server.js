@@ -6407,6 +6407,7 @@ app.get('/api/farewells', requireAuth, async (req, res) => {
       offset: req.query.offset,
       resident: req.query.resident,
       deleted: req.query.deleted === '1' || req.query.deleted === 'true',
+      sent: req.query.sent === '1' || req.query.sent === 'true' ? true : (req.query.sent === '0' || req.query.sent === 'false' ? false : null),
     });
     res.json({ items, total });
   } catch (err) {

@@ -1450,7 +1450,7 @@
       }
     });
     ['fbSearch','fbGroupFilter','fbStatusFilter','fbDateFrom','fbDateTo','fbDeletedToggle'].forEach(id => {
-      document.getElementById(id).addEventListener('change', () => { page = 1; loadFeedbacks(); });
+      document.getElementById(id).addEventListener('change', () => { page = 1; loadFeedbacks(); if (id === 'fbStatusFilter') loadFarewells(); });
       if (id === 'fbSearch') document.getElementById(id).addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { page = 1; loadFeedbacks(); }, 350); });
     });
     if (window.lucide) lucide.createIcons();
@@ -1806,6 +1806,8 @@
     if (!el) return;
     const q = new URLSearchParams({ limit: '10' });
     const dt = document.getElementById('fwDeletedToggle');
+    const st = document.getElementById('fbStatusFilter');
+    q.set('sent', st && st.value === 'sent' ? '1' : '0');
     if (dt && dt.checked) q.set('deleted', '1');
     try {
       const r = await fetch(`${API}/api/farewells?${q}`, { headers: hdr() });

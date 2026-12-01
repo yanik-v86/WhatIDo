@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Опрос</title>
+  <link rel="stylesheet" href="admin.css">
+  <link rel="stylesheet" href="/admin-dark.css" disabled id="themeCss">
+  <script src="js/theme.js"></script>
+  <style>
+    body { background: var(--bg); }
+    .qp-wrap { max-width: 760px; margin: 0 auto; padding: 28px 16px 64px; }
+    .qp-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+    .qp-brand { font-size: .82rem; color: var(--muted); }
+    .qp-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 22px; }
+    .qp-cover { width: 100%; max-height: 220px; object-fit: cover; border-radius: 10px; display: block; margin-bottom: 14px; }
+    .qp-title { font-size: 1.35rem; font-weight: 700; line-height: 1.3; }
+    .qp-sub { color: var(--muted); font-size: .84rem; margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px 14px; }
+    .qp-desc { margin-top: 12px; font-size: .92rem; line-height: 1.65; overflow-wrap: anywhere; }
+    .qp-desc img { max-width: 100%; height: auto; border-radius: 10px; }
+    .qp-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 18px; }
+    .qz-q { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-top: 14px; background: var(--card); }
+    .qz-q-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
+    .qz-q-num { font-size: .76rem; font-weight: 700; color: #fff; background: var(--accent); border-radius: 8px; min-width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; flex-shrink: 0; }
+    .qz-q-text { font-size: .95rem; font-weight: 600; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .qz-q-desc { font-size: .82rem; color: var(--muted); margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .qz-opt { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-top: 8px; background: var(--bg); cursor: pointer; }
+    .qz-opt input { margin-top: 2px; width: 17px; height: 17px; accent-color: var(--accent); flex-shrink: 0; }
+    .qz-opts.inline { display: flex; flex-wrap: wrap; gap: 8px; }
+    .qz-opts.inline .qz-opt { flex: 1 1 160px; margin-top: 0; }
+    .qz-opt-text { flex: 1; font-size: .88rem; line-height: 1.5; overflow-wrap: anywhere; }
+    .qz-opt-desc { font-size: .78rem; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+    .qz-answer { width: 100%; }
+    .qz-assets { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .qz-asset { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--card); max-width: 100%; }
+    .qz-asset img { display: block; width: 160px; height: 100px; object-fit: cover; cursor: zoom-in; }
+    .qz-asset audio { display: block; width: min(320px, 78vw); height: 36px; }
+    .qz-asset video { display: block; width: min(320px, 78vw); max-height: 180px; background: #000; }
+    .qz-asset a { display: flex; align-items: center; gap: 6px; padding: 9px 11px; font-size: .78rem; overflow-wrap: anywhere; }
+    .qz-asset-cap { font-size: .72rem; color: var(--muted); padding: 5px 9px; border-top: 1px solid var(--border); }
+    .qz-timer { font-variant-numeric: tabular-nums; font-size: .86rem; font-weight: 700; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); }
+    .qz-timer.low { color: #b91c1c; border-color: rgba(220,38,38,.4); background: rgba(220,38,38,.07); }
+    .qp-hint { font-size: .78rem; color: var(--muted); line-height: 1.5; }
+    .qp-error { text-align: center; color: #b91c1c; padding: 28px 16px; font-size: .9rem; border: 1px dashed rgba(220,38,38,.4); border-radius: var(--radius); }
+    .qp-done { text-align: center; padding: 12px 0 4px; }
+    .qp-done .qp-done-ic { font-size: 2.4rem; line-height: 1; margin-bottom: 8px; }
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.75); display: none; align-items: center; justify-content: center; z-index: 200; padding: 20px; }
+    .modal-overlay.open { display: flex; }
+    .modal-overlay img { max-width: 92vw; max-height: 88vh; border-radius: 10px; }
+  </style>
+</head>
+<body>
+  <div class="qp-wrap">
+    <div class="qp-top">
+      <span class="qp-brand">Анонимный опрос</span>
+      <button type="button" class="btn-link" data-theme-toggle>Тема</button>
+    </div>
+    <div id="qpBody"></div>
+  </div>
+
+  <div class="modal-overlay" id="imgModal"><img id="imgModalSrc" alt=""></div>
+  <div class="toast" id="toast"></div>
+
+  <script src="vendor/lucide.min.js"></script>
+  <script src="js/md.js"></script>
+  <script src="js/quiz-public.js"></script>
+</body>
+</html>

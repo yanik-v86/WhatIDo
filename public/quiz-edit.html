@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Редактор теста — Админ-панель</title>
+  <link rel="stylesheet" href="admin.css">
+  <link rel="stylesheet" href="/admin-dark.css" disabled id="themeCss">
+  <script src="js/theme.js"></script>
+  <style>
+    .qe-bar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; margin-bottom: 16px; }
+    .qe-bar-title { font-weight: 700; font-size: 1rem; flex: 1; min-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .qe-dirty { font-size: .74rem; color: #b45309; background: rgba(245,158,11,.14); border: 1px solid rgba(245,158,11,.35); padding: 2px 8px; border-radius: 999px; }
+    .qe-bar-actions { display: flex; gap: 8px; }
+    .qe-grid { display: grid; grid-template-columns: minmax(0,1fr) 340px; gap: 18px; align-items: start; }
+    @media (max-width: 1080px) { .qe-grid { grid-template-columns: 1fr; } }
+    .qe-panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 14px; }
+    .qe-panel > h3 { font-size: .86rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 10px; }
+    .qe-panel .settings-field { margin-bottom: 10px; }
+    .qe-panel .settings-field:last-child { margin-bottom: 0; }
+    .qe-panel .settings-field > label { font-size: .78rem; font-weight: 600; color: var(--muted); }
+    .qe-seg { display: inline-flex; gap: 4px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 3px; }
+    .qe-seg-btn { border: 0; background: transparent; color: var(--muted); font-size: .82rem; font-weight: 600; padding: 6px 14px; border-radius: 8px; cursor: pointer; }
+    .qe-seg-btn.on { background: var(--card); color: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+    .qe-q { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 14px; }
+    .qe-q-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .qe-q-num { font-size: .78rem; font-weight: 700; color: #fff; background: var(--accent); border-radius: 8px; min-width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
+    .qe-q-head select { max-width: 170px; }
+    .qe-q-head .spacer { flex: 1; }
+    .qe-q textarea, .qe-q input[type=text], .qe-q input[type=number] { width: 100%; }
+    .qe-opt { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; background: var(--bg); }
+    .qe-opt-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .qe-opt-row .qe-opt-text { flex: 1; min-width: 160px; }
+    .qe-opt-weight { width: 90px; }
+    .qe-correct { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+    .qe-correct input { width: 16px; height: 16px; accent-color: var(--accent); }
+    .qe-mini { font-size: .74rem; }
+    .qe-assets { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+    .qe-asset { position: relative; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--card); max-width: 220px; }
+    .qe-asset img { display: block; width: 120px; height: 80px; object-fit: cover; cursor: zoom-in; }
+    .qe-asset audio { display: block; width: 220px; height: 36px; }
+    .qe-asset video { display: block; width: 220px; max-height: 140px; background: #000; }
+    .qe-asset .qe-asset-file { display: flex; align-items: center; gap: 6px; padding: 8px 10px; font-size: .76rem; max-width: 220px; overflow-wrap: anywhere; }
+    .qe-asset-del { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--border); background: rgba(255,255,255,.92); color: #b91c1c; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+    .qe-asset-del svg { width: 13px; height: 13px; }
+    .qe-row-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .qe-cover-preview { width: 100%; height: 130px; border-radius: 10px; border: 1px solid var(--border); object-fit: cover; display: block; margin-bottom: 8px; }
+    .qe-cover-empty { height: 130px; border-radius: 10px; border: 1px dashed var(--border); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: .8rem; margin-bottom: 8px; }
+    .qe-adv { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .qe-hint { font-size: .74rem; color: var(--muted); line-height: 1.5; margin-top: 6px; }
+    .qe-drag, .qe-opt-drag { cursor: grab; color: var(--muted); user-select: none; font-size: 1rem; line-height: 1; padding: 2px 5px; border-radius: 6px; }
+    .qe-drag:hover, .qe-opt-drag:hover { background: var(--bg); color: var(--text); }
+    .qe-q.qe-dragging, .qe-opt.qe-dragging { opacity: .45; }
+    .qe-q.qe-drag-over { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(37,99,235,.18); }
+    .qe-opt.qe-drag-over { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(37,99,235,.14); }
+    .qe-md-preview { border: 1px dashed var(--border); border-radius: 10px; padding: 10px 12px; margin-top: 8px; font-size: .88rem; line-height: 1.6; max-height: 280px; overflow: auto; }
+    .qe-md-preview img { max-width: 100%; height: auto; border-radius: 8px; }
+    .qe-asset-cap { border: 0; border-top: 1px solid var(--border); width: 100%; font-size: .72rem; padding: 5px 8px; background: var(--card); color: var(--text); }
+    .qe-asset-cap:focus { outline: 1px solid var(--accent); }
+    .qe-accepted { margin-top: 8px; display: grid; gap: 6px; grid-template-columns: minmax(0,1fr) 150px; align-items: center; }
+    .qe-accepted textarea { grid-column: 1 / -1; }
+    .qe-anon-link { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
+    .qe-anon-link input { flex: 1; min-width: 0; }
+    .qe-anon-link .btn-link { white-space: nowrap; }
+    .qe-min-len { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 600; color: var(--muted); }
+    .qe-min-len input { width: 80px; padding: 5px 8px; font-size: .82rem; }
+  </style>
+</head>
+<body data-page="quizzes">
+  <div class="layout">
+    <div class="sidebar" id="sidebar"></div>
+    <div class="main">
+      <div class="qe-bar">
+        <a class="btn-link" href="quizzes.html">← К списку</a>
+        <div class="qe-bar-title" id="qeBarTitle">Тест</div>
+        <span class="qe-dirty" id="qeDirty" hidden>не сохранено</span>
+        <div class="qe-bar-actions">
+          <a class="btn-primary ghost" id="qePreviewBtn" href="#" target="_blank" rel="noopener noreferrer">Открыть</a>
+          <button type="button" class="btn-primary" id="qeSaveBtn">Сохранить</button>
+        </div>
+      </div>
+
+      <div class="qe-grid">
+        <div class="qe-main">
+          <div id="qeQuestions"></div>
+          <button type="button" class="btn-primary ghost" id="qeAddQuestion"><i data-lucide="plus"></i> Добавить вопрос</button>
+          <p class="qe-hint">Ctrl+S — сохранить. Тест без опубликования доступен только автору и администратору.</p>
+        </div>
+
+        <aside class="qe-side">
+          <section class="qe-panel">
+            <h3>Основное</h3>
+            <div class="settings-field">
+              <label for="qeName">Название</label>
+              <input id="qeName" class="settings-input" maxlength="200">
+            </div>
+            <div class="settings-field">
+              <label for="qeDesc">Описание</label>
+              <textarea id="qeDesc" class="settings-input" rows="4" maxlength="20000"></textarea>
+              <button type="button" class="btn-link qe-mini" id="qeDescPreviewBtn" style="margin-top:6px">Предпросмотр Markdown</button>
+              <div class="qe-md-preview" id="qeDescPreview" hidden></div>
+            </div>
+            <div class="settings-field">
+              <label>Тип</label>
+              <div class="qe-seg" id="qeKindSeg">
+                <button type="button" class="qe-seg-btn" data-kind="test">Тест</button>
+                <button type="button" class="qe-seg-btn" data-kind="survey">Опрос</button>
+              </div>
+            </div>
+            <div class="qe-adv">
+              <div class="settings-field" id="qePassWrap">
+                <label for="qePass">Порог сдачи, %</label>
+                <input id="qePass" type="number" min="0" max="100" class="settings-input">
+              </div>
+              <div class="settings-field">
+                <label for="qeAttempts">Попыток</label>
+                <input id="qeAttempts" type="number" min="1" max="1000" class="settings-input" placeholder="без лимита">
+              </div>
+              <div class="settings-field">
+                <label for="qeTime">Время, мин</label>
+                <input id="qeTime" type="number" min="0" max="1440" class="settings-input" placeholder="0">
+              </div>
+            </div>
+            <div class="settings-field" style="margin-top:10px">
+              <label class="toggle"><input type="checkbox" id="qePublished"><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text"><small>Опубликован</small></span></label>
+            </div>
+            <div class="settings-field">
+              <label class="toggle"><input type="checkbox" id="qeShuffleQ"><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text"><small>Перемешивать вопросы</small></span></label>
+            </div>
+            <div class="settings-field">
+              <label class="toggle"><input type="checkbox" id="qeShuffleO"><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text"><small>Перемешивать ответы</small></span></label>
+            </div>
+            <div class="settings-field">
+              <label class="toggle"><input type="checkbox" id="qeShowResults"><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text"><small>Показывать результат</small></span></label>
+            </div>
+            <div id="qeAnonWrap" hidden>
+              <div class="settings-field">
+                <label class="toggle"><input type="checkbox" id="qeAnonymous"><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text"><small>Анонимное прохождение</small></span></label>
+              </div>
+              <div class="qe-hint">Опрос можно пройти по ссылке без входа в систему. Ответы сохраняются без имени.</div>
+              <div class="qe-anon-link" id="qeAnonLink" hidden>
+                <input class="settings-input" id="qeAnonUrl" readonly>
+                <button type="button" class="btn-link" data-act="copy-anon">Копировать</button>
+                <a class="btn-link" id="qeAnonOpen" target="_blank" rel="noopener noreferrer">Открыть</a>
+              </div>
+              <div class="qe-hint" id="qeAnonPublishHint" hidden>Опубликуйте опрос, чтобы ссылка заработала.</div>
+            </div>
+          </section>
+
+          <section class="qe-panel">
+            <h3>Обложка</h3>
+            <div id="qeCover"></div>
+            <label class="btn-primary ghost" for="qeCoverFile">Загрузить обложку</label>
+            <input type="file" id="qeCoverFile" accept="image/*" hidden>
+          </section>
+
+          <section class="qe-panel">
+            <h3>Материалы теста</h3>
+            <div class="qe-assets" data-assets="quiz"></div>
+            <label class="btn-primary ghost" for="qeAssetFile">Добавить файл</label>
+            <input type="file" id="qeAssetFile" hidden>
+            <p class="qe-hint">Изображения, аудио, видео и документы. Материал можно вставить в описание теста или приложить к вопросу.</p>
+          </section>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="imgModal"><img id="imgModalSrc" alt=""></div>
+  <div class="toast" id="toast"></div>
+
+  <script src="vendor/lucide.min.js"></script>
+  <script src="js/md.js"></script>
+  <script src="js/datetime.js"></script>
+  <script src="admin.js"></script>
+  <script src="js/quiz-edit.js"></script>
+</body>
+</html>

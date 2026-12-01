@@ -1200,3 +1200,125 @@ CREATE TABLE IF NOT EXISTS calendar_action_log (
 );
 CREATE INDEX IF NOT EXISTS idx_calendar_action_log_created ON calendar_action_log(id DESC);
 CREATE INDEX IF NOT EXISTS idx_calendar_action_log_user ON calendar_action_log(user_id, id DESC);
+
+CREATE TABLE IF NOT EXISTS quizzes (
+  id SERIAL PRIMARY KEY,
+  title VARCHAR(200) NOT NULL DEFAULT '',
+  description TEXT,
+  kind VARCHAR(16) NOT NULL DEFAULT 'test',
+  is_published BOOLEAN NOT NULL DEFAULT false,
+  shuffle_questions BOOLEAN NOT NULL DEFAULT false,
+  shuffle_options BOOLEAN NOT NULL DEFAULT false,
+  show_results BOOLEAN NOT NULL DEFAULT true,
+  max_attempts INT,
+  time_limit_min INT NOT NULL DEFAULT 0,
+  pass_percent INT NOT NULL DEFAULT 60,
+  cover_path TEXT,
+  allow_anonymous BOOLEAN NOT NULL DEFAULT false,
+  author_id INT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at TIMESTAMPTZ,
+  purge_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS quiz_questions (
+  id SERIAL PRIMARY KEY,
+  quiz_id INT NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
+  sort_order INT NOT NULL DEFAULT 0,
+  kind VARCHAR(16) NOT NULL DEFAULT 'single',
+  text TEXT NOT NULL DEFAULT '',
+  description TEXT,
+  weight NUMERIC(6,2) NOT NULL DEFAULT 1,
+  partial_credit BOOLEAN NOT NULL DEFAULT false,
+  required BOOLEAN NOT NULL DEFAULT true,
+  min_length INT NOT NULL DEFAULT 0,
+  options_inline BOOLEAN NOT NULL DEFAULT false,
+  text_match VARCHAR(16) NOT NULL DEFAULT 'exact',
+  accepted_answers TEXT[] NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS quiz_options (
+  id SERIAL PRIMARY KEY,
+  question_id INT NOT NULL REFERENCES quiz_questions(id) ON DELETE CASCADE,
+  sort_order INT NOT NULL DEFAULT 0,
+  text TEXT NOT NULL DEFAULT '',
+  description TEXT,
+  is_correct BOOLEAN NOT NULL DEFAULT false,
+  weight NUMERIC(6,2) NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS quiz_assets (
+  id SERIAL PRIMARY KEY,
+  quiz_id INT REFERENCES quizzes(id) ON DELETE CASCADE,
+  question_id INT REFERENCES quiz_questions(id) ON DELETE CASCADE,
+  option_id INT REFERENCES quiz_options(id) ON DELETE CASCADE,
+  kind VARCHAR(16) NOT NULL DEFAULT 'file',
+  path TEXT NOT NULL,
+  original_name TEXT,
+  mime TEXT,
+  size_bytes BIGINT,
+  caption TEXT,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_by INT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT quiz_assets_one_owner CHECK (num_nonnulls(quiz_id, question_id, option_id) <= 1)
+);
+
+CREATE TABLE IF NOT EXISTS quiz_attempts (
+  id SERIAL PRIMARY KEY,
+  quiz_id INT NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
+  user_id INT REFERENCES users(id) ON DELETE SET NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'in_progress',
+  score NUMERIC(8,2) NOT NULL DEFAULT 0,
+  max_score NUMERIC(8,2) NOT NULL DEFAULT 0,
+  percent NUMERIC(6,2) NOT NULL DEFAULT 0,
+  passed BOOLEAN,
+  anon_token TEXT,
+  started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  finished_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS quiz_attempt_answers (
+  id SERIAL PRIMARY KEY,
+  attempt_id INT NOT NULL REFERENCES quiz_attempts(id) ON DELETE CASCADE,
+  question_id INT REFERENCES quiz_questions(id) ON DELETE SET NULL,
+  question_text TEXT NOT NULL DEFAULT '',
+  option_ids INT[] NOT NULL DEFAULT '{}',
+  answer_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,
+  text_answer TEXT,
+  is_correct BOOLEAN,
+  score NUMERIC(8,2) NOT NULL DEFAULT 0,
+  max_score NUMERIC(8,2) NOT NULL DEFAULT 0
+);
+
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS allow_anonymous BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS text_match VARCHAR(16) NOT NULL DEFAULT 'exact';
+ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS accepted_answers TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS min_length INT NOT NULL DEFAULT 0;
+ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS options_inline BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE quiz_attempts ADD COLUMN IF NOT EXISTS anon_token TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_quizzes_author ON quizzes(author_id);
+CREATE INDEX IF NOT EXISTS idx_quizzes_kind ON quizzes(kind, is_published);
+CREATE INDEX IF NOT EXISTS idx_quizzes_purge ON quizzes(purge_at) WHERE purge_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_quiz_questions_quiz ON quiz_questions(quiz_id, sort_order);
+CREATE INDEX IF NOT EXISTS idx_quiz_options_question ON quiz_options(question_id, sort_order);
+CREATE INDEX IF NOT EXISTS idx_quiz_assets_quiz ON quiz_assets(quiz_id);
+CREATE INDEX IF NOT EXISTS idx_quiz_assets_question ON quiz_assets(question_id);
+CREATE INDEX IF NOT EXISTS idx_quiz_assets_option ON quiz_assets(option_id);
+CREATE INDEX IF NOT EXISTS idx_quiz_assets_unbound ON quiz_assets(created_at) WHERE quiz_id IS NULL AND question_id IS NULL AND option_id IS NULL;
+CREATE INDEX IF NOT EXISTS idx_quiz_attempts_quiz ON quiz_attempts(quiz_id, started_at);
+CREATE INDEX IF NOT EXISTS idx_quiz_attempts_user ON quiz_attempts(user_id);
+CREATE INDEX IF NOT EXISTS idx_quiz_attempt_answers_attempt ON quiz_attempt_answers(attempt_id);
+CREATE INDEX IF NOT EXISTS idx_quiz_attempt_answers_question ON quiz_attempt_answers(question_id);
+
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'quiz_assets_one_owner' AND conrelid = 'quiz_assets'::regclass) THEN
+    ALTER TABLE quiz_assets ADD CONSTRAINT quiz_assets_one_owner CHECK (num_nonnulls(quiz_id, question_id, option_id) <= 1) NOT VALID;
+  END IF;
+END $$;

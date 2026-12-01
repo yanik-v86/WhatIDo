@@ -320,5 +320,67 @@ ok('calendar_action_log нормализуется: action/snapshot/actor',
   calLogRestore.calendar_action_log[0].after_state[0].updated_at === '2026-11-24T07:05:00.000Z',
   calLogRestore.calendar_action_log);
 
+ok('quizzes входят в бэкап и sequences',
+  BACKUP_TABLES.includes('quizzes') && BACKUP_TABLES.includes('quiz_questions') &&
+  BACKUP_TABLES.includes('quiz_options') && BACKUP_TABLES.includes('quiz_assets') &&
+  BACKUP_TABLES.includes('quiz_attempts') && BACKUP_TABLES.includes('quiz_attempt_answers') &&
+  BACKUP_SEQUENCE_TABLES.includes('quizzes') && BACKUP_SEQUENCE_TABLES.includes('quiz_attempt_answers'));
+const quizRestore = normalizeRestoreData({
+  ...base,
+  quizzes: [
+    { id: 1, title: 'Тест', kind: 'test', pass_percent: 150, max_attempts: 0, time_limit_min: -5, cover_path: '/uploads/cover.jpg', deleted_at: '2026-11-24T07:00:00.000Z', purge_at: '2026-12-24T07:00:00.000Z' },
+    { id: 2, kind: 'survey', title: 'Опрос', allow_anonymous: true },
+    { id: 3, kind: 'test', title: 'Тест 2', allow_anonymous: true },
+  ],
+  quiz_questions: [
+    { id: 1, quiz_id: 1, kind: 'multiple', text: 'Вопрос', weight: 2, partial_credit: true },
+    { id: 2, quiz_id: 1, kind: 'nope', text: 'Вопрос 2' },
+    { id: 3, quiz_id: 1, kind: 'text', text: 'Вопрос 3', text_match: 'contains', accepted_answers: [' 4 ', 'четыре', '4', 5] },
+    { id: 4, quiz_id: 1, kind: 'line', text: 'Вопрос 4', min_length: 3, options_inline: true },
+    { id: 5, quiz_id: 1, kind: 'single', text: 'Вопрос 5', min_length: 9999, options_inline: false },
+  ],
+  quiz_options: [
+    { id: 1, question_id: 1, text: 'Да', is_correct: true, weight: 0.5 },
+  ],
+  quiz_assets: [
+    { id: 1, kind: 'image', path: '/uploads/q.png', quiz_id: 1 },
+  ],
+  quiz_attempts: [{ id: 1, quiz_id: 1, user_id: 1, status: 'done', score: 1.5, max_score: 2, percent: 75, passed: true }],
+  quiz_attempt_answers: [{ id: 1, attempt_id: 1, question_id: 1, option_ids: [1], text_answer: 'a', score: 1.5, max_score: 2, is_correct: true }],
+});
+ok('quizzes нормализуются: тип/порог/попытки/пути',
+  quizRestore.quizzes.length === 3 &&
+  quizRestore.quizzes[0].kind === 'test' &&
+  quizRestore.quizzes[0].pass_percent === 100 &&
+  quizRestore.quizzes[0].max_attempts === 1 &&
+  quizRestore.quizzes[0].time_limit_min === 0 &&
+  quizRestore.quizzes[0].deleted_at === '2026-11-24T07:00:00.000Z' &&
+  quizRestore.quizzes[1].kind === 'survey' &&
+  quizRestore.quizzes[1].allow_anonymous === true &&
+  quizRestore.quizzes[2].allow_anonymous === false &&
+  quizRestore.quiz_questions.length === 5 &&
+  quizRestore.quiz_questions[1].kind === 'single' &&
+  quizRestore.quiz_questions[2].text_match === 'contains' &&
+  quizRestore.quiz_questions[2].accepted_answers.length === 2 &&
+  quizRestore.quiz_questions[3].min_length === 3 &&
+  quizRestore.quiz_questions[3].options_inline === true &&
+  quizRestore.quiz_questions[4].min_length === 2000 &&
+  quizRestore.quiz_options.length === 1 &&
+  quizRestore.quiz_options[0].weight === 0.5 &&
+  quizRestore.quiz_assets.length === 1 &&
+  quizRestore.quiz_attempts.length === 1 &&
+  quizRestore.quiz_attempts[0].anon_token === null &&
+  quizRestore.quiz_attempt_answers.length === 1,
+  { quizzes: quizRestore.quizzes, questions: quizRestore.quiz_questions });
+
+throws('файл материала теста вне uploads отклоняется', () => normalizeRestoreData({
+  ...base,
+  quiz_assets: [{ id: 1, kind: 'image', path: 'etc/passwd', quiz_id: 1 }],
+}));
+throws('обложка теста вне uploads отклоняется', () => normalizeRestoreData({
+  ...base,
+  quizzes: [{ id: 1, title: 'Т', cover_path: '../../etc/passwd' }],
+}));
+
 console.log(failed ? `\n${failed} проверок провалено` : '\nBACKUP SELFTEST OK');
 process.exit(failed ? 1 : 0);

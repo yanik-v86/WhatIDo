@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Тесты и опросы — Админ-панель</title>
+  <link rel="stylesheet" href="admin.css">
+  <link rel="stylesheet" href="/admin-dark.css" disabled id="themeCss">
+  <script src="js/theme.js"></script>
+  <style>
+    .quiz-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 16px; align-items: stretch; }
+    @media (max-width: 1200px) { .quiz-list { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 760px) { .quiz-list { grid-template-columns: 1fr; } }
+    .quiz-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); display: flex; flex-direction: column; overflow: hidden; transition: box-shadow .15s, transform .15s; }
+    .quiz-card:hover { box-shadow: 0 8px 22px rgba(0,0,0,.08); }
+    .quiz-cover { height: 120px; background: linear-gradient(135deg, rgba(37,99,235,.14), rgba(37,99,235,.04)); display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; }
+    .quiz-cover img { width: 100%; height: 100%; object-fit: cover; }
+    .quiz-cover .quiz-cover-ic { color: var(--accent); opacity: .7; }
+    .quiz-cover .quiz-cover-ic svg { width: 34px; height: 34px; }
+    .quiz-kind-badge { position: absolute; top: 10px; left: 10px; font-size: .7rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: rgba(255,255,255,.92); color: var(--accent); border: 1px solid rgba(37,99,235,.25); }
+    .quiz-kind-badge.survey { color: #0f766e; border-color: rgba(13,148,136,.3); }
+    .quiz-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+    .quiz-title { font-size: .98rem; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+    .quiz-desc { font-size: .82rem; color: var(--muted); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .quiz-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: .74rem; color: var(--muted); }
+    .quiz-meta b { color: var(--text); font-weight: 600; }
+    .quiz-flags { display: flex; gap: 6px; flex-wrap: wrap; }
+    .quiz-flag { font-size: .7rem; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+    .quiz-flag.on { color: #15803d; border-color: rgba(21,128,61,.28); background: rgba(21,128,61,.08); }
+    .quiz-flag.del { color: #b91c1c; border-color: rgba(220,38,38,.25); background: rgba(220,38,38,.08); }
+    .quiz-foot { border-top: 1px solid var(--border); padding: 10px 12px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .quiz-foot .btn-link { font-size: .78rem; }
+    .quiz-foot .spacer { flex: 1; }
+    .quiz-toolbar { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; margin-top: 16px; }
+    .quiz-toolbar .settings-field { margin: 0; min-width: 140px; }
+    .quiz-toolbar .settings-field > label { font-size: .78rem; font-weight: 600; color: var(--muted); }
+    .quiz-toolbar .settings-input { padding: 8px 10px; font-size: .86rem; }
+    .quiz-empty { text-align: center; color: var(--muted); padding: 40px 16px; font-size: .9rem; border: 1px dashed var(--border); border-radius: var(--radius); margin-top: 16px; }
+    .quiz-error { text-align: center; color: #b91c1c; padding: 28px 16px; font-size: .9rem; border: 1px dashed rgba(220,38,38,.4); border-radius: var(--radius); margin-top: 16px; }
+  </style>
+</head>
+<body data-page="quizzes">
+  <div class="layout">
+    <div class="sidebar" id="sidebar"></div>
+    <div class="main">
+      <div class="page-head">
+        <h2>Тесты и опросы</h2>
+        <p class="page-sub">Проверочные тесты с правильными ответами и опросы без оценки</p>
+        <button type="button" class="btn-primary ghost" id="quizNewSurveyBtn"><i data-lucide="clipboard-list"></i> Новый опрос</button>
+        <button type="button" class="btn-primary" id="quizNewTestBtn"><i data-lucide="plus"></i> Новый тест</button>
+      </div>
+
+      <div class="quiz-toolbar">
+        <div class="settings-field">
+          <label for="quizSearch">Поиск</label>
+          <input id="quizSearch" class="settings-input search-input" placeholder="Название или описание">
+        </div>
+        <div class="settings-field">
+          <label for="quizKindFilter">Тип</label>
+          <select id="quizKindFilter" class="settings-input">
+            <option value="">Все</option>
+            <option value="test">Тесты</option>
+            <option value="survey">Опросы</option>
+          </select>
+        </div>
+        <div class="settings-field">
+          <label>&nbsp;</label>
+          <label class="toggle" style="padding:4px 6px">
+            <input type="checkbox" id="quizMineOnly">
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            <span class="toggle-text"><small>Только мои</small></span>
+          </label>
+        </div>
+        <div class="settings-field">
+          <label>&nbsp;</label>
+          <label class="toggle" style="padding:4px 6px">
+            <input type="checkbox" id="quizDeletedOnly">
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            <span class="toggle-text"><small>Корзина</small></span>
+          </label>
+        </div>
+      </div>
+
+      <div id="quizList" class="quiz-list"></div>
+      <div id="quizEmpty" class="quiz-empty" hidden></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="imgModal"><img id="imgModalSrc" alt=""></div>
+  <div class="toast" id="toast"></div>
+
+  <script src="vendor/lucide.min.js"></script>
+  <script src="js/datetime.js"></script>
+  <script src="admin.js"></script>
+  <script src="js/quizzes.js"></script>
+</body>
+</html>

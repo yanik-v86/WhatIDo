@@ -13,6 +13,7 @@
     blue: '#2563eb', green: '#16a34a', orange: '#ea580c', red: '#dc2626',
     purple: '#9333ea', pink: '#db2777', teal: '#0d9488', brown: '#78716c',
   };
+  const BRANCH_COLOR_FALLBACKS = ['#2563eb', '#7c3aed', '#db2777', '#dc2626', '#ea580c', '#d97706', '#16a34a', '#0d9488', '#0891b2', '#4f46e5', '#9333ea', '#475569'];
   const SOURCE_META = {
     groups: { label: 'Занятия групп', icon: 'users', color: 'green', link: 'groups.html' },
     lesson_reports: { label: 'Отчёты о занятиях', icon: 'notebook-pen', color: 'purple', link: 'lessons.html' },
@@ -44,7 +45,18 @@
   let nowTimer = null;
   let drag = null;
 
-  function colorHex(name) { return COLOR_HEX[name] || COLOR_HEX.blue; }
+  function colorHex(name) {
+    if (typeof name === 'string' && /^#[0-9a-f]{6}$/i.test(name)) return name;
+    return COLOR_HEX[name] || COLOR_HEX.blue;
+  }
+
+  function branchEventColor(item) {
+    const stored = typeof item.branch_color === 'string' ? item.branch_color.toLowerCase() : '';
+    if (/^#[0-9a-f]{6}$/i.test(stored)) return stored;
+    const id = Number(item.branch_id);
+    if (Number.isInteger(id) && id > 0) return BRANCH_COLOR_FALLBACKS[(id - 1) % BRANCH_COLOR_FALLBACKS.length];
+    return null;
+  }
 
   async function request(path, options) {
     const opts = options || {};
@@ -241,7 +253,8 @@
         if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
         out.push({
           uid: `s:${src.id}:${it.id}:${start}`, id: it.id, source: src.id, title: it.title,
-          start, end, allDay: it.all_day === true, color: src.color,
+          start, end, allDay: it.all_day === true,
+          color: src.id === 'groups' ? (branchEventColor(it) || src.color) : src.color,
           notes: '', location: '', repeat: 'none', reminders: [], link: it.link || SOURCE_META[src.id]?.link || '',
         });
       }
@@ -339,6 +352,11 @@
     return `${base}${seg.isCommon ? ' is-common' : ''}${seg.assigned ? ' is-assigned' : ''}`;
   }
 
+  function eventBlockClass(base, seg) {
+    if (seg.source === 'personal') return eventClass(base, seg);
+    return `${base} is-source${seg.source === 'groups' ? ' is-group' : ''}`;
+  }
+
   function segmentHtml(seg, hours) {
     const top = (seg.startMin - hours.startMin) / 60 * HOUR_H;
     const height = Math.max(20, (seg.endMin - seg.startMin) / 60 * HOUR_H - 2);
@@ -349,12 +367,12 @@
     const mark = seg.continued ? '↔ ' : '';
     const owner = eventOwnerLabel(seg);
     const title = `${mark}${esc(seg.title)}`;
-    const cls = seg.source === 'personal' ? eventClass('cal-event', seg) : 'cal-event is-source';
+    const cls = eventBlockClass('cal-event', seg);
     return `<div class="${cls}" style="${style}" data-ev="${attrEsc(seg.uid)}" title="${attrEsc(seg.title)}">${sourceIcon(seg)}${time}${owner}${title}</div>`;
   }
 
   function allDayHtml(seg) {
-    const cls = seg.source === 'personal' ? eventClass('cal-allday-chip', seg) : 'cal-allday-chip is-source';
+    const cls = eventBlockClass('cal-allday-chip', seg);
     const owner = eventOwnerLabel(seg);
     return `<div class="${cls}" style="--ev:${colorHex(seg.color)}" data-ev="${attrEsc(seg.uid)}" title="${attrEsc(seg.title)}">${owner}${esc(seg.title)}</div>`;
   }
@@ -433,7 +451,7 @@
       if (iso === bounds.from) html += `<span class="cal-month-first" data-open-day="${iso}">${esc(fmtMonthYearIso(iso).split(' ')[0])}</span>`;
       segs.slice(0, 3).forEach(seg => {
         const time = seg.allDay ? '' : `${esc(fmtHmStr(hmFromMinutes(seg.startMin)))} `;
-        const cls = seg.source === 'personal' ? eventClass('cal-month-chip', seg) : 'cal-month-chip is-source';
+        const cls = eventBlockClass('cal-month-chip', seg);
         const owner = eventOwnerLabel(seg);
         html += `<div class="${cls}" style="--ev:${colorHex(seg.color)}" data-ev="${attrEsc(seg.uid)}" title="${attrEsc(seg.title)}">${time}${owner}${esc(seg.title)}</div>`;
       });
@@ -466,7 +484,8 @@
       segs.forEach(seg => {
         const time = seg.allDay ? 'Весь день' : `${fmtHmStr(hmFromMinutes(seg.startMin))} – ${fmtHmStr(hmFromMinutes(seg.endMin))}`;
         const meta = [seg.isCommon ? 'Общее событие' : (seg.assigned ? seg.ownerName : ''), seg.location, seg.notes, seg.source !== 'personal' ? REPEAT_LABELS[seg.repeat] || '' : ''].filter(Boolean).join(' · ');
-        html += `<div class="cal-agenda-row" data-ev="${attrEsc(seg.uid)}"><span class="cal-agenda-time">${esc(time)}</span><span class="cal-dot" style="--ev:${colorHex(seg.color)}"></span><div class="cal-agenda-body"><div class="cal-agenda-title">${esc(seg.title)}</div>${meta ? `<div class="cal-agenda-meta">${esc(meta)}</div>` : ''}</div></div>`;
+        const cls = eventBlockClass('cal-agenda-row', seg);
+        html += `<div class="${cls}" style="--ev:${colorHex(seg.color)}" data-ev="${attrEsc(seg.uid)}"><span class="cal-agenda-time">${esc(time)}</span><span class="cal-dot" style="--ev:${colorHex(seg.color)}"></span><div class="cal-agenda-body"><div class="cal-agenda-title">${esc(seg.title)}</div>${meta ? `<div class="cal-agenda-meta">${esc(meta)}</div>` : ''}</div></div>`;
       });
       html += '</div>';
       day = isoAddDays(day, 1);

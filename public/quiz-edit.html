@@ -27,13 +27,18 @@
     .qe-q-num { font-size: .78rem; font-weight: 700; color: #fff; background: var(--accent); border-radius: 8px; min-width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
     .qe-q-head select { max-width: 170px; }
     .qe-q-head .spacer { flex: 1; }
-    .qe-q textarea, .qe-q input[type=text], .qe-q input[type=number] { width: 100%; }
+    .qe-q textarea, .qe-q input[type=text] { width: 100%; }
+    .qe-q .settings-field { margin-bottom: 10px; }
     .qe-opt { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; background: var(--bg); }
     .qe-opt-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .qe-opt-row .qe-opt-text { flex: 1; min-width: 160px; }
-    .qe-opt-weight { width: 90px; }
-    .qe-correct { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
-    .qe-correct input { width: 16px; height: 16px; accent-color: var(--accent); }
+    .qe-weight { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+    .qe-weight input { width: 78px; padding: 6px 8px; font-size: .82rem; }
+    .qe-correct { padding: 3px 8px; gap: 8px; background: transparent; border-color: transparent; }
+    .qe-correct:hover { background: var(--card); border-color: var(--border); }
+    .qe-correct .toggle-track { width: 34px; height: 20px; }
+    .qe-correct .toggle-thumb { width: 14px; height: 14px; }
+    .qe-correct input:checked ~ .toggle-track .toggle-thumb { transform: translateX(14px); }
     .qe-mini { font-size: .74rem; }
     .qe-assets { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
     .qe-asset { position: relative; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--card); max-width: 220px; }

@@ -2,6 +2,7 @@
   let items = [];
   let loading = false;
   let deletedMode = false;
+  let loadSeq = 0;
 
   function attr(s) {
     return esc(String(s == null ? '' : s)).replace(/"/g, '&quot;');
@@ -73,7 +74,8 @@
     if (!items.length) {
       list.innerHTML = '';
       empty.hidden = false;
-      empty.textContent = deletedMode ? 'В корзине нет тестов' : 'Тестов пока нет';
+      empty.className = 'quiz-empty';
+      empty.textContent = deletedMode ? 'В корзине нет тестов и опросов' : 'Тестов и опросов пока нет';
       return;
     }
     empty.hidden = true;
@@ -82,6 +84,7 @@
   }
 
   async function load() {
+    const seq = ++loadSeq;
     loading = true;
     render();
     const f = filters();
@@ -94,9 +97,11 @@
     try {
       const res = await fetch(API + '/api/quizzes?' + params.toString(), { headers: hdr() });
       const data = await res.json().catch(() => ({}));
+      if (seq !== loadSeq) return;
       if (!res.ok) throw new Error(data.error || 'Не удалось загрузить тесты');
       items = Array.isArray(data.items) ? data.items : [];
     } catch (e) {
+      if (seq !== loadSeq) return;
       items = [];
       loading = false;
       const list = document.getElementById('quizList');
@@ -111,6 +116,7 @@
       });
       return;
     }
+    if (seq !== loadSeq) return;
     loading = false;
     render();
   }

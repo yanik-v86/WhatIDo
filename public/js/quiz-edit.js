@@ -166,8 +166,14 @@
       <div class="qe-opt-row">
         <span class="qe-opt-drag" draggable="true" title="Перетащить вариант">⠿</span>
         <input type="text" class="settings-input qe-opt-text" data-oi="${oi}" data-field="text" value="${at(o.text)}" placeholder="Текст варианта">
-        ${isTest ? `<label class="qe-correct"><input type="checkbox" data-oi="${oi}" data-field="is_correct"${o.is_correct ? ' checked' : ''}> верный</label>
-        <input type="number" class="settings-input qe-opt-weight" data-oi="${oi}" data-field="weight" min="0" max="100" step="0.5" value="${at(o.weight)}" title="Вес варианта">` : ''}
+        ${isTest ? `<label class="toggle qe-correct" title="Отметить вариант как правильный">
+          <input type="checkbox" data-oi="${oi}" data-field="is_correct"${o.is_correct ? ' checked' : ''}>
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          <span class="toggle-text"><small>Верный</small></span>
+        </label>
+        <label class="qe-weight" title="Вес ответа"><span>вес</span>
+          <input type="number" class="settings-input qe-opt-weight" data-oi="${oi}" data-field="weight" min="0" max="100" step="0.5" value="${at(o.weight)}">
+        </label>` : ''}
         <button type="button" class="icon-btn" data-act="del-option" data-oi="${oi}" title="Удалить вариант"><i data-lucide="trash-2"></i></button>
       </div>
       <div class="qe-opt-row" style="margin-top:8px">
@@ -226,7 +232,7 @@
         <span class="qe-drag" draggable="true" title="Перетащить вопрос">⠿</span>
         <span class="qe-q-num">${qi + 1}</span>
         <select class="settings-input" data-role="qkind" data-qi="${qi}">${kindOptions}</select>
-        ${isTest ? `<input type="number" class="settings-input" style="max-width:110px" data-qi="${qi}" data-field="weight" min="0" max="100" step="0.5" value="${at(q.weight)}" title="Вес вопроса">` : ''}
+        ${isTest ? `<label class="qe-weight" title="Вес вопроса"><span>вес</span><input type="number" class="settings-input qe-q-weight" style="max-width:90px" data-qi="${qi}" data-field="weight" min="0" max="100" step="0.5" value="${at(q.weight)}"></label>` : ''}
         <span class="spacer"></span>
         <button type="button" class="icon-btn" data-act="up" data-qi="${qi}" title="Выше"><i data-lucide="arrow-up"></i></button>
         <button type="button" class="icon-btn" data-act="down" data-qi="${qi}" title="Ниже"><i data-lucide="arrow-down"></i></button>

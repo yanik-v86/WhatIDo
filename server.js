@@ -4899,7 +4899,7 @@ app.get('/api/users/:id/stats', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isFinite(id)) return res.status(400).json({ error: 'Некорректный ID' });
   if (req.user.id !== id && req.user.role !== 'admin') return res.status(403).json({ error: 'Для просмотра чужой статистики нужны права администратора' });
-  const [entries, shorts, feedbacks, lessons, groups] = await Promise.all([
+  const [entries, shorts, feedbacks, lessons, groupsList] = await Promise.all([
     pool.query(
       `SELECT count(*)::int AS n FROM entries e JOIN groups g ON g.id = e.group_id
        WHERE g.tutor_id = $1 AND e.deleted_at IS NULL`,
@@ -4908,14 +4908,23 @@ app.get('/api/users/:id/stats', requireAuth, async (req, res) => {
     pool.query('SELECT count(*)::int AS n FROM short_messages WHERE author_id = $1 AND deleted_at IS NULL', [id]),
     pool.query('SELECT count(*)::int AS n FROM feedbacks WHERE author_id = $1 AND deleted_at IS NULL', [id]),
     pool.query('SELECT count(*)::int AS n FROM lesson_reports WHERE author_id = $1', [id]),
-    pool.query('SELECT count(*)::int AS n FROM groups WHERE tutor_id = $1 AND deleted_at IS NULL', [id]),
+    pool.query(
+      `SELECT g.id, g.name, g.day_of_week, g.time_start, g.time_end, g.hidden, g.deleted_at,
+              b.name AS branch_name
+       FROM groups g
+       LEFT JOIN branches b ON b.id = g.branch_id
+       WHERE g.tutor_id = $1 AND g.deleted_at IS NULL
+       ORDER BY g.id`,
+      [id]
+    ),
   ]);
   res.json({
     entries: entries.rows[0].n,
     shorts: shorts.rows[0].n,
     feedbacks: feedbacks.rows[0].n,
     lessons: lessons.rows[0].n,
-    groups: groups.rows[0].n,
+    groups: groupsList.rows.length,
+    group_list: groupsList.rows,
   });
 });
 

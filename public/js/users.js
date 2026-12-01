@@ -5,6 +5,12 @@ async function init() {
   document.getElementById('addUserBtn').addEventListener('click', () => openModal(null));
   document.getElementById('uCancel').addEventListener('click', closeModal);
   document.getElementById('uSave').addEventListener('click', saveUser);
+  document.getElementById('statsCloseBtn').addEventListener('click', () => {
+    document.getElementById('userStatsModal').classList.remove('open');
+  });
+  document.getElementById('userStatsModal').addEventListener('click', e => {
+    if (e.target === e.currentTarget) document.getElementById('userStatsModal').classList.remove('open');
+  });
   document.getElementById('uColorRandom').addEventListener('click', () => {
     document.getElementById('uColor').value = randomUserColor();
   });
@@ -15,6 +21,7 @@ async function init() {
 }
 
 let branches = [];
+let allUsers = [];
 let editingId = null;
 const USER_COLORS = ['#2563eb', '#7c3aed', '#db2777', '#dc2626', '#ea580c', '#d97706', '#16a34a', '#0d9488', '#0891b2', '#4f46e5', '#9333ea', '#475569'];
 
@@ -38,6 +45,7 @@ async function loadUsers() {
 }
 
 function renderUsers(users) {
+  allUsers = users;
   const tbody = document.querySelector('#usersTable tbody');
   const empty = document.getElementById('usersEmpty');
   tbody.innerHTML = '';
@@ -64,16 +72,59 @@ function renderUsers(users) {
       <td>${status}</td>
       <td>
         <button class="row-btn" data-edit="${u.id}" title="Редактировать">✎</button>
+        <button class="row-btn" data-stats="${u.id}" title="Статистика">📊</button>
         ${delBtn}
       </td>`;
     tbody.appendChild(tr);
   });
   tbody.querySelectorAll('[data-edit]').forEach(b => {
     const userId = Number(b.dataset.edit);
-    const user = users.find(u => u.id === userId);
+    const user = allUsers.find(u => u.id === userId);
     b.addEventListener('click', () => openModal(user));
   });
   tbody.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => delUser(Number(b.dataset.del))));
+  tbody.querySelectorAll('[data-stats]').forEach(b => {
+    b.addEventListener('click', () => openUserStats(Number(b.dataset.stats)));
+  });
+}
+
+async function openUserStats(id) {
+  const res = await fetch(`${API}/api/users/${id}/stats`, { headers: hdr() });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    showToast(data.error || 'Ошибка загрузки статистики');
+    return;
+  }
+  const s = await res.json();
+  const title = document.getElementById('statsModalTitle');
+  const user = allUsers.find(u => u.id === id);
+  title.textContent = user ? `Статистика: ${user.username}` : `Статистика (id ${id})`;
+  const grid = document.getElementById('statsGrid');
+  grid.innerHTML = `
+    <div class="stat-card"><div class="stat-value">${s.entries}</div><div class="stat-label">Записей в журнале</div></div>
+    <div class="stat-card"><div class="stat-value">${s.short_messages ?? s.shorts}</div><div class="stat-label">Коротких сообщений</div></div>
+    <div class="stat-card"><div class="stat-value">${s.feedbacks}</div><div class="stat-label">Отзывов</div></div>
+    <div class="stat-card"><div class="stat-value">${s.lessons}</div><div class="stat-label">Отчётов о занятиях</div></div>
+    <div class="stat-card"><div class="stat-value">${s.groups}</div><div class="stat-label">Групп</div></div>
+  `;
+  const list = document.getElementById('statsGroupsList');
+  const groups = s.group_list || [];
+  if (!groups.length) {
+    list.innerHTML = '<div style="color:var(--muted);font-size:.85rem">Нет групп</div>';
+  } else {
+    list.innerHTML = groups.map(g => {
+      const sched = g.day_of_week != null && g.time_start && g.time_end
+        ? `${['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][g.day_of_week]} ${g.time_start.slice(0,5)}–${g.time_end.slice(0,5)}`
+        : 'Не настроено';
+      const hidden = g.hidden ? ' <span style="font-size:.7rem;opacity:.7">Скрыта</span>' : '';
+      const branch = g.branch_name ? ` · ${esc(g.branch_name)}` : '';
+      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);font-size:.85rem">
+        <span>${esc(g.name)}${hidden}</span>
+        <span style="color:var(--muted)">${sched}${branch}</span>
+      </div>`;
+    }).join('');
+  }
+  document.getElementById('userStatsModal').classList.add('open');
 }
 
 function openModal(user) {

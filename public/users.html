@@ -91,6 +91,22 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="userStatsModal">
+  <div class="edit-modal" style="max-width:620px;width:92vw">
+    <h3 id="statsModalTitle">Статистика пользователя</h3>
+    <div id="statsModalBody" style="display:flex;flex-direction:column;gap:16px">
+      <div class="stats-grid" id="statsGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px"></div>
+      <div class="stats-groups" style="border-top:1px solid var(--border);padding-top:12px">
+        <h4 style="font-size:.85rem;color:var(--muted);margin:0 0 8px">Группы</h4>
+        <div id="statsGroupsList" style="display:flex;flex-direction:column;gap:6px"></div>
+      </div>
+    </div>
+    <div class="card-foot" style="justify-content:flex-end;border-top:none;padding-top:0">
+      <button type="button" class="btn-primary" id="statsCloseBtn">Закрыть</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 <script src="vendor/lucide.min.js"></script>
 <script src="js/datetime.js"></script>
@@ -108,6 +124,9 @@
 .user-branches{max-width:220px;color:var(--muted);font-size:.78rem}
 .user-color-input{width:72px;height:34px;padding:2px;cursor:pointer}
 .user-color-swatch{display:inline-block;width:18px;height:18px;border-radius:50%;border:1px solid rgba(127,127,127,.4);vertical-align:middle}
+.stat-card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 8px;text-align:center}
+.stat-value{font-size:1.25rem;font-weight:700;color:var(--text)}
+.stat-label{font-size:.72rem;color:var(--muted);margin-top:4px}
 </style>
 </body>
 </html>

@@ -17,6 +17,7 @@
     { key: 'ach', label: 'Достижения', icon: 'trophy' },
     { key: 'shorts', label: 'Короткие сообщения', icon: 'zap' },
     { key: 'feedbacks', label: 'Обратная связь', icon: 'message-square-heart' },
+    { key: 'quizzes', label: 'Тесты', icon: 'clipboard-list' },
     { key: 'photos', label: 'Фото', icon: 'image' },
     { key: 'faces', label: 'Лица', icon: 'scan-face' },
   ];
@@ -71,6 +72,12 @@
     return `<div class="${cls || 'sp-thumb'}" data-img="${esc(photoFull(path))}"><img src="${esc(sThumb(path))}" alt="" loading="lazy"></div>`;
   }
 
+  function quizNum(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return '0';
+    return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, '');
+  }
+
   function emptyHtml(msg) {
     return `<div class="sp-empty">${esc(msg)}</div>`;
   }
@@ -99,6 +106,7 @@
     if (key === 'ach') return achCount();
     if (key === 'shorts') return data.shorts.total;
     if (key === 'feedbacks') return data.feedbacks.total;
+    if (key === 'quizzes') return (data.quizzes && data.quizzes.total) || 0;
     if (key === 'photos') return data.photos.items.length + (data.photos.photo_path ? 1 : 0);
     if (key === 'faces') return data.faces.found;
     return 0;
@@ -204,6 +212,68 @@
     </div>`).join('')}</div>${moreHint(data.feedbacks.total, items.length)}`;
   }
 
+  function quizzesHtml() {
+    const q = data.quizzes || { items: [], total: 0 };
+    const items = q.items || [];
+    if (!items.length) return emptyHtml('Тесты и опросы не проходились');
+    const cards = items.map(it => {
+      const graded = it.kind === 'test';
+      const badge = graded && it.passed != null
+        ? (it.passed
+          ? '<span class="ai-badge ai-badge-done">Пройден</span>'
+          : '<span class="ai-badge ai-badge-error">Не пройден</span>')
+        : '';
+      const score = it.show_results
+        ? `<div class="sp-quiz-score"><b>${quizNum(it.score)}</b> <span class="sp-quiz-of">/ ${quizNum(it.max_score)}</span>${graded ? ` <span class="sp-quiz-pct">${quizNum(it.percent)}%</span>` : ''}${it.grade ? ` <span class="sp-quiz-grade">${esc(it.grade.label)}</span>` : ''}</div>`
+        : '<div class="sp-quiz-score muted">Результат скрыт автором</div>';
+      return `<div class="sp-quiz">
+        <div class="sp-quiz-head">
+          <div>
+            <div class="sp-quiz-title">${esc(it.title || 'Без названия')}</div>
+            <div class="sp-quiz-meta">${graded ? 'Тест' : 'Опрос'}${it.finished_at ? ` · ${esc(fmtTs(it.finished_at))}` : ''}</div>
+          </div>
+          ${badge}
+        </div>
+        ${score}
+        ${quizAnswersHtml(it)}
+      </div>`;
+    }).join('');
+    return `<div class="sp-list">${cards}</div>${moreHint(q.total, items.length)}`;
+  }
+
+  function quizAnswersHtml(it) {
+    const answers = it.answers || [];
+    if (!answers.length) return '';
+    const graded = it.kind === 'test' && it.revealed;
+    const rows = answers.map(a => {
+      const opts = (a.selected || []).map(o => {
+        let cls = '';
+        let mark = '';
+        if (graded) {
+          const ok = o.is_correct === true;
+          cls = ok ? ' ok' : ' bad';
+          mark = `<i data-lucide="${ok ? 'check' : 'x'}"></i>`;
+        }
+        return `<span class="sp-quiz-opt${cls}">${mark}<span>${esc(o.text || '—')}</span></span>`;
+      }).join('');
+      const free = a.text_answer
+        ? `<div class="sp-quiz-free">${esc(a.text_answer)}</div>`
+        : (a.selected && a.selected.length ? '' : '<div class="sp-quiz-free muted">Без ответа</div>');
+      const correct = graded && a.correct && a.correct.length && a.is_correct !== true
+        ? `<div class="sp-quiz-correct">Верно: ${a.correct.map(o => esc(o.text)).join(', ')}</div>`
+        : '';
+      const pts = graded && Number(a.max_score) > 0
+        ? `<span class="sp-quiz-pts">${quizNum(a.score)} / ${quizNum(a.max_score)}</span>`
+        : '';
+      return `<div class="sp-quiz-q">
+        <div class="sp-quiz-q-head"><span class="sp-quiz-q-text">${esc(a.text || 'Вопрос удалён')}</span>${pts}</div>
+        ${opts ? `<div class="sp-quiz-opts">${opts}</div>` : ''}
+        ${free}${correct}
+      </div>`;
+    }).join('');
+    return `<details class="sp-quiz-details"><summary>Варианты ответов (${answers.length})</summary>${rows}</details>`;
+  }
+
   function photosHtml() {
     const main = data.photos.photo_path;
     const items = (data.photos.items || []).filter(p => p.photo_path !== main);
@@ -269,6 +339,8 @@
       pane.innerHTML = shortsHtml();
     } else if (activeTab === 'feedbacks') {
       pane.innerHTML = feedbacksHtml();
+    } else if (activeTab === 'quizzes') {
+      pane.innerHTML = quizzesHtml();
     } else if (activeTab === 'photos') {
       pane.innerHTML = photosHtml();
     }
@@ -512,6 +584,7 @@
         ${statCard('book-open', data.entries.total, 'Записей в журнале', 'entries')}
         ${statCard('zap', data.shorts.total, 'Коротких сообщений', 'shorts')}
         ${statCard('message-square-heart', data.feedbacks.total, 'Отзывов', 'feedbacks')}
+        ${statCard('clipboard-list', (data.quizzes && data.quizzes.total) || 0, 'Пройдено тестов', 'quizzes')}
         ${statCard('image', photoCount, 'Фотографий', 'photos')}
         ${statCard('scan-face', data.faces.found, 'Найдено лиц', 'faces')}
       </div>

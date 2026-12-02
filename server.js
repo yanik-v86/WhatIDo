@@ -8242,13 +8242,14 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
     }
     for (const x of (ndata.quizzes || [])) {
       await client.query(
-        'INSERT INTO quizzes (id, title, description, kind, is_published, shuffle_questions, shuffle_options, show_results, max_attempts, time_limit_min, pass_percent, cover_path, allow_anonymous, author_id, created_at, updated_at, deleted_at, purge_at, show_answers, grade_scale_id, access_code, retry_cooldown_min) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,(SELECT id FROM users WHERE id = $14),$15,$16,$17,$18,$19,(SELECT id FROM quiz_grade_scales WHERE id = $20),$21,$22)',
+        'INSERT INTO quizzes (id, title, description, kind, is_published, shuffle_questions, shuffle_options, show_results, max_attempts, time_limit_min, pass_percent, cover_path, allow_anonymous, author_id, created_at, updated_at, deleted_at, purge_at, show_answers, grade_scale_id, access_code, retry_cooldown_min, stats_public) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,(SELECT id FROM users WHERE id = $14),$15,$16,$17,$18,$19,(SELECT id FROM quiz_grade_scales WHERE id = $20),$21,$22,$23)',
         [x.id, x.title, x.description, x.kind, x.is_published === true, x.shuffle_questions === true,
           x.shuffle_options === true, x.show_results !== false, x.max_attempts, x.time_limit_min,
           x.pass_percent, x.cover_path, x.allow_anonymous === true, x.author_id,
           x.created_at || null, x.updated_at || null,
           x.deleted_at || null, x.purge_at || null,
-          x.show_answers !== false, x.grade_scale_id, x.access_code || null, x.retry_cooldown_min || 0]
+          x.show_answers !== false, x.grade_scale_id, x.access_code || null, x.retry_cooldown_min || 0,
+          x.stats_public === true]
       );
     }
     const restoredQuizIds = new Set((ndata.quizzes || []).map(x => x.id));
@@ -15859,7 +15860,15 @@ app.put('/api/quizzes/:id/attempts/:attemptId', requireAuth, async (req, res) =>
 
 app.get('/api/quizzes/:id/stats', requireAuth, async (req, res) => {
   try {
-    const result = await quizStats(pool, reqInt(req.params.id), req.user);
+    const result = await quizStats(pool, reqInt(req.params.id), req.user, {
+      date_from: req.query.date_from,
+      date_to: req.query.date_to,
+      student_id: req.query.student_id,
+      group_id: req.query.group_id,
+      branch_id: req.query.branch_id,
+      module_id: req.query.module_id,
+      tz: await appTimezone(),
+    });
     res.json(result);
   } catch (e) {
     quizError(res, e, 'Не удалось загрузить статистику', 'quiz stats');

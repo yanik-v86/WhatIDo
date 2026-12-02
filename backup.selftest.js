@@ -332,7 +332,7 @@ const quizRestore = normalizeRestoreData({
   quizzes: [
     { id: 1, title: 'Тест', kind: 'test', pass_percent: 150, max_attempts: 0, time_limit_min: -5, retry_cooldown_min: 45, cover_path: '/uploads/cover.jpg', deleted_at: '2026-11-24T07:00:00.000Z', purge_at: '2026-12-24T07:00:00.000Z' },
     { id: 2, kind: 'survey', title: 'Опрос', allow_anonymous: true, retry_cooldown_min: -5 },
-    { id: 3, kind: 'test', title: 'Тест 2', allow_anonymous: true, show_answers: false, grade_scale_id: 5 },
+    { id: 3, kind: 'test', title: 'Тест 2', allow_anonymous: true, show_answers: false, grade_scale_id: 5, stats_public: true },
   ],
   quiz_grade_scales: [
     { id: 5, name: 'Шкала на 15 баллов', description: 'Описание', sort_order: 3, is_shared: true, created_by: 1 },
@@ -372,6 +372,7 @@ ok('quizzes нормализуются: тип/порог/попытки/пут�
   quizRestore.quizzes[1].allow_anonymous === true &&
   quizRestore.quizzes[2].allow_anonymous === true &&
   quizRestore.quizzes[2].show_answers === false &&
+  quizRestore.quizzes[2].stats_public === true &&
   quizRestore.quizzes[2].grade_scale_id === 5 &&
   quizRestore.quiz_grade_scales.length === 1 &&
   quizRestore.quiz_grade_scales[0].sort_order === 3 &&

@@ -1242,6 +1242,7 @@ CREATE TABLE IF NOT EXISTS quizzes (
   pass_percent INT NOT NULL DEFAULT 60,
   cover_path TEXT,
   allow_anonymous BOOLEAN NOT NULL DEFAULT false,
+  stats_public BOOLEAN NOT NULL DEFAULT false,
   access_code VARCHAR(64),
   grade_scale_id INT REFERENCES quiz_grade_scales(id) ON DELETE SET NULL,
   author_id INT REFERENCES users(id) ON DELETE SET NULL,
@@ -1330,6 +1331,7 @@ ALTER TABLE quiz_grade_scales ADD COLUMN IF NOT EXISTS is_shared BOOLEAN NOT NUL
 ALTER TABLE quiz_questions ALTER COLUMN weight SET DEFAULT 0;
 ALTER TABLE quiz_options ALTER COLUMN weight SET DEFAULT 0;
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS allow_anonymous BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS stats_public BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS access_code VARCHAR(64);
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS show_answers BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS retry_cooldown_min INT NOT NULL DEFAULT 0;

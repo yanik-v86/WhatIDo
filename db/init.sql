@@ -953,6 +953,7 @@ CREATE TABLE IF NOT EXISTS quizzes (
   pass_percent INT NOT NULL DEFAULT 60,
   cover_path TEXT,
   allow_anonymous BOOLEAN NOT NULL DEFAULT false,
+  stats_public BOOLEAN NOT NULL DEFAULT false,
   access_code VARCHAR(64),
   grade_scale_id INT REFERENCES quiz_grade_scales(id) ON DELETE SET NULL,
   author_id INT REFERENCES users(id) ON DELETE SET NULL,

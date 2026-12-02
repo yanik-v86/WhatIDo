@@ -901,6 +901,7 @@ function normalizeRestoreData(data) {
     pass_percent: quizInt(x.pass_percent, 0, 100, 60),
     cover_path: optUploadPath(x.cover_path, 300) || null,
     allow_anonymous: x.allow_anonymous === true,
+    stats_public: x.stats_public === true,
     access_code: optText(x.access_code, 64) || null,
     author_id: x.author_id == null ? null : reqInt(x.author_id),
     created_at: optTs(x.created_at),

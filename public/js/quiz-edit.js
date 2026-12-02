@@ -105,6 +105,7 @@
       show_answers: quiz.show_answers !== false,
       grade_scale_id: quiz.grade_scale_id == null ? '' : quiz.grade_scale_id,
       allow_anonymous: quiz.allow_anonymous === true,
+      stats_public: quiz.stats_public === true,
       access_code: quiz.access_code || '',
       max_attempts: quiz.max_attempts == null ? '' : quiz.max_attempts,
       time_limit_min: quiz.time_limit_min || 0,
@@ -150,6 +151,7 @@
       show_answers: q.show_answers,
       grade_scale_id: q.grade_scale_id === '' ? null : q.grade_scale_id,
       allow_anonymous: q.allow_anonymous,
+      stats_public: q.stats_public,
       access_code: q.access_code || '',
       max_attempts: q.max_attempts === '' ? null : q.max_attempts,
       time_limit_min: q.time_limit_min === '' ? 0 : q.time_limit_min,
@@ -416,6 +418,7 @@
     document.getElementById('qeShuffleO').checked = q.shuffle_options;
     document.getElementById('qeShowResults').checked = q.show_results;
     document.getElementById('qeShowAnswers').checked = q.show_answers;
+    document.getElementById('qeStatsPublic').checked = q.stats_public;
     document.getElementById('qeAccessCode').value = q.access_code || '';
     document.getElementById('qeShowAnswersWrap').hidden = q.kind !== 'test';
     document.getElementById('qeGradeWrap').hidden = q.kind !== 'test';
@@ -844,7 +847,7 @@
       state.quiz.access_code = e.target.value;
       markDirty();
     });
-    ['qePublished', 'qeShuffleQ', 'qeShuffleO', 'qeShowResults', 'qeShowAnswers', 'qeAnonymous'].forEach(id => {
+    ['qePublished', 'qeShuffleQ', 'qeShuffleO', 'qeShowResults', 'qeShowAnswers', 'qeStatsPublic', 'qeAnonymous'].forEach(id => {
       document.getElementById(id).addEventListener('change', e => {
         const map = {
           qePublished: 'is_published',
@@ -852,6 +855,7 @@
           qeShuffleO: 'shuffle_options',
           qeShowResults: 'show_results',
           qeShowAnswers: 'show_answers',
+          qeStatsPublic: 'stats_public',
           qeAnonymous: 'allow_anonymous',
         };
         state.quiz[map[id]] = e.target.checked;

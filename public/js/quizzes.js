@@ -56,6 +56,7 @@
     const flags = [];
     flags.push(`<span class="quiz-flag${q.is_published ? ' on' : ''}">${q.is_published ? 'Опубликован' : 'Черновик'}</span>`);
     if (q.allow_anonymous) flags.push('<span class="quiz-flag on">Ссылка</span>');
+    if (q.stats_public && q.is_published) flags.push('<span class="quiz-flag on">Статистика</span>');
     if (q.deleted_at) flags.push('<span class="quiz-flag del">Удалён</span>');
     const attempts = q.kind === 'test'
       ? `Попыток: <b>${q.attempt_count}</b>${q.my_attempt_count ? ` · моих: <b>${q.my_attempt_count}</b>` : ''}`
@@ -70,7 +71,7 @@
       if (q.can_take) actions.push(`<a class="btn-link" href="quiz.html?id=${q.id}">Пройти</a>`);
       if (q.can_edit) actions.push(`<a class="btn-link" href="quiz-edit.html?id=${q.id}">Изменить</a>`);
       if (q.can_edit && q.allow_anonymous && q.is_published) actions.push(`<button type="button" class="btn-link" data-copy-link="${q.id}">Ссылку</button>`);
-      if (q.can_edit) actions.push(`<button type="button" class="btn-link" data-stats="${q.id}">Статистика</button>`);
+      if (q.stats_available) actions.push(`<button type="button" class="btn-link" data-stats="${q.id}">Статистика</button>`);
       if (q.can_edit) actions.push(`<button type="button" class="btn-link danger" data-del="${q.id}">Удалить</button>`);
     }
     return `<article class="quiz-card" data-open="${q.deleted_at ? '' : q.id}">

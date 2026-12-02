@@ -164,7 +164,7 @@ const {
   updateRecord: achUpdateRecord,
   deleteRecord: achDeleteRecord,
 } = require('./lib/achievements');
-const { ensureSidebarItemsTable, listSidebarItems, normalizeSidebarPayload } = require('./lib/sidebar');
+const { ensureSidebarItemsTable, listSidebarItems, normalizeSidebarPayload, normalizeSidebarMarks } = require('./lib/sidebar');
 const { ensureDigestTable, listDigests, createDigest, updateDigest, softDeleteDigest, restoreDigest, deleteDigestPermanent, toggleDigestPin, listDigestImages, addDigestImage, deleteDigestImage, publishDueDigests } = require('./lib/digest');
 const {
   ensureCalendarEventsTable,
@@ -7012,8 +7012,8 @@ app.put('/api/settings', requireAdmin, async (req, res) => {
 });
 
 // --- User settings (персональные настройки пользователя) ---
-const USER_SETTINGS_KEYS = new Set(['feedback_prompt', 'feedback_profile', 'feedback_models', 'feedback_prompts', 'farewell_prompt', 'farewell_profile', 'farewell_prompts']);
-const USER_SETTINGS_LIMITS = { feedback_prompt: 15000, feedback_profile: 100, feedback_models: 16000, feedback_prompts: 320000, farewell_prompt: 15000, farewell_profile: 100, farewell_prompts: 320000 };
+const USER_SETTINGS_KEYS = new Set(['feedback_prompt', 'feedback_profile', 'feedback_models', 'feedback_prompts', 'farewell_prompt', 'farewell_profile', 'farewell_prompts', 'sidebar_marks']);
+const USER_SETTINGS_LIMITS = { feedback_prompt: 15000, feedback_profile: 100, feedback_models: 16000, feedback_prompts: 320000, farewell_prompt: 15000, farewell_profile: 100, farewell_prompts: 320000, sidebar_marks: 8000 };
 
 function normalizeFeedbackModels(value) {
   let arr;
@@ -7114,6 +7114,18 @@ app.put('/api/user-settings', requireAuth, async (req, res) => {
         }
       } else {
         entries.push([key, '']);
+      }
+      continue;
+    }
+    if (key === 'sidebar_marks') {
+      if (!value) {
+        entries.push([key, '']);
+      } else {
+        try {
+          entries.push([key, normalizeSidebarMarks(value)]);
+        } catch (e) {
+          return res.status(400).json({ error: e.message || 'Некорректный список меток' });
+        }
       }
       continue;
     }

@@ -131,6 +131,19 @@ body {
     color: #a78bfa;
 }
 
+.sidebar nav a .nav-dot {
+    background: #2b3342;
+}
+
+.sidebar nav a:hover .nav-dot {
+    background: #3d4657;
+}
+
+.sidebar nav a .nav-dot.on {
+    background: currentColor;
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, .05);
+}
+
 .user-box .user-avatar {
     background: rgba(139, 92, 246, .15);
     color: #c4b5fd;

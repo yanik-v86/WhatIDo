@@ -2,6 +2,9 @@ const API = location.origin;
 let token = sessionStorage.getItem('authToken');
 let currentUser = null;
 let sidebarConfig = null;
+let sidebarMarks = new Set();
+let sidebarMarksChain = Promise.resolve();
+let sidebarMarksFailNotified = false;
 function hdr() { return { 'X-Auth-Token': token }; }
 function hdrJson() { return { 'Content-Type': 'application/json', 'X-Auth-Token': token }; }
 function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
@@ -37,8 +40,7 @@ async function checkAuth() {
     const res = await fetch(`${API}/api/auth/me`, { headers: hdr() });
     if (!res.ok) { cleanupSession(); return false; }
     currentUser = await res.json();
-    await initDateTime();
-    await loadSidebarConfig();
+    await Promise.all([initDateTime(), loadSidebarConfig(), loadSidebarMarks()]);
     return true;
   } catch { cleanupSession(); return false; }
 }
@@ -60,6 +62,101 @@ async function loadSidebarConfig() {
     sidebarConfig = Array.isArray(data.items) ? data.items : null;
   } catch { sidebarConfig = null; }
 }
+
+function sidebarMarksCacheKey() {
+  if (!currentUser) return '';
+  const who = currentUser.id != null ? String(currentUser.id) : (currentUser.username || '');
+  return who ? `whatido:sidebar-marks:${who}` : '';
+}
+
+function readSidebarMarksCache() {
+  const key = sidebarMarksCacheKey();
+  if (!key) return [];
+  try {
+    const list = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(list) ? list : [];
+  } catch { return []; }
+}
+
+function writeSidebarMarksCache() {
+  const key = sidebarMarksCacheKey();
+  if (!key) return;
+  try { localStorage.setItem(key, JSON.stringify([...sidebarMarks])); } catch {}
+}
+
+function parseSidebarMarks(raw) {
+  let list = raw;
+  if (typeof list === 'string') {
+    try { list = JSON.parse(list || '[]'); } catch { list = []; }
+  }
+  return Array.isArray(list) ? new Set(list.map(String)) : new Set();
+}
+
+async function loadSidebarMarks() {
+  sidebarMarks = parseSidebarMarks(readSidebarMarksCache());
+  try {
+    const res = await fetch(`${API}/api/user-settings`, { headers: hdr() });
+    if (!res.ok) return;
+    const data = await res.json();
+    const marks = data && data.settings ? data.settings.sidebar_marks : null;
+    sidebarMarks = parseSidebarMarks(marks);
+    writeSidebarMarksCache();
+    refreshSidebarDots();
+  } catch {}
+}
+
+function refreshSidebarDots() {
+  document.querySelectorAll('.nav-dot[data-mark]').forEach(el => {
+    const on = sidebarMarks.has(el.dataset.mark);
+    el.classList.toggle('on', on);
+    el.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+
+function postSidebarMarks(snapshot) {
+  return fetch(`${API}/api/user-settings`, {
+    method: 'PUT',
+    headers: hdrJson(),
+    body: JSON.stringify({ settings: { sidebar_marks: snapshot } }),
+    keepalive: true
+  }).then(res => { if (!res.ok) throw new Error('save failed'); });
+}
+
+function queueSidebarMarksSave() {
+  const snapshot = JSON.stringify([...sidebarMarks]);
+  const run = () => postSidebarMarks(snapshot);
+  const next = sidebarMarksChain.then(run, run);
+  sidebarMarksChain = next.catch(() => {});
+  return next.catch(async () => {
+    if (sidebarMarksFailNotified) return;
+    sidebarMarksFailNotified = true;
+    try {
+      showToast('Не удалось сохранить метки');
+      await loadSidebarMarks();
+      refreshSidebarDots();
+    } finally {
+      setTimeout(() => { sidebarMarksFailNotified = false; }, 3000);
+    }
+  });
+}
+
+function toggleSidebarMark(el) {
+  const page = el.dataset.mark;
+  if (!page) return;
+  const on = !sidebarMarks.has(page);
+  if (on) sidebarMarks.add(page); else sidebarMarks.delete(page);
+  el.classList.toggle('on', on);
+  el.setAttribute('aria-pressed', on ? 'true' : 'false');
+  writeSidebarMarksCache();
+  queueSidebarMarksSave();
+}
+
+window.addEventListener('storage', e => {
+  const key = sidebarMarksCacheKey();
+  if (!key || e.key !== key || !e.newValue) return;
+  sidebarMarks = parseSidebarMarks(e.newValue);
+  refreshSidebarDots();
+});
 
 async function requireAdminPage() {
   if (!(await checkAuth())) return false;
@@ -133,9 +230,14 @@ function buildSidebar(active) {
     const adminOnly = n.section === 'admin' || n.tutorVisible === false;
     const badgeHtml = n.badge ? `<span class="sidebar-badge" id="sidebarNotifyBadge" ${notifyUnread > 0 ? '' : 'hidden'}>${notifyUnread > 99 ? '99+' : notifyUnread}</span>` : '';
     const chatBadgeHtml = n.chatBadge ? `<span class="sidebar-badge" id="sidebarChatBadge" ${chatUnread > 0 ? '' : 'hidden'}>${chatUnread > 99 ? '99+' : chatUnread}</span>` : '';
+    const marked = sidebarMarks.has(n.page);
+    const pageAttr = esc(String(n.page || '')).replace(/"/g, '&quot;');
+    const labelAttr = esc(String(n.label || '')).replace(/"/g, '&quot;');
+    const markHtml = `<span class="nav-dot${marked ? ' on' : ''}" role="button" tabindex="0" data-mark="${pageAttr}" aria-pressed="${marked ? 'true' : 'false'}" aria-label="Метка внимания: ${labelAttr}" title="Метка внимания"></span>`;
     return `<a href="${n.page}.html" data-nav="${n.page}" class="${isAct ? 'active' : ''} ${isAdmin() && adminOnly ? 'nav-admin-only' : ''}" title="${n.label}${isAdmin() && adminOnly ? ' (только администратор)' : ''}">
       <i data-lucide="${n.icon}"></i>
       <span class="nav-text">${n.label}</span>
+      ${markHtml}
       ${badgeHtml}
       ${chatBadgeHtml}
     </a>`;
@@ -1220,10 +1322,20 @@ function renderPager(el, page, totalPages, onPage) {
 }
 
 document.addEventListener('click', e => {
+  const markEl = e.target.closest('[data-mark]');
+  if (markEl) { e.preventDefault(); e.stopPropagation(); toggleSidebarMark(markEl); return; }
   const themeBtn = e.target.closest('[data-theme-toggle]');
   if (themeBtn) { e.preventDefault(); if (window.WhatIDoTheme) WhatIDoTheme.next(); return; }
   const imgEl = e.target.closest('[data-img]');
   if (imgEl) { e.preventDefault(); showImg(imgEl.dataset.img); return; }
   const out = e.target.closest('[data-action="logout"]');
   if (out) { e.preventDefault(); doLogout(); }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const markEl = e.target.closest('[data-mark]');
+  if (!markEl) return;
+  e.preventDefault();
+  toggleSidebarMark(markEl);
 });

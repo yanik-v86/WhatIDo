@@ -41,36 +41,45 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 .sidebar-badge{min-width:18px;height:18px;padding:0 6px;border-radius:999px;background:#ef4444;color:#fff;font-size:.65rem;font-weight:700;line-height:18px;text-align:center;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;margin-left:auto;box-shadow:0 1px 3px rgba(239,68,68,.35)}
 .sidebar-badge[hidden]{display:none}
 
-.sidebar nav a[data-nav=dashboard] svg{color:#6366f1}
-.sidebar nav a[data-nav=journal] svg{color:#0ea5e9}
-.sidebar nav a[data-nav=lessons] svg{color:#f97316}
-.sidebar nav a[data-nav=notifications] svg{color:#f59e0b}
-.sidebar nav a[data-nav=students] svg{color:#14b8a6}
-.sidebar nav a[data-nav=groups] svg{color:#8b5cf6}
-.sidebar nav a[data-nav=feedback] svg{color:#f43f5e}
-.sidebar nav a[data-nav=shorts] svg{color:#eab308}
-.sidebar nav a[data-nav=chat] svg{color:#22c55e}
-.sidebar nav a[data-nav=files] svg{color:#f59e0b}
-.sidebar nav a[data-nav=photos] svg{color:#0891b2}
-.sidebar nav a[data-nav=links] svg{color:#06b6d4}
-.sidebar nav a[data-nav=trash] svg{color:#ef4444}
-.sidebar nav a[data-nav=modules] svg{color:#3b82f6}
-.sidebar nav a[data-nav=branches] svg{color:#10b981}
-.sidebar nav a[data-nav=users] svg{color:#ec4899}
-.sidebar nav a[data-nav=worker] svg{color:#a855f7}
-.sidebar nav a[data-nav=audit] svg{color:#64748b}
-.sidebar nav a[data-nav=bans] svg{color:#dc2626}
-.sidebar nav a[data-nav=settings] svg{color:#475569}
+.sidebar nav a[data-nav=dashboard]{--nav-ink:#6366f1}
 .sidebar nav a[data-nav=profile]{--nav-ink:#d946ef}
+.sidebar nav a[data-nav=journal]{--nav-ink:#0ea5e9}
 .sidebar nav a[data-nav=calendar]{--nav-ink:#1d4ed8}
 .sidebar nav a[data-nav=quizzes]{--nav-ink:#7c3aed}
+.sidebar nav a[data-nav=lessons]{--nav-ink:#f97316}
 .sidebar nav a[data-nav=postlesson]{--nav-ink:#15803d}
+.sidebar nav a[data-nav=students]{--nav-ink:#14b8a6}
+.sidebar nav a[data-nav=groups]{--nav-ink:#8b5cf6}
+.sidebar nav a[data-nav=feedback]{--nav-ink:#f43f5e}
+.sidebar nav a[data-nav=shorts]{--nav-ink:#eab308}
 .sidebar nav a[data-nav=digest]{--nav-ink:#b45309}
-.sidebar nav a[data-nav=notes]{--nav-ink:#ca8a04}
-.sidebar nav a[data-nav=docs]{--nav-ink:#0f766e}
+.sidebar nav a[data-nav=chat]{--nav-ink:#22c55e}
+.sidebar nav a[data-nav=notifications]{--nav-ink:#f59e0b}
+.sidebar nav a[data-nav=photos]{--nav-ink:#0891b2}
+.sidebar nav a[data-nav=files]{--nav-ink:#f59e0b}
+.sidebar nav a[data-nav=links]{--nav-ink:#06b6d4}
 .sidebar nav a[data-nav=bookmarks]{--nav-ink:#4f46e5}
-.sidebar nav a:is([data-nav=profile],[data-nav=calendar],[data-nav=quizzes],[data-nav=postlesson],[data-nav=digest],[data-nav=notes],[data-nav=docs],[data-nav=bookmarks]) svg{color:var(--nav-ink)}
+.sidebar nav a[data-nav=docs]{--nav-ink:#0f766e}
+.sidebar nav a[data-nav=trash]{--nav-ink:#ef4444}
+.sidebar nav a[data-nav=notes]{--nav-ink:#ca8a04}
+.sidebar nav a[data-nav=settings]{--nav-ink:#475569}
+.sidebar nav a[data-nav=modules]{--nav-ink:#3b82f6}
+.sidebar nav a[data-nav=users]{--nav-ink:#ec4899}
+.sidebar nav a[data-nav=branches]{--nav-ink:#10b981}
+.sidebar nav a[data-nav=audit]{--nav-ink:#64748b}
+.sidebar nav a[data-nav=worker]{--nav-ink:#a855f7}
+.sidebar nav a[data-nav=faces]{--nav-ink:#0d9488}
+.sidebar nav a[data-nav=apikeys]{--nav-ink:#ea580c}
+.sidebar nav a[data-nav=bans]{--nav-ink:#dc2626}
+.sidebar nav a[data-nav=sidebar]{--nav-ink:#7e22ce}
+.sidebar nav a svg{color:var(--nav-ink,var(--muted))}
 .sidebar nav a.active svg{color:var(--accent)}
+.sidebar nav a .nav-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;border:0;padding:0;background:#d4d4d8;color:var(--nav-ink,var(--accent));cursor:pointer;position:relative;transition:background .14s ease,transform .14s ease}
+.sidebar nav a .nav-dot::after{content:'';position:absolute;inset:-6px;border-radius:50%}
+.sidebar nav a:hover .nav-dot{background:#a1a1aa;transform:scale(1.1)}
+.sidebar nav a .nav-dot.on{background:currentColor;box-shadow:0 0 0 3px rgba(0,0,0,.06);transform:none}
+.sidebar nav a.active .nav-dot{color:var(--accent)}
+.sidebar nav a .nav-dot:focus-visible{outline:2px solid currentColor;outline-offset:3px}
 
 .sidebar .bottom{padding:10px 10px 12px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;flex-shrink:0;background:var(--card)}
 .sidebar .bottom-actions{display:flex;flex-direction:column;gap:1px}

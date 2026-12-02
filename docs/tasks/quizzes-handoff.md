@@ -287,7 +287,7 @@ quiz_attempt_answers
 - SSE `quizzes_changed` слушает только список (`public/js/quizzes.js`); конструктор и страница прохождения обновляются при загрузке.
 - `public/js/quiz.js` при загрузке подхватывает `current_attempt` и продолжает попытку; `beforeunload` предупреждает, если попытка начата и не отправлена. «Начать заново» вызывает `POST .../attempts/restart`.
 - `public/js/quiz-edit.js` держит drag&drop на нативных HTML5-событиях (`dragstart`/`dragover`/`drop`) с ручками `⠿`; подписи медиа сохраняются по `change` без перерисовки; анонимная ссылка скрыта, пока опрос не сохранён/не опубликован.
-- Перемешивание (`shuffle_questions`/`shuffle_options`) выполняется на клиенте при загрузке, чтобы сервер не хранил порядок конкретной попытки.
+- Перемешивание (`shuffle_questions`/`shuffle_options`) выполняется на клиенте при загрузке, чтобы сервер не хранил порядок конкретной попытки: `shuffle()` в `public/js/quiz.js` и `prepareQuestions()` в `public/js/quiz-public.js` (`init`/`start`).
 
 ---
 

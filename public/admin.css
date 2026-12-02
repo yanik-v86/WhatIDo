@@ -1500,3 +1500,14 @@ body.report-card-open .report-fields{display:flex}
   margin-left: 6px;
   vertical-align: middle;
 }
+
+/* --- Markdown в тестах и опросах --- */
+.qz-desc p, .qz-q-desc p, .qp-desc p { margin: 0 0 6px; }
+.qz-desc p:last-child, .qz-q-desc p:last-child, .qp-desc p:last-child { margin-bottom: 0; }
+.qz-desc ul, .qz-desc ol, .qz-q-desc ul, .qz-q-desc ol, .qp-desc ul, .qp-desc ol { margin: 4px 0 6px; padding-left: 20px; }
+.qz-desc code, .qz-q-desc code, .qp-desc code { font-family: ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size: .92em; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 1px 4px; }
+.qz-desc pre, .qz-q-desc pre, .qp-desc pre { margin: 6px 0; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; overflow-x: auto; }
+.qz-desc pre code, .qz-q-desc pre code, .qp-desc pre code { background: none; border: 0; padding: 0; }
+.qz-desc blockquote, .qz-q-desc blockquote, .qp-desc blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid var(--border); }
+.qz-desc table, .qz-q-desc table, .qp-desc table { border-collapse: collapse; margin: 6px 0; }
+.qz-desc th, .qz-desc td, .qz-q-desc th, .qz-q-desc td, .qp-desc th, .qp-desc td { border: 1px solid var(--border); padding: 4px 8px; }

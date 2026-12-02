@@ -65,6 +65,13 @@
     return esc(text);
   }
 
+  function renderMdInline(text) {
+    if (typeof WhatIDoMD !== 'undefined' && WhatIDoMD && typeof WhatIDoMD.inline === 'function') {
+      return WhatIDoMD.inline(String(text || ''));
+    }
+    return esc(text);
+  }
+
   function renderHead() {
     const q = state.quiz;
     const parts = [
@@ -156,14 +163,14 @@
       body = `<select class="settings-input qz-answer" data-q="${q.id}">
         <option value="">— выберите —</option>
         ${opts.map(o => `<option value="${o.id}"${chosen.has(Number(o.id)) ? ' selected' : ''}>${esc(o.text)}</option>`).join('')}
-      </select>${opts.map(o => o.description ? `<div class="qz-opt-desc" style="margin-top:6px">${esc(o.text)} — ${esc(o.description)}</div>` : '').join('')}`;
+      </select>${opts.map(o => o.description ? `<div class="qz-opt-desc" style="margin-top:6px">${esc(o.text)} — ${renderMdInline(o.description)}</div>` : '').join('')}`;
     } else {
       const items = opts.map(o => {
         const checked = chosen.has(Number(o.id)) ? ' checked' : '';
         const input = q.kind === 'multiple'
           ? `<input type="checkbox" data-q="${q.id}" data-opt="${o.id}"${checked}>`
           : `<input type="radio" name="q${q.id}" data-q="${q.id}" data-opt="${o.id}"${checked}>`;
-        return `<label class="qz-opt">${input}<span class="qz-opt-text">${esc(o.text)}${o.description ? `<div class="qz-opt-desc">${esc(o.description)}</div>` : ''}${assetsHtml(o.assets)}</span></label>`;
+        return `<label class="qz-opt">${input}<span class="qz-opt-text">${esc(o.text)}${o.description ? `<div class="qz-opt-desc">${renderMdInline(o.description)}</div>` : ''}${assetsHtml(o.assets)}</span></label>`;
       }).join('');
       body = `<div class="qz-opts${q.options_inline ? ' inline' : ''}">${items}</div>`;
     }
@@ -171,7 +178,7 @@
       <div class="qz-q-head"><span class="qz-q-num">${index + 1}</span>
         <span class="qz-q-text">${esc(q.text)}</span>
       </div>
-      ${q.description ? `<div class="qz-q-desc">${esc(q.description)}</div>` : ''}
+      ${q.description ? `<div class="qz-q-desc">${renderMd(q.description)}</div>` : ''}
       ${assetsHtml(q.assets)}
       <div style="margin-top:8px">${body}</div>
     </section>`;

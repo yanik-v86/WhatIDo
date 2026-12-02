@@ -955,6 +955,7 @@ CREATE TABLE IF NOT EXISTS quizzes (
   allow_anonymous BOOLEAN NOT NULL DEFAULT false,
   stats_public BOOLEAN NOT NULL DEFAULT false,
   access_code VARCHAR(64),
+  public_token VARCHAR(32),
   grade_scale_id INT REFERENCES quiz_grade_scales(id) ON DELETE SET NULL,
   author_id INT REFERENCES users(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -975,6 +976,7 @@ CREATE TABLE IF NOT EXISTS quiz_questions (
   required BOOLEAN NOT NULL DEFAULT true,
   min_length INT NOT NULL DEFAULT 0,
   options_inline BOOLEAN NOT NULL DEFAULT false,
+  no_shuffle BOOLEAN NOT NULL DEFAULT false,
   text_match VARCHAR(16) NOT NULL DEFAULT 'exact',
   accepted_answers TEXT[] NOT NULL DEFAULT '{}',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -1039,6 +1041,7 @@ CREATE TABLE IF NOT EXISTS quiz_attempt_answers (
   max_score NUMERIC(8,2) NOT NULL DEFAULT 0
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_quizzes_public_token ON quizzes(public_token);
 CREATE INDEX IF NOT EXISTS idx_quizzes_author ON quizzes(author_id);
 CREATE INDEX IF NOT EXISTS idx_quizzes_kind ON quizzes(kind, is_published);
 CREATE INDEX IF NOT EXISTS idx_quizzes_purge ON quizzes(purge_at) WHERE purge_at IS NOT NULL;

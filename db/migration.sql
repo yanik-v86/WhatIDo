@@ -1244,6 +1244,7 @@ CREATE TABLE IF NOT EXISTS quizzes (
   allow_anonymous BOOLEAN NOT NULL DEFAULT false,
   stats_public BOOLEAN NOT NULL DEFAULT false,
   access_code VARCHAR(64),
+  public_token VARCHAR(32),
   grade_scale_id INT REFERENCES quiz_grade_scales(id) ON DELETE SET NULL,
   author_id INT REFERENCES users(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -1264,6 +1265,7 @@ CREATE TABLE IF NOT EXISTS quiz_questions (
   required BOOLEAN NOT NULL DEFAULT true,
   min_length INT NOT NULL DEFAULT 0,
   options_inline BOOLEAN NOT NULL DEFAULT false,
+  no_shuffle BOOLEAN NOT NULL DEFAULT false,
   text_match VARCHAR(16) NOT NULL DEFAULT 'exact',
   accepted_answers TEXT[] NOT NULL DEFAULT '{}',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -1333,6 +1335,9 @@ ALTER TABLE quiz_options ALTER COLUMN weight SET DEFAULT 0;
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS allow_anonymous BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS stats_public BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS access_code VARCHAR(64);
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS public_token VARCHAR(32);
+UPDATE quizzes SET public_token = md5(random()::text || clock_timestamp()::text || id::text) WHERE public_token IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_quizzes_public_token ON quizzes(public_token);
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS show_answers BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS retry_cooldown_min INT NOT NULL DEFAULT 0;
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS grade_scale_id INT REFERENCES quiz_grade_scales(id) ON DELETE SET NULL;
@@ -1340,6 +1345,7 @@ ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS text_match VARCHAR(16) NOT N
 ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS accepted_answers TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS min_length INT NOT NULL DEFAULT 0;
 ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS options_inline BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS no_shuffle BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE quiz_attempts ADD COLUMN IF NOT EXISTS anon_token TEXT;
 ALTER TABLE quiz_attempts ADD COLUMN IF NOT EXISTS guest_name TEXT;
 ALTER TABLE quiz_attempt_answers ADD COLUMN IF NOT EXISTS answer_id INT;

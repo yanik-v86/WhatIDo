@@ -825,7 +825,11 @@
     state.quiz.my_attempts = data.my_attempts || [];
     state.quizAssets = data.quiz_assets || [];
     state.questions = (data.questions || []).map(q => ({ ...q }));
-    if (state.quiz.shuffle_questions && !prevAttempt) state.questions = shuffle(state.questions);
+    if (state.quiz.shuffle_questions && !prevAttempt) {
+      const pinned = state.questions.filter(q => q.no_shuffle);
+      const rest = state.questions.filter(q => !q.no_shuffle);
+      state.questions = pinned.concat(shuffle(rest));
+    }
     if (state.quiz.shuffle_options) {
       state.questions = state.questions.map(q => ({ ...q, options: shuffle(q.options || []) }));
     }

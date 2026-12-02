@@ -330,7 +330,7 @@ ok('quizzes входят в бэкап и sequences',
 const quizRestore = normalizeRestoreData({
   ...base,
   quizzes: [
-    { id: 1, title: 'Тест', kind: 'test', pass_percent: 150, max_attempts: 0, time_limit_min: -5, retry_cooldown_min: 45, cover_path: '/uploads/cover.jpg', deleted_at: '2026-11-24T07:00:00.000Z', purge_at: '2026-12-24T07:00:00.000Z' },
+    { id: 1, title: 'Тест', kind: 'test', pass_percent: 150, max_attempts: 0, time_limit_min: -5, retry_cooldown_min: 45, cover_path: '/uploads/cover.jpg', public_token: '0123456789abcdef0123456789abcdef', deleted_at: '2026-11-24T07:00:00.000Z', purge_at: '2026-12-24T07:00:00.000Z' },
     { id: 2, kind: 'survey', title: 'Опрос', allow_anonymous: true, retry_cooldown_min: -5 },
     { id: 3, kind: 'test', title: 'Тест 2', allow_anonymous: true, show_answers: false, grade_scale_id: 5, stats_public: true },
   ],
@@ -347,7 +347,7 @@ const quizRestore = normalizeRestoreData({
     { id: 1, quiz_id: 1, kind: 'multiple', text: 'Вопрос', weight: 2, partial_credit: true },
     { id: 2, quiz_id: 1, kind: 'nope', text: 'Вопрос 2' },
     { id: 3, quiz_id: 1, kind: 'text', text: 'Вопрос 3', text_match: 'contains', accepted_answers: [' 4 ', 'четыре', '4', 5] },
-    { id: 4, quiz_id: 1, kind: 'line', text: 'Вопрос 4', min_length: 3, options_inline: true },
+    { id: 4, quiz_id: 1, kind: 'line', text: 'Вопрос 4', min_length: 3, options_inline: true, no_shuffle: true },
     { id: 5, quiz_id: 1, kind: 'single', text: 'Вопрос 5', min_length: 9999, options_inline: false },
   ],
   quiz_options: [
@@ -366,6 +366,8 @@ ok('quizzes нормализуются: тип/порог/попытки/пут�
   quizRestore.quizzes[0].max_attempts === 1 &&
   quizRestore.quizzes[0].time_limit_min === 0 &&
   quizRestore.quizzes[0].retry_cooldown_min === 45 &&
+  quizRestore.quizzes[0].public_token === '0123456789abcdef0123456789abcdef' &&
+  /^[a-f0-9]{32}$/.test(quizRestore.quizzes[1].public_token) &&
   quizRestore.quizzes[1].retry_cooldown_min === 0 &&
   quizRestore.quizzes[0].deleted_at === '2026-11-24T07:00:00.000Z' &&
   quizRestore.quizzes[1].kind === 'survey' &&
@@ -387,6 +389,7 @@ ok('quizzes нормализуются: тип/порог/попытки/пут�
   quizRestore.quiz_questions[2].accepted_answers.length === 2 &&
   quizRestore.quiz_questions[3].min_length === 3 &&
   quizRestore.quiz_questions[3].options_inline === true &&
+  quizRestore.quiz_questions[3].no_shuffle === true &&
   quizRestore.quiz_questions[4].min_length === 2000 &&
   quizRestore.quiz_options.length === 1 &&
   quizRestore.quiz_options[0].weight === 0.5 &&

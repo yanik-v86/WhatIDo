@@ -122,15 +122,16 @@
 
   function introHtml() {
     const q = state.quiz;
+    const isTest = q.kind === 'test';
     return `<div class="qp-card">
       ${q.cover_path ? `<img class="qp-cover" src="${at(thumb(q.cover_path))}" data-img="${at(API + q.cover_path)}" alt="Обложка">` : ''}
-      <div class="qp-title">${esc2(q.title || 'Опрос')}</div>
-      <div class="qp-sub"><span>Вопросов: ${state.questions.length}</span>${q.time_limit_min ? `<span>Время: ${q.time_limit_min} мин</span>` : ''}</div>
+      <div class="qp-title">${esc2(q.title || (isTest ? 'Тест' : 'Опрос'))}</div>
+      <div class="qp-sub"><span>Вопросов: ${state.questions.length}</span>${q.time_limit_min ? `<span>Время: ${q.time_limit_min} мин</span>` : ''}${isTest ? `<span>${q.show_results === false ? 'Результат виден автору' : 'Результат после отправки'}</span>` : ''}</div>
       ${q.description ? `<div class="qp-desc">${renderMd(q.description)}</div>` : ''}
       ${assetsHtml(state.quizAssets)}
       <div class="qp-actions">
         <button type="button" class="btn-primary" data-act="start">Начать</button>
-        <span class="qp-hint">Ответы сохраняются без имени и входа в систему.</span>
+        <span class="qp-hint">${isTest ? 'Вход в систему не нужен.' : 'Ответы сохраняются без имени и входа в систему.'}</span>
       </div>
     </div>`;
   }
@@ -206,10 +207,18 @@
     const btn = document.querySelector('[data-act="start"]');
     if (btn) btn.disabled = true;
     try {
-      const res = await fetch(API + '/api/public-quizzes/' + quizId + '/attempts', { method: 'POST' });
+      const res = await fetch(API + '/api/public-quizzes/' + quizId + '/attempts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Не удалось начать');
-      state.attempt = { id: data.attempt.id, started_at: data.attempt.started_at, anon_token: data.attempt.anon_token };
+      state.attempt = {
+        id: data.attempt.id,
+        started_at: data.attempt.started_at,
+        anon_token: data.attempt.anon_token,
+      };
       if (data.quiz) {
         state.quiz = data.quiz.quiz || state.quiz;
         state.questions = data.quiz.questions || state.questions;
@@ -221,6 +230,44 @@
       toast(e.message, true);
       if (btn) btn.disabled = false;
     }
+  }
+
+  function renderDone(data) {
+    const isTest = state.quiz && state.quiz.kind === 'test';
+    const result = data && data.result ? data.result : null;
+    const score = result ? `${result.score} / ${result.max_score} (${result.percent}%)` : '';
+    const passText = result && result.passed === true ? 'Тест сдан' : (result && result.passed === false ? 'Тест не сдан' : '');
+    const grade = result && result.grade ? result.grade : null;
+    const gradeHtml = grade
+      ? `<div class="qp-grade">${grade.image_path ? `<img src="${at(thumb(grade.image_path))}" data-img="${at(API + grade.image_path)}" alt="">` : ''}<div class="qp-grade-label">${esc2(grade.label || '')}</div></div>`
+      : '';
+    const hiddenAnswers = !!(result && result.answers_hidden);
+    const details = result && Array.isArray(result.questions) && result.questions.length
+      ? `<div class="qp-result">${result.questions.map(q => {
+          const ok = q.is_correct === true;
+          const bad = q.is_correct === false;
+          return `<div class="qp-result-item ${ok ? 'ok' : (bad ? 'bad' : '')}">
+            <div class="qp-result-q">${esc2(q.text || '')}</div>
+            <div class="qp-result-a">${ok ? 'Верно' : (bad ? 'Неверно' : 'Ответ сохранён')}${q.max_score ? ` · ${q.score} / ${q.max_score}` : ''}</div>
+          </div>`;
+        }).join('')}</div>`
+      : '';
+    let hint = 'Ответы сохранены.';
+    if (isTest) {
+      if (!result) hint = 'Ответы сохранены. Подробный результат автор скрыл.';
+      else if (hiddenAnswers) hint = 'Ответы сохранены. Автор скрыл разбор ответов.';
+    }
+    document.getElementById('qpBody').innerHTML = `<div class="qp-card qp-done">
+      <div class="qp-done-ic">${isTest && result && result.passed === false ? '•' : '✓'}</div>
+      <div class="qp-title">${isTest ? 'Тест завершён' : 'Спасибо!'}</div>
+      ${isTest && score ? `<p style="margin-top:8px;font-size:1rem"><b>${esc2(score)}</b>${passText ? ` · ${esc2(passText)}` : ''}</p>` : ''}
+      ${gradeHtml}
+      <p class="qp-hint" style="margin-top:8px">${esc2(hint)}</p>
+      ${details}
+      <div class="qp-actions" style="justify-content:center">
+        <button type="button" class="btn-primary ghost" data-act="again">Пройти ещё раз</button>
+      </div>
+    </div>`;
   }
 
   async function submit(auto) {
@@ -260,14 +307,7 @@
       if (!res.ok) throw new Error(data.error || 'Не удалось отправить ответы');
       stopTimer();
       state.done = true;
-      document.getElementById('qpBody').innerHTML = `<div class="qp-card qp-done">
-        <div class="qp-done-ic">✓</div>
-        <div class="qp-title">Спасибо!</div>
-        <p class="qp-hint" style="margin-top:8px">Ответы сохранены.</p>
-        <div class="qp-actions" style="justify-content:center">
-          <button type="button" class="btn-primary ghost" data-act="again">Пройти ещё раз</button>
-        </div>
-      </div>`;
+      renderDone(data);
     } catch (e) {
       toast(e.message, true);
       if (btn) btn.disabled = false;
@@ -332,18 +372,21 @@
 
   async function init() {
     if (!Number.isInteger(quizId) || quizId < 1) {
-      document.getElementById('qpBody').innerHTML = '<div class="qp-error">Неверная ссылка на опрос</div>';
+      document.getElementById('qpBody').innerHTML = '<div class="qp-error">Неверная ссылка</div>';
       return;
     }
     bind();
     try {
       const res = await fetch(API + '/api/public-quizzes/' + quizId);
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Опрос не найден');
+      if (!res.ok) throw new Error(data.error || 'Тест не найден');
       state.quiz = data.quiz;
       state.questions = data.questions || [];
       state.quizAssets = data.quiz_assets || [];
-      document.title = (state.quiz.title || 'Опрос') + ' — опрос';
+      const kindLabel = state.quiz.kind === 'survey' ? 'Опрос' : 'Тест';
+      document.title = (state.quiz.title || kindLabel) + ' — ' + kindLabel.toLowerCase();
+      const brand = document.getElementById('qpBrand');
+      if (brand) brand.textContent = kindLabel;
       render();
     } catch (e) {
       document.getElementById('qpBody').innerHTML = `<div class="qp-error">${esc2(e.message)}</div>`;

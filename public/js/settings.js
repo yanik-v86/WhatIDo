@@ -1,6 +1,6 @@
-const DIRTY_FIELDS = ['systemName', 'timezone', 'timeFormat', 'calWeekStart', 'calDayStart', 'calDayEnd', 'spamInterval', 'footerLeft', 'footerRight', 'aiPrompt', 'aiAutoCheck', 'lessonAiPrompt', 'lessonAiEnabled', 'notesAiEnabled', 'shareShowMessage', 'shareShowDate', 'shareShowNames', 'shareShowPhotos', 'cookieNoticeText', 'photoResolution', 'photoQuality', 'photoEngine', 'camEnabled', 'photoAiFaceMode', 'photoAiFaceModel', 'photoAiDevicePref', 'trashPurgeDays', 'notifyEnabled', 'notifyRetentionDays', 'imgbbUrl', 'imgbbKey', 'facesBrokenScanEnabled', 'facesBrokenScanInterval'];
+const DIRTY_FIELDS = ['systemName', 'timezone', 'timeFormat', 'calWeekStart', 'calDayStart', 'calDayEnd', 'spamInterval', 'footerLeft', 'footerRight', 'aiPrompt', 'aiAutoCheck', 'lessonAiPrompt', 'lessonAiEnabled', 'notesAiEnabled', 'quizAiEnabled', 'shareShowMessage', 'shareShowDate', 'shareShowNames', 'shareShowPhotos', 'cookieNoticeText', 'photoResolution', 'photoQuality', 'photoEngine', 'camEnabled', 'photoAiFaceMode', 'photoAiFaceModel', 'photoAiDevicePref', 'trashPurgeDays', 'notifyEnabled', 'notifyRetentionDays', 'imgbbUrl', 'imgbbKey', 'facesBrokenScanEnabled', 'facesBrokenScanInterval'];
 const NOTIFY_IDS = [];
-const SECTION_IDS = ['sec-system', 'sec-stack', 'sec-brand', 'sec-datetime', 'sec-calendar', 'sec-antispam', 'sec-share', 'sec-ai', 'sec-lesson-ai', 'sec-notes-ai', 'sec-achievements', 'sec-tls', 'sec-backup', 'sec-trash', 'sec-form', 'sec-notify', 'sec-photo', 'sec-photo-ai', 'sec-external-services', 'sec-bans', 'sec-face-broken'];
+const SECTION_IDS = ['sec-system', 'sec-stack', 'sec-brand', 'sec-datetime', 'sec-calendar', 'sec-antispam', 'sec-share', 'sec-ai', 'sec-lesson-ai', 'sec-notes-ai', 'sec-quiz-ai', 'sec-achievements', 'sec-tls', 'sec-backup', 'sec-trash', 'sec-form', 'sec-notify', 'sec-photo', 'sec-photo-ai', 'sec-external-services', 'sec-bans', 'sec-face-broken'];
 const SPAM_MAX = 10080;
 const BAN_REASONS = {
   'honeypot': 'Антиспам-поле',
@@ -312,6 +312,7 @@ async function loadSettings() {
   document.getElementById('lessonAiEnabled').checked = s.lesson_ai_enabled !== 'false';
   document.getElementById('lessonAiPrompt').value = s.lesson_ai_prompt || '';
   document.getElementById('notesAiEnabled').checked = s.notes_ai_enabled !== 'false';
+  document.getElementById('quizAiEnabled').checked = s.quiz_ai_enabled !== 'false';
   const fe = document.getElementById('faceIdEnabled');
   const fsu = document.getElementById('faceScanOnUpload');
   const fth = document.getElementById('faceIdThreshold');
@@ -956,6 +957,7 @@ async function saveSettings() {
         lesson_ai_enabled: document.getElementById('lessonAiEnabled').checked ? 'true' : 'false',
         lesson_ai_prompt: document.getElementById('lessonAiPrompt').value.trim(),
         notes_ai_enabled: document.getElementById('notesAiEnabled').checked ? 'true' : 'false',
+        quiz_ai_enabled: document.getElementById('quizAiEnabled').checked ? 'true' : 'false',
         face_id_enabled: (document.getElementById('faceIdEnabled') || {}).checked ? 'true' : 'false',
         face_scan_on_upload: (document.getElementById('faceScanOnUpload') || {}).checked ? 'true' : 'false',
         face_id_threshold: String((document.getElementById('faceIdThreshold') || {}).value || '0.6').trim(),

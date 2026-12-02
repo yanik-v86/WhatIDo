@@ -238,6 +238,7 @@ ALTER TABLE user_notes ADD COLUMN IF NOT EXISTS purge_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS idx_user_notes_pending ON user_notes(ai_status, id) WHERE ai_status = 'pending';
 CREATE INDEX IF NOT EXISTS idx_user_notes_deleted ON user_notes(deleted_at);
 INSERT INTO settings (key, value) VALUES ('notes_ai_enabled', 'true') ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('quiz_ai_enabled', 'true') ON CONFLICT (key) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS bookmarks (
   id SERIAL PRIMARY KEY,
@@ -1201,6 +1202,29 @@ CREATE TABLE IF NOT EXISTS calendar_action_log (
 CREATE INDEX IF NOT EXISTS idx_calendar_action_log_created ON calendar_action_log(id DESC);
 CREATE INDEX IF NOT EXISTS idx_calendar_action_log_user ON calendar_action_log(user_id, id DESC);
 
+CREATE TABLE IF NOT EXISTS quiz_grade_scales (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(200) NOT NULL DEFAULT '',
+  description TEXT,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_by INT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS quiz_grade_ranges (
+  id SERIAL PRIMARY KEY,
+  scale_id INT NOT NULL REFERENCES quiz_grade_scales(id) ON DELETE CASCADE,
+  min_score NUMERIC(8,2) NOT NULL DEFAULT 0,
+  max_score NUMERIC(8,2) NOT NULL DEFAULT 0,
+  label VARCHAR(200) NOT NULL DEFAULT '',
+  image_path TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_quiz_grade_ranges_scale ON quiz_grade_ranges(scale_id);
+
 CREATE TABLE IF NOT EXISTS quizzes (
   id SERIAL PRIMARY KEY,
   title VARCHAR(200) NOT NULL DEFAULT '',
@@ -1210,11 +1234,13 @@ CREATE TABLE IF NOT EXISTS quizzes (
   shuffle_questions BOOLEAN NOT NULL DEFAULT false,
   shuffle_options BOOLEAN NOT NULL DEFAULT false,
   show_results BOOLEAN NOT NULL DEFAULT true,
+  show_answers BOOLEAN NOT NULL DEFAULT true,
   max_attempts INT,
   time_limit_min INT NOT NULL DEFAULT 0,
   pass_percent INT NOT NULL DEFAULT 60,
   cover_path TEXT,
   allow_anonymous BOOLEAN NOT NULL DEFAULT false,
+  grade_scale_id INT REFERENCES quiz_grade_scales(id) ON DELETE SET NULL,
   author_id INT REFERENCES users(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -1297,11 +1323,14 @@ CREATE TABLE IF NOT EXISTS quiz_attempt_answers (
 );
 
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS allow_anonymous BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS show_answers BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS grade_scale_id INT REFERENCES quiz_grade_scales(id) ON DELETE SET NULL;
 ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS text_match VARCHAR(16) NOT NULL DEFAULT 'exact';
 ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS accepted_answers TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS min_length INT NOT NULL DEFAULT 0;
 ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS options_inline BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE quiz_attempts ADD COLUMN IF NOT EXISTS anon_token TEXT;
+ALTER TABLE quiz_attempts ADD COLUMN IF NOT EXISTS guest_name TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_quizzes_author ON quizzes(author_id);
 CREATE INDEX IF NOT EXISTS idx_quizzes_kind ON quizzes(kind, is_published);
@@ -1316,6 +1345,34 @@ CREATE INDEX IF NOT EXISTS idx_quiz_attempts_quiz ON quiz_attempts(quiz_id, star
 CREATE INDEX IF NOT EXISTS idx_quiz_attempts_user ON quiz_attempts(user_id);
 CREATE INDEX IF NOT EXISTS idx_quiz_attempt_answers_attempt ON quiz_attempt_answers(attempt_id);
 CREATE INDEX IF NOT EXISTS idx_quiz_attempt_answers_question ON quiz_attempt_answers(question_id);
+
+CREATE TABLE IF NOT EXISTS quiz_ai_jobs (
+  id SERIAL PRIMARY KEY,
+  user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  prompt TEXT NOT NULL,
+  kind VARCHAR(16) NOT NULL DEFAULT 'test',
+  question_count INT NOT NULL DEFAULT 10,
+  difficulty VARCHAR(16) NOT NULL DEFAULT 'medium',
+  profile TEXT NOT NULL DEFAULT '',
+  status VARCHAR(16) NOT NULL DEFAULT 'pending',
+  attempts INT NOT NULL DEFAULT 0,
+  quiz_id INT REFERENCES quizzes(id) ON DELETE SET NULL,
+  questions INT,
+  model TEXT,
+  error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  finished_at TIMESTAMPTZ
+);
+ALTER TABLE quiz_ai_jobs ADD COLUMN IF NOT EXISTS attempts INT NOT NULL DEFAULT 0;
+ALTER TABLE quiz_ai_jobs ADD COLUMN IF NOT EXISTS profile TEXT NOT NULL DEFAULT '';
+ALTER TABLE quiz_ai_jobs ADD COLUMN IF NOT EXISTS quiz_id INT REFERENCES quizzes(id) ON DELETE SET NULL;
+ALTER TABLE quiz_ai_jobs ADD COLUMN IF NOT EXISTS questions INT;
+ALTER TABLE quiz_ai_jobs ADD COLUMN IF NOT EXISTS model TEXT;
+ALTER TABLE quiz_ai_jobs ADD COLUMN IF NOT EXISTS error TEXT;
+ALTER TABLE quiz_ai_jobs ADD COLUMN IF NOT EXISTS finished_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_quiz_ai_jobs_status ON quiz_ai_jobs(status, id);
+CREATE INDEX IF NOT EXISTS idx_quiz_ai_jobs_user ON quiz_ai_jobs(user_id, status);
 
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'quiz_assets_one_owner' AND conrelid = 'quiz_assets'::regclass) THEN

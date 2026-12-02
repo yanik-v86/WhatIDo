@@ -6,7 +6,7 @@ const { ipKeyGenerator } = require('express-rate-limit');
 const helmet = require('helmet');
 const bcrypt = require('bcrypt');
 const heicConvert = require('heic-convert');
-const { createEntryAutoChecker, createPhotoEnhanceWorker, createLessonReportChecker, createFeedbackWriter, createNoteTitleWorker, createFaceScanWorker, createDigestPublisher, createFarewellWorker } = require('./worker');
+const { createEntryAutoChecker, createPhotoEnhanceWorker, createLessonReportChecker, createFeedbackWriter, createNoteTitleWorker, createFaceScanWorker, createQuizAiWorker, createDigestPublisher, createFarewellWorker } = require('./worker');
 const { createZipWriter, renderStudentReport } = require('./student-report');
 
 const { createStorage, mimeFor } = require('./storage');
@@ -70,6 +70,13 @@ const { ensureProjectFileSizeColumn, backfillProjectFileSizes } = require('./lib
 const { resolveImgbbEndpoint, friendlyApiError } = require('./lib/feedback-imgbb');
 const { ensureFarewellTable, createFarewell, listFarewells, listFarewellTemplates, findFarewell, setFarewellStatus, updateFarewellText, setFarewellSent, farewellForUser, deleteFarewell, restoreFarewell, deleteFarewellPermanent, FAREWELL_AI_DEFAULT_PROMPT } = require('./lib/farewell');
 const {
+  listGradeScales,
+  createGradeScale,
+  updateGradeScale,
+  deleteGradeScale,
+  listGradeImages,
+} = require('./lib/quiz-grades');
+const {
   QUIZ_MEDIA_EXT,
   mediaKind: quizMediaKind,
   ensureQuizTables,
@@ -88,15 +95,23 @@ const {
   startAttempt: startQuizAttempt,
   restartAttempt: restartQuizAttempt,
   submitAttempt: submitQuizAttempt,
-  getPublicSurvey,
-  startAnonymousAttempt,
-  submitAnonymousAttempt,
+  getPublicQuiz,
+  startPublicAttempt,
+  submitPublicAttempt,
   listAttempts: listQuizAttempts,
   getAttempt: getQuizAttempt,
   quizStats,
   purgeQuizzes,
   cleanupQuizAssets,
 } = require('./lib/quizzes');
+const { generateQuizDraft, normalizeQuizAiRequest } = require('./lib/quiz-ai');
+const {
+  ensureQuizAiJobsTable,
+  createQuizAiJob,
+  findActiveQuizAiJob,
+  getQuizAiJob,
+  listQuizAiJobs,
+} = require('./lib/quiz-ai-jobs');
 const { aiHttpErrorFromResponse, aiHttpErrorText, aiHttpErrorDetail } = require('./lib/ai-errors');
 const { findBrokenFaceRefs, scanAllBrokenFaceRefs, cleanupAllBrokenFaceRefs, deleteFaceRef } = require('./lib/photo-cleanup');
 const {
@@ -278,6 +293,7 @@ const FEEDBACK_WAKE_CHANNEL = 'whatido:wake:feedback';
 const NOTE_AI_WAKE_CHANNEL = 'whatido:wake:note-ai';
 const FAREWELL_WAKE_CHANNEL = 'whatido:wake:farewell';
 const FACE_SCAN_WAKE_CHANNEL = 'whatido:wake:face-scan';
+const QUIZ_AI_WAKE_CHANNEL = 'whatido:wake:quiz-ai';
 
 function createWorkerBus(channel) {
   return {
@@ -292,9 +308,11 @@ function createWorkerBus(channel) {
 
 const sseClients = new Set();
 
-function writeFrame(event, data) {
+function writeFrame(event, data, onlyUserId) {
   const frame = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  const uid = onlyUserId == null ? null : Number(onlyUserId);
   for (const client of sseClients) {
+    if (uid != null && Number(client._sseUserId) !== uid) continue;
     try { client.write(frame); } catch (e) { sseClients.delete(client); }
   }
 }
@@ -331,6 +349,13 @@ function dispatchEvent(payload) {
       error: payload.error || null,
       ts: Date.now(),
     });
+    return;
+  }
+  if (payload && payload.type === 'quiz_ai_status') {
+    writeFrame('quiz_ai_status', {
+      job: payload.job,
+      ts: Date.now(),
+    }, payload.job && payload.job.user_id);
     return;
   }
   if (payload && (payload.type === 'entries_changed' || payload.type === 'lessons_changed' || payload.type === 'shorts_changed' || payload.type === 'notes_changed' || payload.type === 'quizzes_changed')) {
@@ -377,6 +402,11 @@ function broadcastQuizzesChanged() {
     .catch(err => console.error('Publish failed:', err.message));
 }
 
+function broadcastQuizAiStatus(job) {
+  cache.publish(EVENTS_CHANNEL, { type: 'quiz_ai_status', job })
+    .catch(err => console.error('Publish failed:', err.message));
+}
+
 function broadcastAiStatus(payload) {
   cache.publish(EVENTS_CHANNEL, { type: 'ai_status', ...payload })
     .catch(err => console.error('Publish failed:', err.message));
@@ -389,9 +419,10 @@ cache.on(EVENTS_CHANNEL, message => {
 });
 
 app.get('/api/events', async (req, res) => {
+  let user = null;
   try {
     const token = req.headers['x-auth-token'] || req.query.token;
-    const user = await loadUserByToken(token);
+    user = await loadUserByToken(token);
     if (!user || !user.is_active) return res.status(401).end();
   } catch (e) {
     return res.status(500).end();
@@ -403,6 +434,7 @@ app.get('/api/events', async (req, res) => {
     'X-Accel-Buffering': 'no'
   });
   res.write(':ok\n\n');
+  res._sseUserId = user.id;
   sseClients.add(res);
   const ping = setInterval(() => {
     try { res.write(':ping\n\n'); } catch (e) { clearInterval(ping); sseClients.delete(res); }
@@ -1885,7 +1917,7 @@ async function removeEntryFiles(entryId) {
 async function sweepOrphanedUploads() {
   const dir = UPLOADS_DIR;
   try { fs.mkdirSync(dir, { recursive: true }); } catch {}
-  const [{ rows: photos }, { rows: files }, { rows: gphotos }, { rows: gporiginals }, { rows: ephotos }, { rows: pendingJobs }, { rows: mphotos }, { rows: sphotos }, { rows: logos }, { rows: studentAvatars }, { rows: userAvatars }, { rows: groupCovers }, { rows: originals }, { rows: jobBefore }, { rows: chatFiles }, { rows: bmarkPhotos }, { rows: faceRefs }, { rows: docPhotos }, { rows: docFiles }, { rows: digestImages }, { rows: digestPreviews }, { rows: quizAssets }, { rows: quizCovers }] = await Promise.all([
+  const [{ rows: photos }, { rows: files }, { rows: gphotos }, { rows: gporiginals }, { rows: ephotos }, { rows: pendingJobs }, { rows: mphotos }, { rows: sphotos }, { rows: logos }, { rows: studentAvatars }, { rows: userAvatars }, { rows: groupCovers }, { rows: originals }, { rows: jobBefore }, { rows: chatFiles }, { rows: bmarkPhotos }, { rows: faceRefs }, { rows: docPhotos }, { rows: docFiles }, { rows: digestImages }, { rows: digestPreviews }, { rows: quizAssets }, { rows: quizCovers }, { rows: gradeImages }] = await Promise.all([
     pool.query('SELECT photo_path AS p FROM entries WHERE photo_path IS NOT NULL'),
     pool.query('SELECT path AS p FROM project_files'),
     pool.query('SELECT photo_path AS p FROM group_photos'),
@@ -1909,9 +1941,10 @@ async function sweepOrphanedUploads() {
     pool.query('SELECT preview_path AS p FROM digests WHERE preview_path IS NOT NULL'),
     pool.query('SELECT path AS p FROM quiz_assets'),
     pool.query('SELECT cover_path AS p FROM quizzes WHERE cover_path IS NOT NULL'),
+    pool.query('SELECT image_path AS p FROM quiz_grade_ranges WHERE image_path IS NOT NULL'),
   ]);
   const refs = new Set();
-  [...photos, ...files, ...gphotos, ...gporiginals, ...ephotos, ...pendingJobs, ...mphotos, ...sphotos, ...logos, ...studentAvatars, ...userAvatars, ...groupCovers, ...originals, ...jobBefore, ...chatFiles, ...bmarkPhotos, ...faceRefs, ...docPhotos, ...docFiles, ...digestImages, ...digestPreviews, ...quizAssets, ...quizCovers].forEach(r => {
+  [...photos, ...files, ...gphotos, ...gporiginals, ...ephotos, ...pendingJobs, ...mphotos, ...sphotos, ...logos, ...studentAvatars, ...userAvatars, ...groupCovers, ...originals, ...jobBefore, ...chatFiles, ...bmarkPhotos, ...faceRefs, ...docPhotos, ...docFiles, ...digestImages, ...digestPreviews, ...quizAssets, ...quizCovers, ...gradeImages].forEach(r => {
     const key = storage.keyFromPath(r.p);
     if (key) refs.add(key);
   });
@@ -1954,6 +1987,7 @@ const BROKEN_IMAGE_SOURCES = [
   { key: 'digests.preview_path', table: 'digests', column: 'preview_path', idColumn: 'id', kind: 'column', label: 'Обложка дайджеста' },
   { key: 'quiz_assets.path', table: 'quiz_assets', column: 'path', idColumn: 'id', kind: 'row', label: 'Файл теста' },
   { key: 'quizzes.cover_path', table: 'quizzes', column: 'cover_path', idColumn: 'id', kind: 'column', label: 'Обложка теста' },
+  { key: 'quiz_grade_ranges.image_path', table: 'quiz_grade_ranges', column: 'image_path', idColumn: 'id', kind: 'row', label: 'Картинка критерия оценки' },
   { key: 'project_files.path', table: 'project_files', column: 'path', idColumn: 'id', kind: 'row', label: 'Файл проекта' },
   { key: 'chat_attachments.path', table: 'chat_attachments', column: 'path', idColumn: 'id', kind: 'row', label: 'Вложение чата' },
   { key: 'photo_jobs.before_path', table: 'photo_jobs', column: 'before_path', idColumn: 'id', kind: 'column', label: 'Фото до обработки' },
@@ -3021,6 +3055,7 @@ async function ensureUsersAndFirstAdmin() {
   await ensureCalendarEventsTable(pool);
   await ensureFarewellTable(pool);
   await ensureQuizTables(pool);
+  await ensureQuizAiJobsTable(pool);
   await ensureFirstAdmin();
 }
 
@@ -6895,6 +6930,9 @@ app.put('/api/settings', requireAdmin, async (req, res) => {
     if (key === 'notes_ai_enabled' && !['true', 'false'].includes(String(value))) {
       return res.status(400).json({ error: 'notes_ai_enabled должен быть true или false' });
     }
+    if (key === 'quiz_ai_enabled' && !['true', 'false'].includes(String(value))) {
+      return res.status(400).json({ error: 'quiz_ai_enabled должен быть true или false' });
+    }
     if (key === 'feedback_imgbb_url' && String(value).trim() !== '') {
       try {
         const u = new URL(String(value));
@@ -7287,6 +7325,7 @@ let noteAiWorker = null;
 let faceScanWorker = null;
 let digestPublisher = null;
 let farewellWorker = null;
+let quizAiWorker = null;
 
 function wakeFarewellWorker() {
   if (farewellWorker) farewellWorker.notify();
@@ -7306,6 +7345,73 @@ function wakeFeedbackWorker() {
 
 function wakeNoteAiWorker() {
   if (noteAiWorker) noteAiWorker.notify();
+}
+
+function wakeQuizAiWorker() {
+  if (quizAiWorker) quizAiWorker.notify();
+}
+
+async function runQuizAiJob(job) {
+  if (String(await getSetting('quiz_ai_enabled', 'true')) === 'false') {
+    throw new Error('ИИ-генерация тестов отключена в настройках');
+  }
+  return generateQuizDraft(pool, { id: job.user_id, role: 'tutor' }, {
+    prompt: job.prompt,
+    kind: job.kind,
+    count: job.question_count,
+    difficulty: job.difficulty,
+    profile: job.profile,
+  }, {
+    complete: aiComplete,
+    resolveProfile: resolveUserAiProfile,
+  });
+}
+
+async function onQuizAiDone({ row, result, status, error }) {
+  try {
+    if (status === 'done') {
+      if (logAudit) {
+        await logAudit(null, 'quiz.ai.generate', {
+          id: result.quiz.id,
+          job_id: row.id,
+          kind: result.quiz.kind,
+          title: result.quiz.title,
+          questions: result.questions,
+          model: result.model,
+          prompt: String(row.prompt || '').slice(0, 500),
+        });
+      }
+      broadcastQuizzesChanged();
+      broadcastQuizAiStatus({
+        id: row.id,
+        user_id: row.user_id,
+        status: 'done',
+        quiz_id: result.quiz.id,
+        questions: result.questions,
+        model: result.model,
+        error: null,
+      });
+    } else {
+      if (logAudit) {
+        await logAudit(null, 'quiz.ai.error', {
+          id: row.id,
+          error: String(error || '').slice(0, 500),
+          prompt: String(row.prompt || '').slice(0, 500),
+        });
+      }
+      broadcastQuizAiStatus({
+        id: row.id,
+        user_id: row.user_id,
+        status: 'error',
+        quiz_id: null,
+        questions: null,
+        model: null,
+        error: error || null,
+      });
+    }
+  } catch (e) {
+    console.error('Quiz AI onDone error:', e.message);
+  }
 }
 
 async function onNoteAiDone({ row, status, title, error }) {
@@ -7445,7 +7551,7 @@ async function probeAiModel(model) {
   }
 }
 
-async function aiComplete(systemPrompt, userText, maxTokensOverride, profileOverride) {
+async function aiComplete(systemPrompt, userText, maxTokensOverride, profileOverride, timeoutMs) {
   const profile = profileOverride || await getActiveAiProfile();
   let url = `${AI_URL.replace(/\/+$/, '')}/v1/chat/completions`;
   let model = AI_MODEL;
@@ -7461,7 +7567,8 @@ async function aiComplete(systemPrompt, userText, maxTokensOverride, profileOver
   }
   if (maxTokensOverride) maxTokens = Math.max(maxTokens, maxTokensOverride);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), AI_CALL_TIMEOUT_MS);
+  const limitMs = Math.max(5000, Number(timeoutMs) || AI_CALL_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), limitMs);
   try {
     const res = await fetch(url, {
       method: 'POST',
@@ -7617,7 +7724,7 @@ function backupUploadGuard(req, res, next) {
 async function buildBackupArchive() {
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'wido-bk-'));
   try {
-    const [g, s, e, st, pf, br, us, ub, gp, ep, md, sp, sl, pj, lr, lrv, al, nt, nr, bi, ct, cm, ca, sm, fb, uss, un, bm, sfr, pfcs, swm, ds, da, di, df, si, atr, sar, dg, dgi, fm, ce, cal, qz, qq, qo, qa, qat, qaa] = await Promise.all([
+    const [g, s, e, st, pf, br, us, ub, gp, ep, md, sp, sl, pj, lr, lrv, al, nt, nr, bi, ct, cm, ca, sm, fb, uss, un, bm, sfr, pfcs, swm, ds, da, di, df, si, atr, sar, dg, dgi, fm, ce, cal, qgs, qgr, qz, qq, qo, qa, qat, qaa] = await Promise.all([
       pool.query('SELECT * FROM groups ORDER BY id'),
       pool.query('SELECT * FROM students ORDER BY id'),
       pool.query('SELECT * FROM entries ORDER BY id'),
@@ -7661,6 +7768,8 @@ async function buildBackupArchive() {
       pool.query('SELECT * FROM farewell_messages ORDER BY id'),
       pool.query('SELECT * FROM calendar_events ORDER BY id'),
       pool.query('SELECT * FROM calendar_action_log ORDER BY id'),
+      pool.query('SELECT * FROM quiz_grade_scales ORDER BY id'),
+      pool.query('SELECT * FROM quiz_grade_ranges ORDER BY id'),
       pool.query('SELECT * FROM quizzes ORDER BY id'),
       pool.query('SELECT * FROM quiz_questions ORDER BY id'),
       pool.query('SELECT * FROM quiz_options ORDER BY id'),
@@ -7691,6 +7800,7 @@ async function buildBackupArchive() {
         digests: dg.rowCount, digest_images: dgi.rowCount, farewell_messages: fm.rowCount,
         calendar_events: ce.rowCount,
         calendar_action_log: cal.rowCount,
+        quiz_grade_scales: qgs.rowCount, quiz_grade_ranges: qgr.rowCount,
         quizzes: qz.rowCount, quiz_questions: qq.rowCount, quiz_options: qo.rowCount,
         quiz_assets: qa.rowCount, quiz_attempts: qat.rowCount, quiz_attempt_answers: qaa.rowCount,
       },
@@ -7701,6 +7811,7 @@ async function buildBackupArchive() {
       digests: dg.rows, digest_images: dgi.rows, farewell_messages: fm.rows,
       calendar_events: ce.rows,
       calendar_action_log: cal.rows,
+      quiz_grade_scales: qgs.rows, quiz_grade_ranges: qgr.rows,
       quizzes: qz.rows, quiz_questions: qq.rows, quiz_options: qo.rows,
       quiz_assets: qa.rows, quiz_attempts: qat.rows, quiz_attempt_answers: qaa.rows,
     };
@@ -7994,6 +8105,8 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
     await client.query('DELETE FROM quiz_options');
     await client.query('DELETE FROM quiz_questions');
     await client.query('DELETE FROM quizzes');
+    await client.query('DELETE FROM quiz_grade_ranges');
+    await client.query('DELETE FROM quiz_grade_scales');
     await client.query('DELETE FROM users');
     await client.query('DELETE FROM branches');
     for (const x of ndata.branches) {
@@ -8101,14 +8214,29 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
         [x.id, x.digest_id, x.path, x.name || '', x.size || 0, x.created_at || null]
       );
     }
+    for (const x of (ndata.quiz_grade_scales || [])) {
+      await client.query(
+        'INSERT INTO quiz_grade_scales (id, name, description, sort_order, created_by, created_at, updated_at) VALUES ($1,$2,$3,$4,(SELECT id FROM users WHERE id = $5),$6,$7)',
+        [x.id, x.name, x.description, x.sort_order, x.created_by, x.created_at || null, x.updated_at || null]
+      );
+    }
+    const restoredScaleIds = new Set((ndata.quiz_grade_scales || []).map(x => x.id));
+    for (const x of (ndata.quiz_grade_ranges || [])) {
+      if (!restoredScaleIds.has(x.scale_id)) continue;
+      await client.query(
+        'INSERT INTO quiz_grade_ranges (id, scale_id, min_score, max_score, label, image_path, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+        [x.id, x.scale_id, x.min_score, x.max_score, x.label, x.image_path, x.created_at || null, x.updated_at || null]
+      );
+    }
     for (const x of (ndata.quizzes || [])) {
       await client.query(
-        'INSERT INTO quizzes (id, title, description, kind, is_published, shuffle_questions, shuffle_options, show_results, max_attempts, time_limit_min, pass_percent, cover_path, allow_anonymous, author_id, created_at, updated_at, deleted_at, purge_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,(SELECT id FROM users WHERE id = $14),$15,$16,$17,$18)',
+        'INSERT INTO quizzes (id, title, description, kind, is_published, shuffle_questions, shuffle_options, show_results, max_attempts, time_limit_min, pass_percent, cover_path, allow_anonymous, author_id, created_at, updated_at, deleted_at, purge_at, show_answers, grade_scale_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,(SELECT id FROM users WHERE id = $14),$15,$16,$17,$18,$19,(SELECT id FROM quiz_grade_scales WHERE id = $20))',
         [x.id, x.title, x.description, x.kind, x.is_published === true, x.shuffle_questions === true,
           x.shuffle_options === true, x.show_results !== false, x.max_attempts, x.time_limit_min,
           x.pass_percent, x.cover_path, x.allow_anonymous === true, x.author_id,
           x.created_at || null, x.updated_at || null,
-          x.deleted_at || null, x.purge_at || null]
+          x.deleted_at || null, x.purge_at || null,
+          x.show_answers !== false, x.grade_scale_id]
       );
     }
     const restoredQuizIds = new Set((ndata.quizzes || []).map(x => x.id));
@@ -8151,9 +8279,9 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
     for (const x of (ndata.quiz_attempts || [])) {
       if (!restoredQuizIds.has(x.quiz_id)) continue;
       const ins = await client.query(
-        'INSERT INTO quiz_attempts (id, quiz_id, user_id, status, score, max_score, percent, passed, started_at, finished_at) VALUES ($1,$2,(SELECT id FROM users WHERE id = $3),$4,$5,$6,$7,$8,$9,$10) RETURNING id',
+        'INSERT INTO quiz_attempts (id, quiz_id, user_id, status, score, max_score, percent, passed, guest_name, started_at, finished_at) VALUES ($1,$2,(SELECT id FROM users WHERE id = $3),$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id',
         [x.id, x.quiz_id, x.user_id, x.status, x.score, x.max_score, x.percent, x.passed,
-          x.started_at || null, x.finished_at || null]
+          x.guest_name || null, x.started_at || null, x.finished_at || null]
       );
       if (ins.rowCount) restoredAttemptIds.add(x.id);
     }
@@ -15360,6 +15488,74 @@ app.get('/api/quizzes/files/:name', fileLimiter, async (req, res) => {
   }
 });
 
+app.get('/api/grade-scales', requireAuth, async (req, res) => {
+  try {
+    res.json({ items: await listGradeScales(pool) });
+  } catch (e) {
+    quizError(res, e, 'Не удалось загрузить критерии оценки', 'grade scales list');
+  }
+});
+
+app.get('/api/grade-scales/images', requireAdmin, async (req, res) => {
+  try {
+    res.json({ items: await listGradeImages(pool) });
+  } catch (e) {
+    quizError(res, e, 'Не удалось загрузить картинки', 'grade scale images');
+  }
+});
+
+app.post('/api/grade-scales/upload', requireAdmin, (req, res) => {
+  upload.single('photo')(req, res, async err => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: FILE_TOO_LARGE_ERROR });
+      if (err.message === 'Only images') return res.status(400).json({ error: 'Допустимы только изображения' });
+      if (err.message === 'Not allowed extension') return res.status(400).json({ error: 'Недопустимый тип файла' });
+      return res.status(400).json({ error: 'Недопустимый файл' });
+    }
+    if (!req.file) return res.status(400).json({ error: 'Файл обязателен' });
+    try {
+      await convertPhoto(req.file);
+      res.json({ path: `/uploads/${req.file.filename}` });
+    } catch (e) {
+      removeUpload(req.file);
+      quizError(res, e, 'Не удалось загрузить картинку', 'grade scale image upload');
+    }
+  });
+});
+
+app.post('/api/grade-scales', requireAdmin, async (req, res) => {
+  try {
+    const result = await createGradeScale(pool, req.user, req.body || {});
+    await logAudit(req, 'grade_scale.create', { id: result.item.id, name: result.item.name, ranges: result.item.ranges.length });
+    res.json(result);
+  } catch (e) {
+    quizError(res, e, 'Не удалось создать критерий оценки', 'grade scale create');
+  }
+});
+
+app.put('/api/grade-scales/:id', requireAdmin, async (req, res) => {
+  try {
+    const result = await updateGradeScale(pool, reqInt(req.params.id), req.body || {});
+    unlinkMedia(result.removed);
+    await logAudit(req, 'grade_scale.update', { id: result.item.id, name: result.item.name, ranges: result.item.ranges.length });
+    res.json(result);
+  } catch (e) {
+    quizError(res, e, 'Не удалось сохранить критерий оценки', 'grade scale update');
+  }
+});
+
+app.delete('/api/grade-scales/:id', requireAdmin, async (req, res) => {
+  try {
+    const id = reqInt(req.params.id);
+    const result = await deleteGradeScale(pool, id);
+    unlinkMedia(result.removed);
+    await logAudit(req, 'grade_scale.delete', { id });
+    res.json({ ok: true });
+  } catch (e) {
+    quizError(res, e, 'Не удалось удалить критерий оценки', 'grade scale delete');
+  }
+});
+
 app.get('/api/quizzes', requireAuth, async (req, res) => {
   try {
     const items = await listQuizzes(pool, req.user, {
@@ -15370,7 +15566,7 @@ app.get('/api/quizzes', requireAuth, async (req, res) => {
       limit: req.query.limit,
       offset: req.query.offset,
     });
-    res.json(items);
+    res.json({ ...items, ai_enabled: String(await getSetting('quiz_ai_enabled', 'true')) !== 'false' });
   } catch (e) {
     quizError(res, e, 'Не удалось загрузить тесты', 'quizzes list');
   }
@@ -15384,6 +15580,61 @@ app.post('/api/quizzes', requireAuth, async (req, res) => {
     res.json(result);
   } catch (e) {
     quizError(res, e, 'Не удалось создать тест', 'quiz create');
+  }
+});
+
+app.post('/api/quizzes/ai-generate', requireAuth, aiLimiter, async (req, res) => {
+  try {
+    if (String(await getSetting('quiz_ai_enabled', 'true')) === 'false') {
+      return res.status(403).json({ error: 'ИИ-генерация тестов отключена в настройках' });
+    }
+    const request = normalizeQuizAiRequest(req.body || {});
+    if (request.profile && request.profile !== 'native') {
+      const profile = await resolveUserAiProfile(request.profile, req.user.id);
+      if (!profile) return res.status(400).json({ error: 'Профиль ИИ не найден' });
+    }
+    const active = await findActiveQuizAiJob(pool, req.user.id);
+    if (active) return res.status(409).json({ error: 'Генерация уже идёт', job: active });
+    const job = await createQuizAiJob(pool, req.user, request);
+    await logAudit(req, 'quiz.ai.enqueue', {
+      id: job.id,
+      kind: job.kind,
+      count: job.count,
+      prompt: String(request.prompt).slice(0, 500),
+    });
+    wakeQuizAiWorker();
+    res.status(202).json({ job });
+  } catch (e) {
+    if (!e || !e.status || e.status >= 500) console.error('quiz ai enqueue:', e && e.message ? e.message : e);
+    quizError(res, e, 'Не удалось запустить генерацию', 'quiz ai enqueue');
+  }
+});
+
+app.get('/api/quizzes/ai-jobs/active', requireAuth, async (req, res) => {
+  try {
+    res.json({ job: await findActiveQuizAiJob(pool, req.user.id) });
+  } catch (e) {
+    quizError(res, e, 'Не удалось получить статус генерации', 'quiz ai active');
+  }
+});
+
+app.get('/api/quizzes/ai-jobs', requireAuth, async (req, res) => {
+  try {
+    const limit = optInt(req.query.limit, 1, 100) ?? 20;
+    const offset = optInt(req.query.offset, 0) ?? 0;
+    res.json(await listQuizAiJobs(pool, req.user, { limit, offset }));
+  } catch (e) {
+    quizError(res, e, 'Не удалось получить историю генерации', 'quiz ai history');
+  }
+});
+
+app.get('/api/quizzes/ai-jobs/:id', requireAuth, async (req, res) => {
+  try {
+    const job = await getQuizAiJob(pool, reqInt(req.params.id), req.user);
+    if (!job) return res.status(404).json({ error: 'Задание не найдено' });
+    res.json({ job });
+  } catch (e) {
+    quizError(res, e, 'Не удалось получить статус генерации', 'quiz ai job');
   }
 });
 
@@ -15595,15 +15846,15 @@ app.get('/api/quizzes/:id/stats', requireAuth, async (req, res) => {
 
 app.get('/api/public-quizzes/:id', apiLimiter, async (req, res) => {
   try {
-    res.json(await getPublicSurvey(pool, reqInt(req.params.id)));
+    res.json(await getPublicQuiz(pool, reqInt(req.params.id)));
   } catch (e) {
-    quizError(res, e, 'Опрос не найден', 'public quiz get');
+    quizError(res, e, 'Тест не найден', 'public quiz get');
   }
 });
 
 app.post('/api/public-quizzes/:id/attempts', apiLimiter, async (req, res) => {
   try {
-    res.json(await startAnonymousAttempt(pool, reqInt(req.params.id)));
+    res.json(await startPublicAttempt(pool, reqInt(req.params.id), { name: req.body?.name }));
   } catch (e) {
     quizError(res, e, 'Не удалось начать прохождение', 'public quiz attempt start');
   }
@@ -15612,14 +15863,19 @@ app.post('/api/public-quizzes/:id/attempts', apiLimiter, async (req, res) => {
 app.put('/api/public-quizzes/:id/attempts/:attemptId', apiLimiter, async (req, res) => {
   try {
     const token = typeof req.body?.token === 'string' ? req.body.token : '';
-    const result = await submitAnonymousAttempt(
+    const result = await submitPublicAttempt(
       pool,
       reqInt(req.params.id),
       reqInt(req.params.attemptId),
       token,
       req.body || {}
     );
-    res.json({ attempt: result.attempt, anonymous: true });
+    res.json({
+      attempt: result.attempt,
+      result: result.result,
+      revealed: result.revealed,
+      anonymous: !result.attempt.guest_name,
+    });
   } catch (e) {
     quizError(res, e, 'Не удалось отправить ответы', 'public quiz attempt submit');
   }
@@ -15637,7 +15893,7 @@ app.get('/api/public-quizzes/files/:name', fileLimiter, async (req, res) => {
          LEFT JOIN quiz_questions oq ON oq.id = qo.question_id
          JOIN quizzes q ON q.id = COALESCE(a.quiz_id, qq.quiz_id, oq.quiz_id)
         WHERE a.path = $1
-          AND q.kind = 'survey' AND q.allow_anonymous = true
+          AND q.allow_anonymous = true
           AND q.is_published = true AND q.deleted_at IS NULL
         LIMIT 1`,
       [`/uploads/${name}`]
@@ -16478,6 +16734,14 @@ try { await ensureFeedbacksTable(); } catch (err) { console.error('Feedbacks tab
   });
   noteAiWorker.start();
   console.log('Note title AI worker started');
+  quizAiWorker = createQuizAiWorker({
+    pool,
+    generate: runQuizAiJob,
+    onDone: onQuizAiDone,
+    bus: createWorkerBus(QUIZ_AI_WAKE_CHANNEL),
+  });
+  quizAiWorker.start();
+  console.log('Quiz AI worker started');
   faceScanWorker = createFaceScanWorker({
     pool,
     getSetting,

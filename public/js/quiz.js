@@ -86,7 +86,7 @@
       `<span class="qz-badge${q.is_published ? ' on' : ''}">${q.is_published ? 'Опубликован' : 'Черновик'}</span>`,
       state.quiz.can_edit ? '<span class="qz-badge on">Редактирование доступно</span>' : '',
       `</div>`,
-      q.description ? `<div class="qz-desc">${renderMd(q.description)}</div>` : '',
+      q.description ? `<div class="qz-desc qz-q">${renderMd(q.description)}</div>` : '',
       `</div>`,
       `</div>`,
     ];
@@ -240,21 +240,35 @@
     state.timer = null;
   }
 
+  function gradeBlock(grade) {
+    if (!grade) return '';
+    const img = grade.image_path
+      ? `<img src="${at(thumbSrc(grade.image_path))}" alt="" style="width:52px;height:52px;object-fit:cover;border-radius:10px">`
+      : '';
+    return `<div style="margin-top:10px;display:flex;align-items:center;gap:10px">
+      ${img}
+      <div><div style="font-size:.76rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em">Оценка</div>
+        <div style="font-weight:700;font-size:1.05rem">${esc(grade.label || '')}</div></div>
+    </div>`;
+  }
+
   function renderResult() {
     const body = document.getElementById('qzBody');
     const attempt = state.attempt;
     if (!attempt) return;
     const pct = Number(attempt.percent || 0);
+    const grade = state.result && state.result.grade ? state.result.grade : null;
     const head = `<div class="qz-panel">
       <div class="qz-sub">${kindLabel(state.quiz.kind)} · ${fmtDateTime(attempt.finished_at || attempt.started_at)}</div>
       ${state.quiz.kind === 'test'
         ? `<div class="qz-score">${Number(attempt.score || 0).toFixed(2)} <small>из ${Number(attempt.max_score || 0).toFixed(2)} · ${pct.toFixed(1)}%</small></div>
            <div class="qz-bar ${attempt.passed ? 'ok' : ''}" style="margin-top:10px"><span style="width:${Math.max(0, Math.min(100, pct))}%"></span></div>
-           <div class="qz-badges"><span class="qz-badge ${attempt.passed ? 'on' : 'warn'}">${attempt.passed ? 'Сдано' : 'Не сдано'}</span></div>`
+           <div class="qz-badges"><span class="qz-badge ${attempt.passed ? 'on' : 'warn'}">${attempt.passed ? 'Сдано' : 'Не сдано'}</span></div>
+           ${gradeBlock(grade)}`
         : '<div class="qz-hint" style="margin-top:6px">Ответы сохранены. Опрос не оценивается.</div>'}
     </div>`;
     let details = '';
-    if (state.result && Array.isArray(state.result.questions)) {
+    if (state.result && Array.isArray(state.result.questions) && state.result.questions.length) {
       details = state.result.questions.map((r, i) => {
         const mark = r.is_correct === null ? '' : r.is_correct
           ? '<span class="qz-check ok">верно</span>'
@@ -291,7 +305,8 @@
       <div class="qz-sub">${esc(a.user_name || '')} · ${fmtDateTime(a.finished_at || a.started_at)}</div>
       ${state.quiz.kind === 'test'
         ? `<div class="qz-score">${Number(a.score).toFixed(2)} <small>из ${Number(a.max_score).toFixed(2)} · ${pct.toFixed(1)}%</small></div>
-           <div class="qz-bar ${a.passed ? 'ok' : ''}" style="margin-top:10px"><span style="width:${Math.max(0, Math.min(100, pct))}%"></span></div>`
+           <div class="qz-bar ${a.passed ? 'ok' : ''}" style="margin-top:10px"><span style="width:${Math.max(0, Math.min(100, pct))}%"></span></div>
+           ${gradeBlock(data.grade)}`
         : '<div class="qz-hint" style="margin-top:6px">Опрос не оценивается.</div>'}
     </div>`;
     const rows = (data.answers || []).map((row, i) => {

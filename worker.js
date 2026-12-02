@@ -2375,6 +2375,170 @@ function createFaceScanWorker({ pool, getSetting, logAudit, bus, scan, onDone })
   return { start, stop, notify, getInfo };
 }
 
+function createQuizAiWorker({ pool, generate, onDone, bus }) {
+  let started = false;
+  let stopped = false;
+  let idleMs = IDLE_MIN_MS;
+  let wake = null;
+  let processing = false;
+  let currentId = null;
+  let startedAt = null;
+  let sincePrune = 0;
+  const stats = { generated: 0, errors: 0, last_at: null, last_error: null };
+
+  function sleep(ms) {
+    return new Promise((resolve) => {
+      const t = setTimeout(() => { wake = null; resolve(); }, ms);
+      wake = () => { clearTimeout(t); wake = null; resolve(); };
+    });
+  }
+
+  function wakeLocal() {
+    if (wake) wake();
+  }
+
+  function notify() {
+    wakeLocal();
+    if (bus) bus.publish();
+  }
+
+  if (bus) bus.subscribe(wakeLocal);
+
+  async function claimNext() {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows } = await client.query(
+        `SELECT id, user_id, prompt, kind, question_count, difficulty, profile
+           FROM quiz_ai_jobs
+          WHERE status = 'pending'
+          ORDER BY id ASC LIMIT 1
+          FOR UPDATE SKIP LOCKED`
+      );
+      if (!rows.length) {
+        await client.query('COMMIT');
+        return null;
+      }
+      await client.query(
+        `UPDATE quiz_ai_jobs SET status = 'processing', attempts = attempts + 1, updated_at = now() WHERE id = $1`,
+        [rows[0].id]
+      );
+      await client.query('COMMIT');
+      return rows[0];
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
+
+  async function processOne(row) {
+    try {
+      const result = await generate(row);
+      const saved = await pool.query(
+        `UPDATE quiz_ai_jobs
+            SET status = 'done', quiz_id = $2, questions = $3, model = $4, error = NULL,
+                updated_at = now(), finished_at = now()
+          WHERE id = $1 RETURNING *`,
+        [row.id, result.quiz.id, result.questions, result.model]
+      );
+      stats.generated++;
+      stats.last_at = new Date().toISOString();
+      if (onDone && saved.rows.length) {
+        await onDone({ row: saved.rows[0], result, status: 'done' })
+          .catch(e => console.error('Quiz AI onDone error:', e.message));
+      }
+    } catch (e) {
+      const message = String(e && e.message ? e.message : e).slice(0, 500);
+      const saved = await pool.query(
+        `UPDATE quiz_ai_jobs
+            SET status = 'error', error = $2, updated_at = now(), finished_at = now()
+          WHERE id = $1 RETURNING *`,
+        [row.id, message]
+      ).catch(() => null);
+      stats.errors++;
+      stats.last_error = message;
+      stats.last_at = new Date().toISOString();
+      if (onDone) {
+        await onDone({ row: saved && saved.rows.length ? saved.rows[0] : row, status: 'error', error: message })
+          .catch(err => console.error('Quiz AI onDone error:', err.message));
+      }
+    }
+  }
+
+  async function loop() {
+    while (!stopped) {
+      let row = null;
+      try {
+        row = await claimNext();
+      } catch (e) {
+        console.error('Quiz AI claim error:', e.message);
+        await sleep(IDLE_MAX_MS);
+        continue;
+      }
+      if (!row) {
+        await sleep(idleMs);
+        idleMs = Math.min(idleMs * 2, IDLE_MAX_MS);
+        continue;
+      }
+      idleMs = IDLE_MIN_MS;
+      processing = true;
+      currentId = row.id;
+      try {
+        await processOne(row);
+      } catch (e) {
+        console.error('Quiz AI process error:', e.message);
+      } finally {
+        processing = false;
+        currentId = null;
+      }
+      sincePrune++;
+      if (sincePrune >= 25) {
+        sincePrune = 0;
+        pool.query(`DELETE FROM quiz_ai_jobs WHERE status IN ('done', 'error') AND updated_at < now() - interval '7 days'`)
+          .catch(e => console.error('Quiz AI prune error:', e.message));
+      }
+    }
+  }
+
+  function resetStale() {
+    return pool.query(
+      `UPDATE quiz_ai_jobs
+          SET status = 'error', error = 'Генерация прервана перезапуском сервера',
+              updated_at = now(), finished_at = now()
+        WHERE status = 'processing'`
+    );
+  }
+
+  function start() {
+    if (started) return;
+    started = true;
+    startedAt = Date.now();
+    resetStale()
+      .catch(e => console.error('Quiz AI reset error:', e.message))
+      .finally(() => { loop().catch(e => console.error('Quiz AI loop error:', e.message)); });
+  }
+
+  function stop() {
+    stopped = true;
+    notify();
+  }
+
+  function getInfo() {
+    return {
+      started_at: startedAt ? new Date(startedAt).toISOString() : null,
+      uptime_ms: startedAt ? Date.now() - startedAt : 0,
+      processing,
+      current_id: currentId,
+      config: { idle_min_ms: IDLE_MIN_MS, idle_max_ms: IDLE_MAX_MS },
+      ...stats,
+    };
+  }
+
+  return { start, stop, notify, getInfo };
+}
+
 const DIGEST_PUBLISH_INTERVAL_MS = Math.max(10000, parseInt(process.env.DIGEST_PUBLISH_INTERVAL_MS || '60000', 10) || 60000);
 
 function createDigestPublisher({ pool, onDone }) {
@@ -2412,4 +2576,4 @@ function createDigestPublisher({ pool, onDone }) {
   return { start, stop, notify };
 }
 
-module.exports = { createEntryAutoChecker, createPhotoEnhanceWorker, createLessonReportChecker, createFeedbackWriter, createNoteTitleWorker, createFaceScanWorker, createDigestPublisher, createFarewellWorker, lessonTopicPosition };
+module.exports = { createEntryAutoChecker, createPhotoEnhanceWorker, createLessonReportChecker, createFeedbackWriter, createNoteTitleWorker, createFaceScanWorker, createQuizAiWorker, createDigestPublisher, createFarewellWorker, lessonTopicPosition };

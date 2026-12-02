@@ -324,13 +324,24 @@ ok('quizzes входят в бэкап и sequences',
   BACKUP_TABLES.includes('quizzes') && BACKUP_TABLES.includes('quiz_questions') &&
   BACKUP_TABLES.includes('quiz_options') && BACKUP_TABLES.includes('quiz_assets') &&
   BACKUP_TABLES.includes('quiz_attempts') && BACKUP_TABLES.includes('quiz_attempt_answers') &&
-  BACKUP_SEQUENCE_TABLES.includes('quizzes') && BACKUP_SEQUENCE_TABLES.includes('quiz_attempt_answers'));
+  BACKUP_TABLES.includes('quiz_grade_scales') && BACKUP_TABLES.includes('quiz_grade_ranges') &&
+  BACKUP_SEQUENCE_TABLES.includes('quizzes') && BACKUP_SEQUENCE_TABLES.includes('quiz_attempt_answers') &&
+  BACKUP_SEQUENCE_TABLES.includes('quiz_grade_scales') && BACKUP_SEQUENCE_TABLES.includes('quiz_grade_ranges'));
 const quizRestore = normalizeRestoreData({
   ...base,
   quizzes: [
     { id: 1, title: 'Тест', kind: 'test', pass_percent: 150, max_attempts: 0, time_limit_min: -5, cover_path: '/uploads/cover.jpg', deleted_at: '2026-11-24T07:00:00.000Z', purge_at: '2026-12-24T07:00:00.000Z' },
     { id: 2, kind: 'survey', title: 'Опрос', allow_anonymous: true },
-    { id: 3, kind: 'test', title: 'Тест 2', allow_anonymous: true },
+    { id: 3, kind: 'test', title: 'Тест 2', allow_anonymous: true, show_answers: false, grade_scale_id: 5 },
+  ],
+  quiz_grade_scales: [
+    { id: 5, name: 'Шкала на 15 баллов', description: 'Описание', sort_order: 3, created_by: 1 },
+    { id: 0, name: 'Битая', sort_order: 0 },
+  ],
+  quiz_grade_ranges: [
+    { id: 7, scale_id: 5, min_score: 0, max_score: 5, label: 'Плохо', image_path: '/uploads/range.png' },
+    { id: 8, scale_id: 99, min_score: 0, max_score: 1, label: 'Сирота' },
+    { id: 9, scale_id: 5, min_score: 6, max_score: 15, label: '' },
   ],
   quiz_questions: [
     { id: 1, quiz_id: 1, kind: 'multiple', text: 'Вопрос', weight: 2, partial_credit: true },
@@ -357,7 +368,15 @@ ok('quizzes нормализуются: тип/порог/попытки/пут�
   quizRestore.quizzes[0].deleted_at === '2026-11-24T07:00:00.000Z' &&
   quizRestore.quizzes[1].kind === 'survey' &&
   quizRestore.quizzes[1].allow_anonymous === true &&
-  quizRestore.quizzes[2].allow_anonymous === false &&
+  quizRestore.quizzes[2].allow_anonymous === true &&
+  quizRestore.quizzes[2].show_answers === false &&
+  quizRestore.quizzes[2].grade_scale_id === 5 &&
+  quizRestore.quiz_grade_scales.length === 1 &&
+  quizRestore.quiz_grade_scales[0].sort_order === 3 &&
+  quizRestore.quiz_grade_scales[0].created_by === 1 &&
+  quizRestore.quiz_grade_ranges.length === 1 &&
+  quizRestore.quiz_grade_ranges[0].scale_id === 5 &&
+  quizRestore.quiz_grade_ranges[0].image_path === '/uploads/range.png' &&
   quizRestore.quiz_questions.length === 5 &&
   quizRestore.quiz_questions[1].kind === 'single' &&
   quizRestore.quiz_questions[2].text_match === 'contains' &&

@@ -72,6 +72,7 @@
         <a href="#sec-faces" data-nav="sec-faces"><i data-lucide="scan-face"></i> Библиотека лиц</a>
         <a href="#sec-achievements" data-nav="sec-achievements"><i data-lucide="trophy"></i> Достижения</a>
         <a href="#sec-notes-ai" data-nav="sec-notes-ai"><i data-lucide="sticky-note"></i> Заголовки заметок</a>
+        <a href="#sec-quiz-ai" data-nav="sec-quiz-ai"><i data-lucide="clipboard-list"></i> Генерация тестов</a>
         <a href="#sec-tls" data-nav="sec-tls"><i data-lucide="key-round"></i> Сертификат</a>
         <a href="#sec-backup" data-nav="sec-backup"><i data-lucide="database"></i> Бэкапы</a>
         <a href="#sec-trash" data-nav="sec-trash"><i data-lucide="trash-2"></i> Корзина</a>
@@ -410,6 +411,19 @@
           <input type="checkbox" id="notesAiEnabled">
           <span class="toggle-track"><span class="toggle-thumb"></span></span>
           <span class="toggle-text"><b>Генерировать заголовок автоматически</b><small>Работает в фоне — карточка обновится сама</small></span>
+        </label>
+      </div>
+
+      <div class="settings-card" id="sec-quiz-ai">
+        <div class="card-head">
+          <div class="ic"><i data-lucide="clipboard-list"></i></div>
+          <h3>Генерация тестов ИИ</h3>
+        </div>
+        <p class="hint">Кнопка «Сгенерировать ИИ» на странице «Тесты и опросы»: пользователь описывает тему, модель собирает вопросы и открывает конструктор с черновиком. Каждый пользователь выбирает свою модель — нативную, системную или добавленную в профиле.</p>
+        <label class="toggle">
+          <input type="checkbox" id="quizAiEnabled">
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          <span class="toggle-text"><b>Разрешить генерацию тестов ИИ</b><small>Выключение скрывает кнопку и блокирует эндпоинт</small></span>
         </label>
       </div>
 

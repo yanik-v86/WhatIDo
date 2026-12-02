@@ -33,7 +33,7 @@
     .qe-opt-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .qe-opt-row .qe-opt-text { flex: 1; min-width: 160px; }
     .qe-weight { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
-    .qe-weight input { width: 78px; padding: 6px 8px; font-size: .82rem; }
+    .qe-weight input.settings-input { width: 78px; padding: 6px 8px; font-size: .82rem; }
     .qe-correct { padding: 3px 8px; gap: 8px; background: transparent; border-color: transparent; }
     .qe-correct:hover { background: var(--card); border-color: var(--border); }
     .qe-correct .toggle-track { width: 34px; height: 20px; }
@@ -42,7 +42,7 @@
     .qe-mini { font-size: .74rem; }
     .qe-assets { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
     .qe-asset { position: relative; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--card); max-width: 220px; }
-    .qe-asset img { display: block; width: 120px; height: 80px; object-fit: cover; cursor: zoom-in; }
+    .qe-asset img { display: block; width: 100%; height: 80px; object-fit: cover; cursor: zoom-in; }
     .qe-asset audio { display: block; width: 220px; height: 36px; }
     .qe-asset video { display: block; width: 220px; max-height: 140px; background: #000; }
     .qe-asset .qe-asset-file { display: flex; align-items: center; gap: 6px; padding: 8px 10px; font-size: .76rem; max-width: 220px; overflow-wrap: anywhere; }
@@ -138,17 +138,26 @@
             <div class="settings-field">
               <label class="toggle"><input type="checkbox" id="qeShowResults"><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text"><small>Показывать результат</small></span></label>
             </div>
-            <div id="qeAnonWrap" hidden>
+            <div class="settings-field" id="qeShowAnswersWrap">
+              <label class="toggle"><input type="checkbox" id="qeShowAnswers"><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text"><small>Показывать ответы</small></span></label>
+              <div class="qe-hint">Разбор ответов после завершения. Выключите, чтобы показывать только балл и оценку.</div>
+            </div>
+            <div class="settings-field" id="qeGradeWrap">
+              <label for="qeGradeScale">Критерий оценки</label>
+              <select id="qeGradeScale" class="settings-input"></select>
+              <div class="qe-hint">Подпись по набранным баллам. Создаётся в «Критерии оценки» на странице тестов.</div>
+            </div>
+            <div id="qeAnonWrap">
               <div class="settings-field">
-                <label class="toggle"><input type="checkbox" id="qeAnonymous"><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text"><small>Анонимное прохождение</small></span></label>
+                <label class="toggle"><input type="checkbox" id="qeAnonymous"><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text"><small>Доступ по ссылке</small></span></label>
               </div>
-              <div class="qe-hint">Опрос можно пройти по ссылке без входа в систему. Ответы сохраняются без имени.</div>
+              <div class="qe-hint" id="qeAnonDesc">По ссылке можно пройти без входа в систему.</div>
               <div class="qe-anon-link" id="qeAnonLink" hidden>
                 <input class="settings-input" id="qeAnonUrl" readonly>
                 <button type="button" class="btn-link" data-act="copy-anon">Копировать</button>
                 <a class="btn-link" id="qeAnonOpen" target="_blank" rel="noopener noreferrer">Открыть</a>
               </div>
-              <div class="qe-hint" id="qeAnonPublishHint" hidden>Опубликуйте опрос, чтобы ссылка заработала.</div>
+              <div class="qe-hint" id="qeAnonPublishHint" hidden>Опубликуйте, чтобы ссылка заработала.</div>
             </div>
           </section>
 

@@ -532,6 +532,8 @@ INSERT INTO settings (key, value) VALUES ('lesson_ai_enabled', 'true')
 ON CONFLICT (key) DO NOTHING;
 INSERT INTO settings (key, value) VALUES ('notes_ai_enabled', 'true')
 ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('quiz_ai_enabled', 'true')
+ON CONFLICT (key) DO NOTHING;
 INSERT INTO settings (key, value) VALUES ('lesson_ai_prompt', 'Ты — редактор сообщений тьютора детской IT-школы.
 
 Переработай исходный текст занятия так, чтобы он звучал естественно и грамотно, как будто его написал живой тьютор родителю, а не нейросеть.
@@ -911,6 +913,29 @@ CREATE TABLE IF NOT EXISTS calendar_action_log (
 CREATE INDEX IF NOT EXISTS idx_calendar_action_log_created ON calendar_action_log(id DESC);
 CREATE INDEX IF NOT EXISTS idx_calendar_action_log_user ON calendar_action_log(user_id, id DESC);
 
+CREATE TABLE IF NOT EXISTS quiz_grade_scales (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(200) NOT NULL DEFAULT '',
+  description TEXT,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_by INT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS quiz_grade_ranges (
+  id SERIAL PRIMARY KEY,
+  scale_id INT NOT NULL REFERENCES quiz_grade_scales(id) ON DELETE CASCADE,
+  min_score NUMERIC(8,2) NOT NULL DEFAULT 0,
+  max_score NUMERIC(8,2) NOT NULL DEFAULT 0,
+  label VARCHAR(200) NOT NULL DEFAULT '',
+  image_path TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_quiz_grade_ranges_scale ON quiz_grade_ranges(scale_id);
+
 CREATE TABLE IF NOT EXISTS quizzes (
   id SERIAL PRIMARY KEY,
   title VARCHAR(200) NOT NULL DEFAULT '',
@@ -920,11 +945,13 @@ CREATE TABLE IF NOT EXISTS quizzes (
   shuffle_questions BOOLEAN NOT NULL DEFAULT false,
   shuffle_options BOOLEAN NOT NULL DEFAULT false,
   show_results BOOLEAN NOT NULL DEFAULT true,
+  show_answers BOOLEAN NOT NULL DEFAULT true,
   max_attempts INT,
   time_limit_min INT NOT NULL DEFAULT 0,
   pass_percent INT NOT NULL DEFAULT 60,
   cover_path TEXT,
   allow_anonymous BOOLEAN NOT NULL DEFAULT false,
+  grade_scale_id INT REFERENCES quiz_grade_scales(id) ON DELETE SET NULL,
   author_id INT REFERENCES users(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -989,6 +1016,7 @@ CREATE TABLE IF NOT EXISTS quiz_attempts (
   percent NUMERIC(6,2) NOT NULL DEFAULT 0,
   passed BOOLEAN,
   anon_token TEXT,
+  guest_name TEXT,
   started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   finished_at TIMESTAMPTZ
 );
@@ -1019,3 +1047,24 @@ CREATE INDEX IF NOT EXISTS idx_quiz_attempts_quiz ON quiz_attempts(quiz_id, star
 CREATE INDEX IF NOT EXISTS idx_quiz_attempts_user ON quiz_attempts(user_id);
 CREATE INDEX IF NOT EXISTS idx_quiz_attempt_answers_attempt ON quiz_attempt_answers(attempt_id);
 CREATE INDEX IF NOT EXISTS idx_quiz_attempt_answers_question ON quiz_attempt_answers(question_id);
+
+CREATE TABLE IF NOT EXISTS quiz_ai_jobs (
+  id SERIAL PRIMARY KEY,
+  user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  prompt TEXT NOT NULL,
+  kind VARCHAR(16) NOT NULL DEFAULT 'test',
+  question_count INT NOT NULL DEFAULT 10,
+  difficulty VARCHAR(16) NOT NULL DEFAULT 'medium',
+  profile TEXT NOT NULL DEFAULT '',
+  status VARCHAR(16) NOT NULL DEFAULT 'pending',
+  attempts INT NOT NULL DEFAULT 0,
+  quiz_id INT REFERENCES quizzes(id) ON DELETE SET NULL,
+  questions INT,
+  model TEXT,
+  error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  finished_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_quiz_ai_jobs_status ON quiz_ai_jobs(status, id);
+CREATE INDEX IF NOT EXISTS idx_quiz_ai_jobs_user ON quiz_ai_jobs(user_id, status);

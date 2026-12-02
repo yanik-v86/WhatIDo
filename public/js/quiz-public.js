@@ -1,7 +1,9 @@
 (function () {
   const API = location.origin;
   const quizId = parseInt(new URLSearchParams(location.search).get('id'), 10);
-  const FREE_KINDS = ['line', 'text', 'number', 'date'];
+  const SYSTEM_KINDS = ['student', 'group', 'branch', 'module'];
+  const FREE_KINDS = ['line', 'text', 'number', 'date', ...SYSTEM_KINDS];
+  const SYSTEM_LABELS = { student: 'ученика', group: 'группы', branch: 'филиала', module: 'темы модуля' };
   const state = {
     quiz: null,
     questions: [],
@@ -9,9 +11,14 @@
     attempt: null,
     selection: new Map(),
     texts: new Map(),
+    systemIds: new Map(),
+    sugTimers: new Map(),
+    code: '',
     timer: null,
     done: false,
   };
+  const RETRY_KEY = 'whatido_quiz_retry_' + (Number.isInteger(quizId) ? quizId : '');
+  let retryTimer = null;
 
   function esc2(v) {
     return String(v == null ? '' : v)
@@ -60,6 +67,54 @@
     toast.t = setTimeout(() => { el.className = 'toast'; }, 3200);
   }
 
+  function retryUntil() {
+    const min = Number(state.quiz && state.quiz.retry_cooldown_min) || 0;
+    if (min <= 0) return 0;
+    let raw = null;
+    try { raw = localStorage.getItem(RETRY_KEY); } catch (e) { raw = null; }
+    const at = parseInt(raw, 10);
+    if (!Number.isFinite(at)) return 0;
+    const until = at + min * 60000;
+    if (Date.now() >= until) {
+      try { localStorage.removeItem(RETRY_KEY); } catch (e) { /* ignore */ }
+      return 0;
+    }
+    return until;
+  }
+
+  function markRetry() {
+    if (!(Number(state.quiz && state.quiz.retry_cooldown_min) > 0)) return;
+    try { localStorage.setItem(RETRY_KEY, String(Date.now())); } catch (e) { /* ignore */ }
+  }
+
+  function retryLeftText(until) {
+    const left = Math.max(0, until - Date.now());
+    const min = Math.floor(left / 60000);
+    const sec = Math.floor((left % 60000) / 1000);
+    return `Повторно пройти можно через ${min} мин ${sec} сек`;
+  }
+
+  function stopRetryTimer() {
+    if (retryTimer) clearInterval(retryTimer);
+    retryTimer = null;
+  }
+
+  function startRetryTimer(until) {
+    stopRetryTimer();
+    const tick = () => {
+      const el = document.getElementById('qpRetryTimer');
+      if (!el) { stopRetryTimer(); return; }
+      if (Date.now() >= until) {
+        stopRetryTimer();
+        render();
+        return;
+      }
+      el.textContent = retryLeftText(until);
+    };
+    tick();
+    retryTimer = setInterval(tick, 1000);
+  }
+
   function assetsHtml(list) {
     if (!Array.isArray(list) || !list.length) return '';
     const cards = list.map(a => {
@@ -82,7 +137,23 @@
     return FREE_KINDS.includes(kind);
   }
 
+  function isSystemKind(kind) {
+    return SYSTEM_KINDS.includes(kind);
+  }
+
+  function systemAnswerHtml(q) {
+    const value = state.texts.get(q.id) || '';
+    const picked = state.systemIds.get(q.id) || '';
+    const label = SYSTEM_LABELS[q.kind] || 'названия';
+    return `<div class="qz-suggest-wrap">
+      <input type="text" class="settings-input qz-answer" data-qtext="${q.id}" data-qsys="${q.kind}" placeholder="Начните вводить название ${label}" autocomplete="off" maxlength="200" value="${esc2(value)}">
+      <input type="hidden" data-qsysid="${q.id}" value="${picked}">
+      <div class="qz-suggest" data-sug="${q.id}" hidden></div>
+    </div>`;
+  }
+
   function freeAnswerHtml(q) {
+    if (isSystemKind(q.kind)) return systemAnswerHtml(q);
     const value = state.texts.get(q.id) || '';
     const hint = q.required !== false && q.min_length > 0
       ? `<div class="qp-hint" style="margin-top:4px">Минимум ${q.min_length} символов</div>`
@@ -97,6 +168,34 @@
       return `<input type="date" class="settings-input qz-answer" data-qtext="${q.id}" value="${esc2(value)}">`;
     }
     return `<input type="text" class="settings-input qz-answer" data-qtext="${q.id}" placeholder="Ваш ответ" maxlength="2000" value="${esc2(value)}">${hint}`;
+  }
+
+  async function systemLookup(qid, kind, term) {
+    const box = document.querySelector('[data-sug="' + qid + '"]');
+    if (!box) return;
+    const text = String(term || '').trim();
+    if (!text) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    try {
+      const url = API + '/api/public-quizzes/' + quizId + '/options?field=' + encodeURIComponent(kind)
+        + '&q=' + encodeURIComponent(text) + '&code=' + encodeURIComponent(state.code || '');
+      const res = await fetch(url);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        box.hidden = true;
+        return;
+      }
+      const items = Array.isArray(data.items) ? data.items : [];
+      box.innerHTML = items.length
+        ? items.map(it => `<button type="button" class="qz-sug-item" data-sug-q="${qid}" data-sug-id="${it.id}" data-sug-name="${esc2(it.name)}"><span>${esc2(it.name)}</span>${it.sub ? `<small>${esc2(it.sub)}</small>` : ''}</button>`).join('')
+        : '<div class="qz-sug-empty">Ничего не найдено</div>';
+      box.hidden = false;
+    } catch (e) {
+      box.hidden = true;
+    }
   }
 
   function questionHtml(q, index) {
@@ -130,16 +229,23 @@
   function introHtml() {
     const q = state.quiz;
     const isTest = q.kind === 'test';
+    const until = retryUntil();
     return `<div class="qp-card">
       ${q.cover_path ? `<img class="qp-cover" src="${at(thumb(q.cover_path))}" data-img="${at(API + q.cover_path)}" alt="Обложка">` : ''}
       <div class="qp-title">${esc2(q.title || (isTest ? 'Тест' : 'Опрос'))}</div>
-      <div class="qp-sub"><span>Вопросов: ${state.questions.length}</span>${q.time_limit_min ? `<span>Время: ${q.time_limit_min} мин</span>` : ''}${isTest ? `<span>${q.show_results === false ? 'Результат виден автору' : 'Результат после отправки'}</span>` : ''}</div>
+      <div class="qp-sub"><span>Вопросов: ${state.questions.length}</span>${q.time_limit_min ? `<span>Время: ${q.time_limit_min} мин</span>` : ''}${q.retry_cooldown_min ? `<span>Повтор: через ${q.retry_cooldown_min} мин</span>` : ''}${isTest ? `<span>${q.show_results === false ? 'Результат виден автору' : 'Результат после отправки'}</span>` : ''}</div>
       ${q.description ? `<div class="qp-desc">${renderMd(q.description)}</div>` : ''}
       ${assetsHtml(state.quizAssets)}
+      ${q.requires_code ? `<div class="settings-field" style="margin-top:14px">
+        <label for="qpAccessCode">Код доступа</label>
+        <input class="settings-input" id="qpAccessCode" maxlength="64" autocomplete="off" placeholder="Введите код">
+        <div class="qp-hint">Код выдает тьютор.</div>
+      </div>` : ''}
       <div class="qp-actions">
-        <button type="button" class="btn-primary" data-act="start">Начать</button>
-        <span class="qp-hint">${isTest ? 'Вход в систему не нужен.' : 'Ответы сохраняются без имени и входа в систему.'}</span>
+        ${until ? '' : '<button type="button" class="btn-primary" data-act="start">Начать</button>'}
+        <span class="qp-hint">${until ? `Вы уже прошли ${isTest ? 'этот тест' : 'этот опрос'} в этом браузере.` : (isTest ? 'Вход в систему не нужен.' : 'Ответы сохраняются без имени и входа в систему.')}</span>
       </div>
+      ${until ? `<div class="qp-hint" id="qpRetryTimer" style="margin-top:8px">${esc2(retryLeftText(until))}</div>` : ''}
     </div>`;
   }
 
@@ -163,11 +269,16 @@
     if (!state.quiz) return;
     body.innerHTML = state.attempt ? renderQuestions() : introHtml();
     if (state.attempt) {
+      stopRetryTimer();
       updateProgress();
       const deadline = state.quiz.time_limit_min > 0
         ? new Date(state.attempt.started_at).getTime() + state.quiz.time_limit_min * 60000
         : 0;
       startTimer(deadline);
+    } else {
+      const until = retryUntil();
+      if (until) startRetryTimer(until);
+      else stopRetryTimer();
     }
   }
 
@@ -211,16 +322,21 @@
   }
 
   async function start() {
+    const until = retryUntil();
+    if (until) { toast(retryLeftText(until), true); return; }
     const btn = document.querySelector('[data-act="start"]');
     if (btn) btn.disabled = true;
+    const codeInput = document.getElementById('qpAccessCode');
+    const code = codeInput ? codeInput.value.trim() : '';
     try {
       const res = await fetch(API + '/api/public-quizzes/' + quizId + '/attempts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ code }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Не удалось начать');
+      state.code = code;
       state.attempt = {
         id: data.attempt.id,
         started_at: data.attempt.started_at,
@@ -264,6 +380,7 @@
       if (!result) hint = 'Ответы сохранены. Подробный результат автор скрыл.';
       else if (hiddenAnswers) hint = 'Ответы сохранены. Автор скрыл разбор ответов.';
     }
+    const until = retryUntil();
     document.getElementById('qpBody').innerHTML = `<div class="qp-card qp-done">
       <div class="qp-done-ic">${isTest && result && result.passed === false ? '•' : '✓'}</div>
       <div class="qp-title">${isTest ? 'Тест завершён' : 'Спасибо!'}</div>
@@ -272,7 +389,9 @@
       <p class="qp-hint" style="margin-top:8px">${esc2(hint)}</p>
       ${details}
       <div class="qp-actions" style="justify-content:center">
-        <button type="button" class="btn-primary ghost" data-act="again">Пройти ещё раз</button>
+        ${until
+          ? `<span class="qp-hint">${esc2(retryLeftText(until))}</span>`
+          : '<button type="button" class="btn-primary ghost" data-act="again">Пройти ещё раз</button>'}
       </div>
     </div>`;
   }
@@ -282,6 +401,19 @@
     if (!auto) {
       for (let i = 0; i < state.questions.length; i++) {
         const q = state.questions[i];
+        if (q.required === false) continue;
+        const answered = isFree(q.kind)
+          ? !!String(state.texts.get(q.id) || '').trim()
+          : !!(state.selection.get(q.id) || new Set()).size;
+        if (!answered) {
+          toast(`Вопрос ${i + 1}: ответ обязателен`, true);
+          const qEl = document.querySelectorAll('.qz-q')[i];
+          if (qEl) qEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+      }
+      for (let i = 0; i < state.questions.length; i++) {
+        const q = state.questions[i];
         if (!isFree(q.kind) || q.required === false || !(q.min_length > 0)) continue;
         const value = String(state.texts.get(q.id) || '').trim();
         if (value.length < q.min_length) {
@@ -289,13 +421,6 @@
           return;
         }
       }
-      const missing = state.questions.filter(q => {
-        if (q.required === false) return false;
-        return isFree(q.kind)
-          ? !String(state.texts.get(q.id) || '').trim()
-          : !(state.selection.get(q.id) || new Set()).size;
-      }).length;
-      if (missing && !confirm(`Без ответа осталось вопросов: ${missing}. Отправить?`)) return;
     }
     const btn = document.querySelector('[data-act="submit"]');
     if (btn) btn.disabled = true;
@@ -303,17 +428,19 @@
       question_id: q.id,
       option_ids: isFree(q.kind) ? [] : [...(state.selection.get(q.id) || new Set())],
       text: isFree(q.kind) ? (state.texts.get(q.id) || '') : '',
+      answer_id: isSystemKind(q.kind) ? (state.systemIds.get(q.id) || null) : null,
     }));
     try {
       const res = await fetch(API + '/api/public-quizzes/' + quizId + '/attempts/' + state.attempt.id, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: state.attempt.anon_token, answers }),
+        body: JSON.stringify({ token: state.attempt.anon_token, answers, time_up: auto === true }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Не удалось отправить ответы');
       stopTimer();
       state.done = true;
+      markRetry();
       renderDone(data);
     } catch (e) {
       toast(e.message, true);
@@ -345,12 +472,37 @@
       }
     });
     document.addEventListener('input', e => {
-      if (e.target.dataset.qtext) {
-        state.texts.set(Number(e.target.dataset.qtext), e.target.value);
+      const el = e.target;
+      if (el.dataset.qtext) {
+        const qid = Number(el.dataset.qtext);
+        state.texts.set(qid, el.value);
         updateProgress();
+        if (el.dataset.qsys) {
+          state.systemIds.delete(qid);
+          const kind = el.dataset.qsys;
+          clearTimeout(state.sugTimers.get(qid));
+          state.sugTimers.set(qid, setTimeout(() => systemLookup(qid, kind, el.value), 250));
+        }
       }
     });
     document.addEventListener('click', e => {
+      const sug = e.target.closest('[data-sug-id]');
+      if (sug) {
+        e.preventDefault();
+        const qid = Number(sug.dataset.sugQ);
+        const name = sug.dataset.sugName || '';
+        state.systemIds.set(qid, Number(sug.dataset.sugId));
+        state.texts.set(qid, name);
+        const input = document.querySelector('[data-qsys][data-qtext="' + qid + '"]');
+        if (input) input.value = name;
+        const box = document.querySelector('[data-sug="' + qid + '"]');
+        if (box) { box.hidden = true; box.innerHTML = ''; }
+        updateProgress();
+        return;
+      }
+      if (!e.target.closest('.qz-suggest-wrap')) {
+        document.querySelectorAll('.qz-suggest').forEach(box => { box.hidden = true; });
+      }
       const act = e.target.closest('[data-act]');
       if (act) {
         if (act.dataset.act === 'start') { e.preventDefault(); start(); return; }

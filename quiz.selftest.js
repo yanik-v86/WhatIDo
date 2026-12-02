@@ -29,8 +29,8 @@ const single = {
     { id: 3, text: 'C', is_correct: false, weight: 1 },
   ],
 };
-ok('single: верный ответ даёт вес варианта × вес вопроса',
-  scoreQuestion(single, [1]).score === 3 && scoreQuestion(single, [1]).max_score === 3,
+ok('single: верный ответ даёт баллы варианта (без множителя веса вопроса)',
+  scoreQuestion(single, [1]).score === 2 && scoreQuestion(single, [1]).max_score === 2,
   scoreQuestion(single, [1]));
 ok('single: неверный ответ — 0',
   scoreQuestion(single, [3]).score === 0 && scoreQuestion(single, [3]).is_correct === false);
@@ -39,7 +39,7 @@ ok('single: два выбранных — неверно',
 
 const multiple = { kind: 'multiple', weight: 2, partial_credit: false, options: opts };
 ok('multiple: точное совпадение даёт максимум',
-  scoreQuestion(multiple, [1, 2]).score === 6 && scoreQuestion(multiple, [1, 2]).max_score === 6);
+  scoreQuestion(multiple, [1, 2]).score === 3 && scoreQuestion(multiple, [1, 2]).max_score === 3);
 ok('multiple: неполный набор — 0',
   scoreQuestion(multiple, [1]).score === 0);
 ok('multiple: лишний вариант — 0',
@@ -52,6 +52,17 @@ ok('partial: только верные — сумма весов',
   scoreQuestion(partial, [1, 2]).score === 3);
 ok('partial: не уходит ниже нуля',
   scoreQuestion(partial, [3]).score === 0);
+
+const fiveCorrect = {
+  kind: 'multiple',
+  weight: 0,
+  partial_credit: true,
+  options: [1, 2, 3, 4, 5].map(id => ({ id, text: String(id), is_correct: true, weight: 2 })),
+};
+ok('partial: 5 вариантов по 2 балла, выбраны 3 верных — 6 из 10',
+  scoreQuestion(fiveCorrect, [1, 2, 3]).score === 6 &&
+  scoreQuestion(fiveCorrect, [1, 2, 3]).max_score === 10,
+  scoreQuestion(fiveCorrect, [1, 2, 3]));
 
 const textExact = { kind: 'text', weight: 2, text_match: 'exact', accepted_answers: ['Четыре', '4'] };
 ok('text exact: регистр, «ё» и пробелы не важны',
@@ -83,6 +94,15 @@ ok('QUIZ_MEDIA_EXT содержит картинки, аудио и видео',
 ok('QUESTION_KINDS содержит строку, список, число и дату',
   ['single', 'multiple', 'select', 'line', 'text', 'number', 'date'].every(k => QUESTION_KINDS.has(k)),
   [...QUESTION_KINDS]);
+
+ok('QUESTION_KINDS содержит системные поля',
+  ['student', 'group', 'branch', 'module'].every(k => QUESTION_KINDS.has(k)),
+  [...QUESTION_KINDS]);
+
+const systemScore = scoreQuestion({ kind: 'student', weight: 2, options: [] }, [], 'Иван Иванов');
+ok('системное поле не оценивается автоматически (0/0, ручная проверка)',
+  systemScore.score === 0 && systemScore.max_score === 0 && systemScore.is_correct === null,
+  systemScore);
 
 const selectQ = {
   kind: 'select',

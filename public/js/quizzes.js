@@ -728,7 +728,7 @@
     if (!(await checkAuth())) return;
     buildSidebar(document.body.dataset.page);
     const scalesBtn = document.getElementById('quizScalesBtn');
-    if (scalesBtn) scalesBtn.hidden = !(currentUser && currentUser.role === 'admin');
+    if (scalesBtn) scalesBtn.hidden = false;
     bind();
     bindVisibility();
     renderIcons();

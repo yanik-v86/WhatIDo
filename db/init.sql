@@ -918,6 +918,7 @@ CREATE TABLE IF NOT EXISTS quiz_grade_scales (
   name VARCHAR(200) NOT NULL DEFAULT '',
   description TEXT,
   sort_order INT NOT NULL DEFAULT 0,
+  is_shared BOOLEAN NOT NULL DEFAULT false,
   created_by INT REFERENCES users(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -948,9 +949,11 @@ CREATE TABLE IF NOT EXISTS quizzes (
   show_answers BOOLEAN NOT NULL DEFAULT true,
   max_attempts INT,
   time_limit_min INT NOT NULL DEFAULT 0,
+  retry_cooldown_min INT NOT NULL DEFAULT 0,
   pass_percent INT NOT NULL DEFAULT 60,
   cover_path TEXT,
   allow_anonymous BOOLEAN NOT NULL DEFAULT false,
+  access_code VARCHAR(64),
   grade_scale_id INT REFERENCES quiz_grade_scales(id) ON DELETE SET NULL,
   author_id INT REFERENCES users(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -966,7 +969,7 @@ CREATE TABLE IF NOT EXISTS quiz_questions (
   kind VARCHAR(16) NOT NULL DEFAULT 'single',
   text TEXT NOT NULL DEFAULT '',
   description TEXT,
-  weight NUMERIC(6,2) NOT NULL DEFAULT 1,
+  weight NUMERIC(6,2) NOT NULL DEFAULT 0,
   partial_credit BOOLEAN NOT NULL DEFAULT false,
   required BOOLEAN NOT NULL DEFAULT true,
   min_length INT NOT NULL DEFAULT 0,
@@ -984,7 +987,7 @@ CREATE TABLE IF NOT EXISTS quiz_options (
   text TEXT NOT NULL DEFAULT '',
   description TEXT,
   is_correct BOOLEAN NOT NULL DEFAULT false,
-  weight NUMERIC(6,2) NOT NULL DEFAULT 1,
+  weight NUMERIC(6,2) NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -1029,6 +1032,7 @@ CREATE TABLE IF NOT EXISTS quiz_attempt_answers (
   option_ids INT[] NOT NULL DEFAULT '{}',
   answer_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,
   text_answer TEXT,
+  answer_id INT,
   is_correct BOOLEAN,
   score NUMERIC(8,2) NOT NULL DEFAULT 0,
   max_score NUMERIC(8,2) NOT NULL DEFAULT 0

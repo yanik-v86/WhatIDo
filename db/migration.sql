@@ -1207,6 +1207,7 @@ CREATE TABLE IF NOT EXISTS quiz_grade_scales (
   name VARCHAR(200) NOT NULL DEFAULT '',
   description TEXT,
   sort_order INT NOT NULL DEFAULT 0,
+  is_shared BOOLEAN NOT NULL DEFAULT false,
   created_by INT REFERENCES users(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -1237,9 +1238,11 @@ CREATE TABLE IF NOT EXISTS quizzes (
   show_answers BOOLEAN NOT NULL DEFAULT true,
   max_attempts INT,
   time_limit_min INT NOT NULL DEFAULT 0,
+  retry_cooldown_min INT NOT NULL DEFAULT 0,
   pass_percent INT NOT NULL DEFAULT 60,
   cover_path TEXT,
   allow_anonymous BOOLEAN NOT NULL DEFAULT false,
+  access_code VARCHAR(64),
   grade_scale_id INT REFERENCES quiz_grade_scales(id) ON DELETE SET NULL,
   author_id INT REFERENCES users(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -1255,7 +1258,7 @@ CREATE TABLE IF NOT EXISTS quiz_questions (
   kind VARCHAR(16) NOT NULL DEFAULT 'single',
   text TEXT NOT NULL DEFAULT '',
   description TEXT,
-  weight NUMERIC(6,2) NOT NULL DEFAULT 1,
+  weight NUMERIC(6,2) NOT NULL DEFAULT 0,
   partial_credit BOOLEAN NOT NULL DEFAULT false,
   required BOOLEAN NOT NULL DEFAULT true,
   min_length INT NOT NULL DEFAULT 0,
@@ -1273,7 +1276,7 @@ CREATE TABLE IF NOT EXISTS quiz_options (
   text TEXT NOT NULL DEFAULT '',
   description TEXT,
   is_correct BOOLEAN NOT NULL DEFAULT false,
-  weight NUMERIC(6,2) NOT NULL DEFAULT 1,
+  weight NUMERIC(6,2) NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -1317,13 +1320,19 @@ CREATE TABLE IF NOT EXISTS quiz_attempt_answers (
   option_ids INT[] NOT NULL DEFAULT '{}',
   answer_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,
   text_answer TEXT,
+  answer_id INT,
   is_correct BOOLEAN,
   score NUMERIC(8,2) NOT NULL DEFAULT 0,
   max_score NUMERIC(8,2) NOT NULL DEFAULT 0
 );
 
+ALTER TABLE quiz_grade_scales ADD COLUMN IF NOT EXISTS is_shared BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE quiz_questions ALTER COLUMN weight SET DEFAULT 0;
+ALTER TABLE quiz_options ALTER COLUMN weight SET DEFAULT 0;
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS allow_anonymous BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS access_code VARCHAR(64);
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS show_answers BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS retry_cooldown_min INT NOT NULL DEFAULT 0;
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS grade_scale_id INT REFERENCES quiz_grade_scales(id) ON DELETE SET NULL;
 ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS text_match VARCHAR(16) NOT NULL DEFAULT 'exact';
 ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS accepted_answers TEXT[] NOT NULL DEFAULT '{}';
@@ -1331,6 +1340,7 @@ ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS min_length INT NOT NULL DEFA
 ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS options_inline BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE quiz_attempts ADD COLUMN IF NOT EXISTS anon_token TEXT;
 ALTER TABLE quiz_attempts ADD COLUMN IF NOT EXISTS guest_name TEXT;
+ALTER TABLE quiz_attempt_answers ADD COLUMN IF NOT EXISTS answer_id INT;
 
 CREATE INDEX IF NOT EXISTS idx_quizzes_author ON quizzes(author_id);
 CREATE INDEX IF NOT EXISTS idx_quizzes_kind ON quizzes(kind, is_published);

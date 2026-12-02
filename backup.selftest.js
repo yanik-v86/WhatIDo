@@ -330,12 +330,12 @@ ok('quizzes входят в бэкап и sequences',
 const quizRestore = normalizeRestoreData({
   ...base,
   quizzes: [
-    { id: 1, title: 'Тест', kind: 'test', pass_percent: 150, max_attempts: 0, time_limit_min: -5, cover_path: '/uploads/cover.jpg', deleted_at: '2026-11-24T07:00:00.000Z', purge_at: '2026-12-24T07:00:00.000Z' },
-    { id: 2, kind: 'survey', title: 'Опрос', allow_anonymous: true },
+    { id: 1, title: 'Тест', kind: 'test', pass_percent: 150, max_attempts: 0, time_limit_min: -5, retry_cooldown_min: 45, cover_path: '/uploads/cover.jpg', deleted_at: '2026-11-24T07:00:00.000Z', purge_at: '2026-12-24T07:00:00.000Z' },
+    { id: 2, kind: 'survey', title: 'Опрос', allow_anonymous: true, retry_cooldown_min: -5 },
     { id: 3, kind: 'test', title: 'Тест 2', allow_anonymous: true, show_answers: false, grade_scale_id: 5 },
   ],
   quiz_grade_scales: [
-    { id: 5, name: 'Шкала на 15 баллов', description: 'Описание', sort_order: 3, created_by: 1 },
+    { id: 5, name: 'Шкала на 15 баллов', description: 'Описание', sort_order: 3, is_shared: true, created_by: 1 },
     { id: 0, name: 'Битая', sort_order: 0 },
   ],
   quiz_grade_ranges: [
@@ -365,6 +365,8 @@ ok('quizzes нормализуются: тип/порог/попытки/пут�
   quizRestore.quizzes[0].pass_percent === 100 &&
   quizRestore.quizzes[0].max_attempts === 1 &&
   quizRestore.quizzes[0].time_limit_min === 0 &&
+  quizRestore.quizzes[0].retry_cooldown_min === 45 &&
+  quizRestore.quizzes[1].retry_cooldown_min === 0 &&
   quizRestore.quizzes[0].deleted_at === '2026-11-24T07:00:00.000Z' &&
   quizRestore.quizzes[1].kind === 'survey' &&
   quizRestore.quizzes[1].allow_anonymous === true &&
@@ -373,6 +375,7 @@ ok('quizzes нормализуются: тип/порог/попытки/пут�
   quizRestore.quizzes[2].grade_scale_id === 5 &&
   quizRestore.quiz_grade_scales.length === 1 &&
   quizRestore.quiz_grade_scales[0].sort_order === 3 &&
+  quizRestore.quiz_grade_scales[0].is_shared === true &&
   quizRestore.quiz_grade_scales[0].created_by === 1 &&
   quizRestore.quiz_grade_ranges.length === 1 &&
   quizRestore.quiz_grade_ranges[0].scale_id === 5 &&

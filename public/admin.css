@@ -1511,3 +1511,12 @@ body.report-card-open .report-fields{display:flex}
 .qz-desc blockquote, .qz-q-desc blockquote, .qp-desc blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid var(--border); }
 .qz-desc table, .qz-q-desc table, .qp-desc table { border-collapse: collapse; margin: 6px 0; }
 .qz-desc th, .qz-desc td, .qz-q-desc th, .qz-q-desc td, .qp-desc th, .qp-desc td { border: 1px solid var(--border); padding: 4px 8px; }
+
+/* --- Системные поля в тестах: подсказки --- */
+.qz-suggest-wrap { position: relative; }
+.qz-suggest { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); background: var(--card); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.14); max-height: 240px; overflow-y: auto; padding: 4px; }
+.qz-sug-item { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; width: 100%; text-align: left; background: none; border: 0; color: var(--text); padding: 7px 9px; border-radius: 7px; cursor: pointer; font-size: .88rem; font-family: inherit; }
+.qz-sug-item:hover, .qz-sug-item:focus { background: var(--bg); }
+.qz-sug-item span { overflow-wrap: anywhere; }
+.qz-sug-item small { color: var(--muted); font-size: .75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qz-sug-empty { padding: 8px 10px; font-size: .8rem; color: var(--muted); }

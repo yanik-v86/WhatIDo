@@ -98,6 +98,8 @@ const {
   getPublicQuiz,
   startPublicAttempt,
   submitPublicAttempt,
+  lookupSystemOptions,
+  lookupPublicQuizOptions,
   listAttempts: listQuizAttempts,
   getAttempt: getQuizAttempt,
   quizStats,
@@ -933,6 +935,15 @@ const fileLimiter = rateLimit({
   message: { error: 'Слишком много запросов. Попробуйте позже.' },
 });
 
+const quizLookupLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: Math.max(1, parseInt(process.env.FILE_LIMIT_MAX || '1200', 10) || 1200),
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: cache.rateLimitStore('quiz-lookup', 15 * 60 * 1000),
+  message: { error: 'Слишком много запросов. Попробуйте позже.' },
+});
+
 const ADMIN_USERNAME = (process.env.ADMIN_USERNAME || 'admin').toLowerCase().trim();
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 if (!ADMIN_PASSWORD) {
@@ -976,7 +987,8 @@ app.use((req, res, next) => {
   });
   next();
 });
-const { THUMBS_DIR, thumbFileFor, thumbUnlinkFor, safeUnlink, unlinkMedia } = require('./lib/files');
+const { THUMBS_DIR, thumbFileFor, thumbUnlinkFor, createFileTools } = require('./lib/files');
+const { safeUnlink, unlinkMedia } = createFileTools(storage);
 const ORIGINALS_DIR = path.join(UPLOADS_DIR, '.originals');
 const THUMB_WIDTH = 480;
 let sharp = null;
@@ -8216,8 +8228,8 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
     }
     for (const x of (ndata.quiz_grade_scales || [])) {
       await client.query(
-        'INSERT INTO quiz_grade_scales (id, name, description, sort_order, created_by, created_at, updated_at) VALUES ($1,$2,$3,$4,(SELECT id FROM users WHERE id = $5),$6,$7)',
-        [x.id, x.name, x.description, x.sort_order, x.created_by, x.created_at || null, x.updated_at || null]
+        'INSERT INTO quiz_grade_scales (id, name, description, sort_order, is_shared, created_by, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,(SELECT id FROM users WHERE id = $6),$7,$8)',
+        [x.id, x.name, x.description, x.sort_order, x.is_shared === true, x.created_by, x.created_at || null, x.updated_at || null]
       );
     }
     const restoredScaleIds = new Set((ndata.quiz_grade_scales || []).map(x => x.id));
@@ -8230,13 +8242,13 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
     }
     for (const x of (ndata.quizzes || [])) {
       await client.query(
-        'INSERT INTO quizzes (id, title, description, kind, is_published, shuffle_questions, shuffle_options, show_results, max_attempts, time_limit_min, pass_percent, cover_path, allow_anonymous, author_id, created_at, updated_at, deleted_at, purge_at, show_answers, grade_scale_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,(SELECT id FROM users WHERE id = $14),$15,$16,$17,$18,$19,(SELECT id FROM quiz_grade_scales WHERE id = $20))',
+        'INSERT INTO quizzes (id, title, description, kind, is_published, shuffle_questions, shuffle_options, show_results, max_attempts, time_limit_min, pass_percent, cover_path, allow_anonymous, author_id, created_at, updated_at, deleted_at, purge_at, show_answers, grade_scale_id, access_code, retry_cooldown_min) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,(SELECT id FROM users WHERE id = $14),$15,$16,$17,$18,$19,(SELECT id FROM quiz_grade_scales WHERE id = $20),$21,$22)',
         [x.id, x.title, x.description, x.kind, x.is_published === true, x.shuffle_questions === true,
           x.shuffle_options === true, x.show_results !== false, x.max_attempts, x.time_limit_min,
           x.pass_percent, x.cover_path, x.allow_anonymous === true, x.author_id,
           x.created_at || null, x.updated_at || null,
           x.deleted_at || null, x.purge_at || null,
-          x.show_answers !== false, x.grade_scale_id]
+          x.show_answers !== false, x.grade_scale_id, x.access_code || null, x.retry_cooldown_min || 0]
       );
     }
     const restoredQuizIds = new Set((ndata.quizzes || []).map(x => x.id));
@@ -8289,9 +8301,9 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
       if (!restoredAttemptIds.has(x.attempt_id)) continue;
       const questionOk = x.question_id != null && restoredQuestionIds.has(x.question_id);
       await client.query(
-        'INSERT INTO quiz_attempt_answers (id, attempt_id, question_id, question_text, option_ids, answer_snapshot, text_answer, is_correct, score, max_score) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10)',
+        'INSERT INTO quiz_attempt_answers (id, attempt_id, question_id, question_text, option_ids, answer_snapshot, text_answer, answer_id, is_correct, score, max_score) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11)',
         [x.id, x.attempt_id, questionOk ? x.question_id : null, x.question_text, x.option_ids,
-          JSON.stringify(x.answer_snapshot || {}), x.text_answer, x.is_correct, x.score, x.max_score]
+          JSON.stringify(x.answer_snapshot || {}), x.text_answer, x.answer_id || null, x.is_correct, x.score, x.max_score]
       );
     }
     for (const x of ndata.user_branches) {
@@ -15490,13 +15502,13 @@ app.get('/api/quizzes/files/:name', fileLimiter, async (req, res) => {
 
 app.get('/api/grade-scales', requireAuth, async (req, res) => {
   try {
-    res.json({ items: await listGradeScales(pool) });
+    res.json({ items: await listGradeScales(pool, req.user) });
   } catch (e) {
     quizError(res, e, 'Не удалось загрузить критерии оценки', 'grade scales list');
   }
 });
 
-app.get('/api/grade-scales/images', requireAdmin, async (req, res) => {
+app.get('/api/grade-scales/images', requireAuth, async (req, res) => {
   try {
     res.json({ items: await listGradeImages(pool) });
   } catch (e) {
@@ -15504,7 +15516,7 @@ app.get('/api/grade-scales/images', requireAdmin, async (req, res) => {
   }
 });
 
-app.post('/api/grade-scales/upload', requireAdmin, (req, res) => {
+app.post('/api/grade-scales/upload', requireAuth, (req, res) => {
   upload.single('photo')(req, res, async err => {
     if (err) {
       if (err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: FILE_TOO_LARGE_ERROR });
@@ -15523,7 +15535,7 @@ app.post('/api/grade-scales/upload', requireAdmin, (req, res) => {
   });
 });
 
-app.post('/api/grade-scales', requireAdmin, async (req, res) => {
+app.post('/api/grade-scales', requireAuth, async (req, res) => {
   try {
     const result = await createGradeScale(pool, req.user, req.body || {});
     await logAudit(req, 'grade_scale.create', { id: result.item.id, name: result.item.name, ranges: result.item.ranges.length });
@@ -15533,9 +15545,9 @@ app.post('/api/grade-scales', requireAdmin, async (req, res) => {
   }
 });
 
-app.put('/api/grade-scales/:id', requireAdmin, async (req, res) => {
+app.put('/api/grade-scales/:id', requireAuth, async (req, res) => {
   try {
-    const result = await updateGradeScale(pool, reqInt(req.params.id), req.body || {});
+    const result = await updateGradeScale(pool, reqInt(req.params.id), req.user, req.body || {});
     unlinkMedia(result.removed);
     await logAudit(req, 'grade_scale.update', { id: result.item.id, name: result.item.name, ranges: result.item.ranges.length });
     res.json(result);
@@ -15544,10 +15556,10 @@ app.put('/api/grade-scales/:id', requireAdmin, async (req, res) => {
   }
 });
 
-app.delete('/api/grade-scales/:id', requireAdmin, async (req, res) => {
+app.delete('/api/grade-scales/:id', requireAuth, async (req, res) => {
   try {
     const id = reqInt(req.params.id);
-    const result = await deleteGradeScale(pool, id);
+    const result = await deleteGradeScale(pool, id, req.user);
     unlinkMedia(result.removed);
     await logAudit(req, 'grade_scale.delete', { id });
     res.json({ ok: true });
@@ -15678,6 +15690,16 @@ app.delete('/api/quizzes/assets/:id', requireAuth, async (req, res) => {
     res.json({ ok: true });
   } catch (e) {
     quizError(res, e, 'Не удалось удалить файл', 'quiz asset delete');
+  }
+});
+
+app.get('/api/quizzes/system-options', requireAuth, quizLookupLimiter, async (req, res) => {
+  try {
+    const scope = branchScope(req.user);
+    const result = await lookupSystemOptions(pool, req.query.field, req.query.q, scope.ids);
+    res.json(result);
+  } catch (e) {
+    quizError(res, e, 'Не удалось загрузить подсказки', 'quiz system options');
   }
 });
 
@@ -15854,7 +15876,10 @@ app.get('/api/public-quizzes/:id', apiLimiter, async (req, res) => {
 
 app.post('/api/public-quizzes/:id/attempts', apiLimiter, async (req, res) => {
   try {
-    res.json(await startPublicAttempt(pool, reqInt(req.params.id), { name: req.body?.name }));
+    res.json(await startPublicAttempt(pool, reqInt(req.params.id), {
+      name: req.body?.name,
+      code: typeof req.body?.code === 'string' ? req.body.code : '',
+    }));
   } catch (e) {
     quizError(res, e, 'Не удалось начать прохождение', 'public quiz attempt start');
   }
@@ -15878,6 +15903,19 @@ app.put('/api/public-quizzes/:id/attempts/:attemptId', apiLimiter, async (req, r
     });
   } catch (e) {
     quizError(res, e, 'Не удалось отправить ответы', 'public quiz attempt submit');
+  }
+});
+
+app.get('/api/public-quizzes/:id/options', quizLookupLimiter, async (req, res) => {
+  try {
+    const result = await lookupPublicQuizOptions(pool, reqInt(req.params.id), {
+      field: req.query.field,
+      query: req.query.q,
+      code: req.query.code,
+    });
+    res.json(result);
+  } catch (e) {
+    quizError(res, e, 'Не удалось загрузить подсказки', 'public quiz options');
   }
 });
 

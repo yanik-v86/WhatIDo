@@ -111,8 +111,8 @@ This document defines how AI agents should work with the WhatIDo codebase. Follo
 - **Сессии**: `loadUserByToken` кэширует пользователя на 30 с. Любая мутация `users` / `sessions` / `user_branches` обязана вызывать `invalidateSessions()` или удалять `session:<token>`, иначе деактивированный пользователь сохранит доступ
 - **Секреты**: пароль только в `REDIS_URL` / `REDIS_PASSWORD`, порт 6379 публикуется лишь на `127.0.0.1`
 
-### 3c. Уведомления (`server.js`, `worker.js`, `public/`)
-- **Каталог событий** — только `NOTIFY_TYPES` в `server.js` (тип → `label`, `hint`, `icon`, `level`, `enabled` по умолчанию, `admin`); фронтенд берёт список из `GET /api/notifications/meta`, дублировать каталог в HTML нельзя
+### 3c. Уведомления (`lib/notifications.js`, `server.js`, `worker.js`, `public/`)
+- **Каталог событий** — только `NOTIFY_TYPES` в `lib/notifications.js` (тип → `label`, `hint`, `icon`, `level`, `enabled` по умолчанию, `admin`); фронтенд берёт список из `GET /api/notifications/meta`, дублировать каталог в HTML нельзя. Домен целиком живёт в `lib/notifications.js`: `createNotificationService({ pool, cache, getSetting, branchScope })` отдаёт `pushNotification`/`notifyEntry`/`purgeOldNotifications`/`ensureNotificationsTable` и запросы списка/прочтения, а `registerNotificationRoutes(deps)` регистрирует `/api/notifications*` и SSE-подписку `NOTIFY_CHANNEL`
 - **Таблицы**: `notifications` (событие, `admin_only`, `branch_id`, `user_id` для личных событий) + `notification_reads` (прочтение на пользователя). Изменения схемы — в `db/init.sql` и `db/migration.sql` и в `ensureNotificationsTable()`; индекс по `user_id` — в обоих SQL-файлах
 - **Настройки**: `notify_enabled` (общий), `notify_retention_days` (1–365), `notify_<тип>` (точки типа заменяются на `_`, см. `notifySettingKey`). Значения только `'true'` / `'false'` — `PUT /api/settings` это валидирует
 - **Создание события** — только через `pushNotification()` / `notifyEntry()`; они сами проверяют переключатели и при выключенном типе возвращают `null`. `notifyEntry` подставляет `{student}` и `{group}` и определяет филиал по группе записи
@@ -309,7 +309,7 @@ This document defines how AI agents should work with the WhatIDo codebase. Follo
 - **Ручные эндпоинты больше не сканируют синхронно**: `POST /api/faces/scan-unscanned`, `POST /api/{entries,groups}/:id/photos/scan-faces`, `POST /api/photos/:sourceType/:sourceId/faces/rescan` только ставят задачи и отвечают `{ queued, skipped, total }`. Фронт (`public/js/groups.js`) на это и переписан — не ждёт результата
 - **Наблюдаемость**: `GET /api/faces/queue` (`requireAuth, requireAdmin`) — `totals` по статусам, `busy`, `getInfo()` воркера и последние 15 задач; `POST /api/faces/queue/retry` возвращает `error`-задачи в `pending`. UI — блок «Фоновая очередь проверки» в `#sec-faces` (`#faceQueueHint`, `#faceQueueRefreshBtn`, `#faceQueueRetryBtn`), опрос раз в 5 с
 - **Хвост очереди чистится воркером**: каждые 50 задач `DELETE ... WHERE status IN ('done','error') AND updated_at < now() - FACE_KEEP_DONE_MS` (7 суток, env `FACE_SCAN_KEEP_DONE_MS`)
-- **Уведомления** (`NOTIFY_TYPES` в `server.js`, сид `notify_face_*` в обоих SQL, иконки в `NOTIFY_ICONS` в `public/admin.js`), событие — в `onFaceScanDone`:
+- **Уведомления** (`NOTIFY_TYPES` в `lib/notifications.js`, сид `notify_face_*` в обоих SQL, иконки в `NOTIFY_ICONS` в `public/admin.js`), событие — в `onFaceScanDone`:
   - `face.scan.done` («Найдено лиц на фото: N») — **по умолчанию выключено**: при загрузке каждого фото оно превратилось бы в поток
   - `face.recognized` («Распознаны: <имена>») — по умолчанию включено, и только когда есть хотя бы одно имя; имена берутся из `matched_names`, который копит `scanFacesForPhoto` из `loadFaceRefs`
   - `face.scan.error` («Не удалось проверить лица») — по умолчанию включено
@@ -712,6 +712,7 @@ guards against.
 | `public/digest.html` | Дайджест: список важных сообщений, модалка создания/редактирования |
 | `public/js/digest.js` | Дайджест: загрузка, создание, редактирование, удаление, закрепление сообщений |
 | `lib/digest.js` | Бизнес-логика дайджеста: таблица `digests`, CRUD, права доступа, закрепление |
+| `lib/notifications.js` | Домен уведомлений: каталог `NOTIFY_TYPES`, `createNotificationService` (создание событий, видимость/скоуп, чистка, `ensureNotificationsTable`) и `registerNotificationRoutes` (`/api/notifications*` + SSE-канал `whatido:notifications`) |
 | `lib/calendar.js` | Календарь: таблица `calendar_events`, валидация, повторение через `generate_series`, личные события и источники «Из системы» |
 | `public/calendar.html` | Календарь: 4 вида (день/неделя/месяц/повестка), мини-календарь, источники, модалка события (page-local CSS) |
 | `public/js/calendar.js` | Календарь: сетка CSS Grid, drag-to-create, раскладка пересечений, CRUD, localStorage (`calView`/`calAnchor`/`calSources`) |

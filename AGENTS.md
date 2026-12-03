@@ -719,6 +719,8 @@ guards against.
 | `lib/quizzes.js` | Тесты и опросы: таблицы `quizzes*`, CRUD, привязка медиа, подсчёт баллов, попытки, статистика, purge и уборка непривязанных ассетов |
 | `lib/quiz-grades.js` | Критерии оценки: таблицы `quiz_grade_scales`/`quiz_grade_ranges`, CRUD диапазонов, подбор оценки по баллам, список картинок для выбора |
 | `lib/quiz-routes.js` | HTTP-слой тестов/опросов: `registerQuizRoutes(deps)` регистрирует `/api/quizzes*`, `/api/grade-scales*`, `/api/public-quizzes*`, multer `quizMediaUpload`, `quizLookupLimiter`, SSE-хелперы и `runQuizAiJob`/`onQuizAiDone` |
+| `lib/students.js` | Домен учеников: `STUDENT_STATUSES`, `normalizeStudentStatus`, `ensureStudentsTable`, `ensureStudentPhotosTable`, фабрика `createStudentProfileAccess(pool, groupBelongsToBranches)` |
+| `lib/student-routes.js` | HTTP-слой учеников: `registerStudentRoutes` (`/api/students*`, `/api/export/student`), `registerStudentFaceRoutes` (эталоны и найденные лица ученика), `registerStudentApiRoutes` (`/api/v1/students*`) |
 | `public/js/grade-scales.js` | Модалка «Критерии оценки» на странице тестов: список шкал, редактор диапазонов, выбор/загрузка картинки |
 | `public/quizzes.html` / `public/js/quizzes.js` | Список тестов и опросов: фильтры, корзина, карточки, SSE `quizzes_changed` |
 | `public/quiz-edit.html` / `public/js/quiz-edit.js` | Конструктор: вопросы/варианты, веса и правильные ответы, медиа, обложка, `Ctrl+S` |

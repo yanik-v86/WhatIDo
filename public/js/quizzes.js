@@ -14,6 +14,7 @@
   const aiHistory = { offset: 0, total: 0, items: [], error: '', loading: false, poll: null };
   let liveSource = null;
   let liveDebounce = null;
+  let pins = new Set();
 
   function attr(s) {
     return esc(String(s == null ? '' : s)).replace(/"/g, '&quot;');
@@ -41,8 +42,15 @@
   }
 
   function visibleItems() {
-    if (!mineOnly() || !currentUser) return items;
-    return items.filter(q => Number(q.author_id) === Number(currentUser.id));
+    const base = (!mineOnly() || !currentUser)
+      ? items
+      : items.filter(q => Number(q.author_id) === Number(currentUser.id));
+    if (deletedMode || !pins.size) return base;
+    return base.slice().sort((a, b) => {
+      const pa = pins.has(Number(a.id)) ? 1 : 0;
+      const pb = pins.has(Number(b.id)) ? 1 : 0;
+      return pb - pa;
+    });
   }
 
   function kindLabel(kind) {
@@ -50,6 +58,7 @@
   }
 
   function cardHtml(q) {
+    const pinned = pins.has(Number(q.id));
     const cover = q.cover_path
       ? `<img src="${attr(thumbSrc(q.cover_path))}" alt="">`
       : '<span class="quiz-cover-ic"><i data-lucide="clipboard-list"></i></span>';
@@ -64,17 +73,19 @@
     const actions = [];
     if (q.deleted_at) {
       if (q.can_edit) {
-        actions.push(`<button type="button" class="btn-link" data-restore="${q.id}">Восстановить</button>`);
-        actions.push(`<button type="button" class="btn-link danger" data-perm="${q.id}">Удалить навсегда</button>`);
+        actions.push(`<button type="button" class="btn-link" data-restore="${q.id}" title="Восстановить" aria-label="Восстановить"><i data-lucide="rotate-ccw"></i></button>`);
+        actions.push(`<button type="button" class="btn-link danger" data-perm="${q.id}" title="Удалить навсегда" aria-label="Удалить навсегда"><i data-lucide="trash-2"></i></button>`);
       }
     } else {
-      if (q.can_take) actions.push(`<a class="btn-link" href="quiz.html?id=${q.id}">Пройти</a>`);
-      if (q.can_edit) actions.push(`<a class="btn-link" href="quiz-edit.html?id=${q.id}">Изменить</a>`);
-      if (q.can_edit && q.allow_anonymous && q.is_published && q.public_token) actions.push(`<button type="button" class="btn-link" data-copy-link="${q.public_token}">Ссылку</button>`);
-      if (q.stats_available) actions.push(`<button type="button" class="btn-link" data-stats="${q.id}">Статистика</button>`);
-      if (q.can_edit) actions.push(`<button type="button" class="btn-link danger" data-del="${q.id}">Удалить</button>`);
+      if (q.can_take) actions.push(`<a class="btn-link" href="quiz.html?id=${q.id}" title="Пройти" aria-label="Пройти"><i data-lucide="play"></i></a>`);
+      if (q.can_edit) actions.push(`<a class="btn-link" href="quiz-edit.html?id=${q.id}" title="Изменить" aria-label="Изменить"><i data-lucide="pencil"></i></a>`);
+      if (q.can_edit && q.allow_anonymous && q.is_published && q.public_token) actions.push(`<button type="button" class="btn-link" data-copy-link="${q.public_token}" title="Скопировать ссылку" aria-label="Скопировать ссылку"><i data-lucide="link"></i></button>`);
+      if (q.stats_available) actions.push(`<button type="button" class="btn-link" data-stats="${q.id}" title="Статистика" aria-label="Статистика"><i data-lucide="bar-chart-3"></i></button>`);
+      if (q.can_edit) actions.push(`<button type="button" class="btn-link danger" data-del="${q.id}" title="Удалить" aria-label="Удалить"><i data-lucide="trash-2"></i></button>`);
     }
-    return `<article class="quiz-card" data-open="${q.deleted_at ? '' : q.id}">
+    const pinBtn = q.deleted_at ? '' : `<button type="button" class="quiz-pin${pinned ? ' on' : ''}" data-pin="${q.id}" aria-pressed="${pinned ? 'true' : 'false'}" title="${pinned ? 'Открепить' : 'Закрепить сверху'}"><i data-lucide="pin"></i></button>`;
+    return `<article class="quiz-card${pinned ? ' is-pinned' : ''}" data-open="${q.deleted_at ? '' : q.id}">
+      ${pinBtn}
       <div class="quiz-cover">${cover}<span class="quiz-kind-badge${q.kind === 'survey' ? ' survey' : ''}">${kindLabel(q.kind)}</span></div>
       <div class="quiz-body">
         <div class="quiz-title">${esc(q.title || 'Без названия')}</div>
@@ -137,6 +148,54 @@
     if (bar) bar.classList.toggle('on', busy);
     const list = document.getElementById('quizList');
     if (list) list.classList.toggle('quiz-busy', busy);
+  }
+
+  async function loadPins() {
+    try {
+      const res = await fetch(API + '/api/user-settings', { headers: hdr() });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return;
+      let list = [];
+      const raw = data.settings && data.settings.quiz_pins;
+      if (raw) {
+        try { list = JSON.parse(raw); } catch (e) { list = []; }
+      }
+      pins = new Set((Array.isArray(list) ? list : [])
+        .map(Number)
+        .filter(id => Number.isInteger(id) && id > 0));
+    } catch (e) {
+      pins = new Set();
+    }
+  }
+
+  async function persistPins() {
+    const value = pins.size ? JSON.stringify([...pins]) : '';
+    try {
+      const res = await fetch(API + '/api/user-settings', {
+        method: 'PUT',
+        headers: hdrJson(),
+        body: JSON.stringify({ settings: { quiz_pins: value } }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Не удалось сохранить закрепление');
+      return true;
+    } catch (e) {
+      showToast(e.message, true);
+      return false;
+    }
+  }
+
+  async function togglePin(id) {
+    const key = Number(id);
+    if (!Number.isInteger(key) || key <= 0) return;
+    const had = pins.has(key);
+    if (had) pins.delete(key); else pins.add(key);
+    render();
+    const ok = await persistPins();
+    if (!ok) {
+      if (had) pins.add(key); else pins.delete(key);
+      render();
+    }
   }
 
   async function load() {
@@ -678,6 +737,8 @@
       }
       const stats = e.target.closest('[data-stats]');
       if (stats) { e.preventDefault(); location.href = 'quiz.html?id=' + stats.dataset.stats + '&tab=stats'; return; }
+      const pin = e.target.closest('[data-pin]');
+      if (pin) { e.preventDefault(); e.stopPropagation(); togglePin(pin.dataset.pin); return; }
       if (e.target.closest('a')) return;
       const card = e.target.closest('[data-open]');
       if (card && card.dataset.open) location.href = 'quiz.html?id=' + card.dataset.open;
@@ -733,6 +794,7 @@
     bind();
     bindVisibility();
     renderIcons();
+    await loadPins();
     await load();
     connectLive();
     await refreshAiJob();

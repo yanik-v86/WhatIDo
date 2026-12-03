@@ -107,6 +107,7 @@ const {
   quizStats,
   purgeQuizzes,
   cleanupQuizAssets,
+  normalizeQuizPins,
 } = require('./lib/quizzes');
 const { generateQuizDraft, normalizeQuizAiRequest } = require('./lib/quiz-ai');
 const {
@@ -7013,8 +7014,8 @@ app.put('/api/settings', requireAdmin, async (req, res) => {
 });
 
 // --- User settings (персональные настройки пользователя) ---
-const USER_SETTINGS_KEYS = new Set(['feedback_prompt', 'feedback_profile', 'feedback_models', 'feedback_prompts', 'farewell_prompt', 'farewell_profile', 'farewell_prompts', 'sidebar_marks']);
-const USER_SETTINGS_LIMITS = { feedback_prompt: 15000, feedback_profile: 100, feedback_models: 16000, feedback_prompts: 320000, farewell_prompt: 15000, farewell_profile: 100, farewell_prompts: 320000, sidebar_marks: 8000 };
+const USER_SETTINGS_KEYS = new Set(['feedback_prompt', 'feedback_profile', 'feedback_models', 'feedback_prompts', 'farewell_prompt', 'farewell_profile', 'farewell_prompts', 'sidebar_marks', 'quiz_pins']);
+const USER_SETTINGS_LIMITS = { feedback_prompt: 15000, feedback_profile: 100, feedback_models: 16000, feedback_prompts: 320000, farewell_prompt: 15000, farewell_profile: 100, farewell_prompts: 320000, sidebar_marks: 8000, quiz_pins: 8000 };
 
 function normalizeFeedbackModels(value) {
   let arr;
@@ -7126,6 +7127,18 @@ app.put('/api/user-settings', requireAuth, async (req, res) => {
           entries.push([key, normalizeSidebarMarks(value)]);
         } catch (e) {
           return res.status(400).json({ error: e.message || 'Некорректный список меток' });
+        }
+      }
+      continue;
+    }
+    if (key === 'quiz_pins') {
+      if (!value) {
+        entries.push([key, '']);
+      } else {
+        try {
+          entries.push([key, normalizeQuizPins(value)]);
+        } catch (e) {
+          return res.status(400).json({ error: e.message || 'Некорректный список закреплённых тестов' });
         }
       }
       continue;

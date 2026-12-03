@@ -379,40 +379,111 @@
     }
   }
 
+  function fmtPts(v) {
+    const n = Math.round(Number(v) * 100) / 100;
+    return Number.isFinite(n) ? String(n) : '0';
+  }
+
+  function resultItemHtml(r, num, isTest) {
+    const local = state.questions.find(q => Number(q.id) === Number(r.question_id));
+    const kind = r.kind || (local && local.kind) || '';
+    const opts = !isFree(kind) && local && Array.isArray(local.options) ? local.options : [];
+    const picked = new Set((r.option_ids || []).map(Number));
+    const right = new Set((r.correct_option_ids || []).map(Number));
+    const ok = r.is_correct === true;
+    const bad = r.is_correct === false;
+    const answer = r.text_answer ? String(r.text_answer) : '';
+    const max = Number(r.max_score) || 0;
+    const markCls = ['qp-result-mark', ok ? 'ok' : (bad ? 'bad' : '')].filter(Boolean).join(' ');
+    const mark = isTest
+      ? `<span class="${markCls}">${ok ? 'Верно' : (bad ? 'Неверно' : 'Без оценки')}</span>`
+      : '';
+    const pts = isTest && max > 0
+      ? `<span class="qp-result-points">${esc2(fmtPts(r.score))} / ${esc2(fmtPts(max))}</span>`
+      : '';
+    let body = '';
+    if (opts.length) {
+      body = `<div class="qp-result-opts">${opts.map(o => {
+        const id = Number(o.id);
+        const isPicked = picked.has(id);
+        const isRight = right.has(id);
+        const cls = !isTest ? (isPicked ? 'picked' : '') : (isRight ? 'ok' : (isPicked ? 'bad' : ''));
+        const ic = !isTest ? (isPicked ? '•' : '') : (isRight ? '✓' : (isPicked ? '✕' : ''));
+        const desc = o.description ? `<div class="qp-result-opt-desc">${renderMdInline(o.description)}</div>` : '';
+        const tag = isPicked ? '<span class="qp-result-tag">ваш ответ</span>' : '';
+        return `<div class="qp-result-opt${cls ? ' ' + cls : ''}"><span class="qp-result-ic">${ic}</span><span class="qp-result-opt-text">${esc2(o.text || '')}${desc}</span>${tag}</div>`;
+      }).join('')}</div>`;
+    }
+    if (isFree(kind) || (!opts.length && answer)) {
+      body += answer
+        ? `<div class="qp-result-answer"><span class="qp-result-answer-label">Ваш ответ:</span> ${esc2(answer)}</div>`
+        : '<div class="qp-result-answer muted">Ответ не дан</div>';
+    }
+    if (!body) body = '<div class="qp-result-answer muted">Ответ не дан</div>';
+    return `<div class="qp-result-item${ok || bad ? ' ' + (ok ? 'ok' : 'bad') : ''}">
+      <div class="qp-result-q"><span class="qp-result-num">${num}</span><span class="qp-result-q-text">${esc2(r.text || '')}</span><span class="qp-result-meta">${pts}${mark}</span></div>
+      ${body}
+    </div>`;
+  }
+
+  function questionsWord(n) {
+    const mod10 = n % 10;
+    const mod100 = n % 100;
+    if (mod10 === 1 && mod100 !== 11) return 'вопрос';
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'вопроса';
+    return 'вопросов';
+  }
+
+  function resultListHtml(result, isTest) {
+    const list = Array.isArray(result.questions) ? result.questions : [];
+    if (!list.length) return '';
+    const order = new Map();
+    state.questions.forEach((q, i) => order.set(Number(q.id), i));
+    const sorted = list
+      .map((r, i) => ({ r, at: order.has(Number(r.question_id)) ? order.get(Number(r.question_id)) : list.length + i }))
+      .sort((a, b) => a.at - b.at);
+    const okCount = list.filter(r => r.is_correct === true).length;
+    const badCount = list.filter(r => r.is_correct === false).length;
+    const summary = isTest
+      ? `<span class="qp-result-sum">${okCount ? `<b class="ok">${okCount} верно</b>` : ''}${badCount ? `<b class="bad">${badCount} неверно</b>` : ''}<b>${list.length} ${questionsWord(list.length)}</b></span>`
+      : '';
+    return `<div class="qp-result-head"><span>${isTest ? 'Разбор ответов' : 'Ваши ответы'}</span>${summary}</div>
+      <div class="qp-result">${sorted.map((item, i) => resultItemHtml(item.r, i + 1, isTest)).join('')}</div>`;
+  }
+
   function renderDone(data) {
     const isTest = state.quiz && state.quiz.kind === 'test';
     const result = data && data.result ? data.result : null;
-    const score = result ? `${result.score} / ${result.max_score} (${result.percent}%)` : '';
     const passText = result && result.passed === true ? 'Тест сдан' : (result && result.passed === false ? 'Тест не сдан' : '');
     const grade = result && result.grade ? result.grade : null;
     const gradeHtml = grade
       ? `<div class="qp-grade">${grade.image_path ? `<img src="${at(thumb(grade.image_path))}" data-img="${at(API + grade.image_path)}" alt="">` : ''}<div class="qp-grade-label">${esc2(grade.label || '')}</div></div>`
       : '';
     const hiddenAnswers = !!(result && result.answers_hidden);
-    const details = result && Array.isArray(result.questions) && result.questions.length
-      ? `<div class="qp-result">${result.questions.map(q => {
-          const ok = q.is_correct === true;
-          const bad = q.is_correct === false;
-          return `<div class="qp-result-item ${ok ? 'ok' : (bad ? 'bad' : '')}">
-            <div class="qp-result-q">${esc2(q.text || '')}</div>
-            <div class="qp-result-a">${ok ? 'Верно' : (bad ? 'Неверно' : 'Ответ сохранён')}${q.max_score ? ` · ${q.score} / ${q.max_score}` : ''}</div>
-          </div>`;
-        }).join('')}</div>`
+    const hasMax = result && Number(result.max_score) > 0;
+    const scoreHtml = isTest && result && hasMax
+      ? `<div class="qp-score">
+          <span class="qp-score-val">${esc2(fmtPts(result.score))}<span class="qp-score-max">/ ${esc2(fmtPts(result.max_score))}</span></span>
+          ${result.percent != null ? `<span class="qp-score-pct">${esc2(fmtPts(result.percent))}%</span>` : ''}
+          ${passText ? `<span class="qp-badge ${result.passed ? 'ok' : 'bad'}">${esc2(passText)}</span>` : ''}
+        </div>`
       : '';
+    const details = result ? resultListHtml(result, isTest) : '';
     let hint = 'Ответы сохранены.';
     if (isTest) {
       if (!result) hint = 'Ответы сохранены. Подробный результат автор скрыл.';
       else if (hiddenAnswers) hint = 'Ответы сохранены. Автор скрыл разбор ответов.';
     }
     const until = retryUntil();
+    const failed = !!(isTest && result && result.passed === false);
     document.getElementById('qpBody').innerHTML = `<div class="qp-card qp-done">
-      <div class="qp-done-ic">${isTest && result && result.passed === false ? '•' : '✓'}</div>
+      <div class="qp-done-ic ${failed ? 'bad' : 'ok'}">${failed ? '✕' : '✓'}</div>
       <div class="qp-title">${isTest ? 'Тест завершён' : 'Спасибо!'}</div>
-      ${isTest && score ? `<p style="margin-top:8px;font-size:1rem"><b>${esc2(score)}</b>${passText ? ` · ${esc2(passText)}` : ''}</p>` : ''}
+      ${scoreHtml}
       ${gradeHtml}
-      <p class="qp-hint" style="margin-top:8px">${esc2(hint)}</p>
+      <p class="qp-hint qp-done-hint">${esc2(hint)}</p>
       ${details}
-      <div class="qp-actions" style="justify-content:center">
+      <div class="qp-actions qp-actions-center">
         ${until
           ? `<span class="qp-hint">${esc2(retryLeftText(until))}</span>`
           : '<button type="button" class="btn-primary ghost" data-act="again">Пройти ещё раз</button>'}

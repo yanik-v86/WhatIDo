@@ -141,6 +141,12 @@
   .cpu-enhance-actions { grid-template-columns: 1fr; }
 }
 .photo-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); display: block; }
+.edit-rating { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+.edit-rate-opt { position: relative; display: block; }
+.edit-rate-opt input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; padding: 0; cursor: pointer; }
+.edit-rate-opt span { display: flex; align-items: center; justify-content: center; height: 40px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); font-size: .82rem; font-weight: 600; color: var(--muted); transition: border-color .15s, background .15s, color .15s; pointer-events: none; }
+.edit-rate-opt input:checked + span { border-color: var(--accent); background: var(--accent); color: #fff; }
+.edit-rate-opt input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 800px) {
   .enhance-body { flex-direction: column; }
   .enhance-sliders { flex: 1 1 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
@@ -211,6 +217,21 @@
         <label>Тема модуля</label>
         <input type="text" id="editModule" class="settings-input" list="editModuleList" placeholder="Начните вводить название..." autocomplete="off">
         <datalist id="editModuleList"></datalist>
+      </div>
+      <div class="settings-field">
+        <label>Оценка ученика</label>
+        <div class="edit-rating" id="editRatingScale">
+          <label class="edit-rate-opt"><input type="radio" name="editRating" value="1"><span>1</span></label>
+          <label class="edit-rate-opt"><input type="radio" name="editRating" value="2"><span>2</span></label>
+          <label class="edit-rate-opt"><input type="radio" name="editRating" value="3"><span>3</span></label>
+          <label class="edit-rate-opt"><input type="radio" name="editRating" value="4"><span>4</span></label>
+          <label class="edit-rate-opt"><input type="radio" name="editRating" value="5"><span>5</span></label>
+          <label class="edit-rate-opt"><input type="radio" name="editRating" value="6"><span>6</span></label>
+          <label class="edit-rate-opt"><input type="radio" name="editRating" value="7"><span>7</span></label>
+          <label class="edit-rate-opt"><input type="radio" name="editRating" value="8"><span>8</span></label>
+          <label class="edit-rate-opt"><input type="radio" name="editRating" value="9"><span>9</span></label>
+          <label class="edit-rate-opt"><input type="radio" name="editRating" value="10"><span>10</span></label>
+        </div>
       </div>
       <div class="settings-field full">
         <label>Что делала(а) <span style="color:#ef4444">*</span>

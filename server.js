@@ -1913,6 +1913,7 @@ async function ensureModulesTable() {
   await pool.query('ALTER TABLE modules ADD COLUMN IF NOT EXISTS has_attachments BOOLEAN NOT NULL DEFAULT false');
   await pool.query('ALTER TABLE modules ADD COLUMN IF NOT EXISTS photo_path VARCHAR(255)');
   await pool.query('ALTER TABLE entries ADD COLUMN IF NOT EXISTS module_id INT REFERENCES modules(id) ON DELETE SET NULL');
+  await pool.query('ALTER TABLE entries ADD COLUMN IF NOT EXISTS rating SMALLINT');
   await pool.query('CREATE INDEX IF NOT EXISTS idx_entries_module_id ON entries(module_id)');
 }
 
@@ -2520,6 +2521,7 @@ async function ensureEntryAiColumns() {
   await pool.query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS ai_error TEXT`);
   await pool.query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS purge_at TIMESTAMPTZ`);
   await pool.query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS client_id VARCHAR(64)`);
+  await pool.query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS rating SMALLINT`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_entries_ai_pending ON entries(id) WHERE ai_status = 'pending' AND deleted_at IS NULL`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_entries_client_id ON entries(client_id) WHERE client_id IS NOT NULL`);
   await pool.query(`
@@ -7869,8 +7871,8 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
     }
     for (const x of ndata.entries) {
       await client.query(
-        'INSERT INTO entries (id, student_name, group_id, module_id, description, description_original, description_ai, ai_status, ai_checked_at, ai_error, photo_path, photo_original_path, deleted_at, purge_at, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)',
-        [x.id, x.student_name, x.group_id, x.module_id, x.description, x.description_original, x.description_ai, x.ai_status, x.ai_checked_at, x.ai_error, x.photo_path, x.photo_original_path, x.deleted_at, x.purge_at || null, x.created_at]
+        'INSERT INTO entries (id, student_name, group_id, module_id, rating, description, description_original, description_ai, ai_status, ai_checked_at, ai_error, photo_path, photo_original_path, deleted_at, purge_at, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)',
+        [x.id, x.student_name, x.group_id, x.module_id, x.rating, x.description, x.description_original, x.description_ai, x.ai_status, x.ai_checked_at, x.ai_error, x.photo_path, x.photo_original_path, x.deleted_at, x.purge_at || null, x.created_at]
       );
     }
     for (const x of ndata.lesson_reports) {
@@ -9388,7 +9390,9 @@ app.get('/api/modules', apiLimiter, async (req, res) => {
   const where = conditions.length ? ' WHERE ' + conditions.join(' AND ') : '';
   const { rows: crows } = await pool.query(`SELECT count(*)::int AS n FROM modules m${where}`, params);
   const total = crows[0].n;
-  let q = `SELECT m.*, count(e.id)::int AS entries_count
+  let q = `SELECT m.*, count(e.id)::int AS entries_count,
+             round((avg(e.rating) FILTER (WHERE e.rating IS NOT NULL AND e.deleted_at IS NULL))::numeric, 1)::float AS rating_avg,
+             (count(e.rating) FILTER (WHERE e.deleted_at IS NULL))::int AS rating_count
            FROM modules m
            LEFT JOIN entries e ON e.module_id = m.id${where}
            GROUP BY m.id ORDER BY m.is_active DESC, m.id`;
@@ -10250,7 +10254,12 @@ app.get('/api/entries', requireAuth, async (req, res) => {
     params
   );
   const total = crows[0].n;
-  let q = `SELECT e.*, g.name AS group_name, m.name AS module_name FROM entries e
+  let q = `SELECT e.*, g.name AS group_name, m.name AS module_name,
+             (SELECT round(avg(x.rating)::numeric, 1)::float FROM entries x
+               WHERE x.module_id = e.module_id AND x.rating IS NOT NULL AND x.deleted_at IS NULL) AS module_rating_avg,
+             (SELECT count(*)::int FROM entries x
+               WHERE x.module_id = e.module_id AND x.rating IS NOT NULL AND x.deleted_at IS NULL) AS module_rating_count
+           FROM entries e
            JOIN groups g ON g.id = e.group_id
            LEFT JOIN modules m ON m.id = e.module_id${where} ORDER BY e.created_at DESC`;
   const qparams = params.slice();
@@ -10296,7 +10305,12 @@ app.get('/api/entries/:id', requireAuth, async (req, res) => {
     if (!acc.allowed) return res.status(403).json({ error: 'Нет доступа к этой записи' });
   }
   const { rows } = await pool.query(
-    `SELECT e.*, g.name AS group_name, m.name AS module_name FROM entries e
+    `SELECT e.*, g.name AS group_name, m.name AS module_name,
+       (SELECT round(avg(x.rating)::numeric, 1)::float FROM entries x
+         WHERE x.module_id = e.module_id AND x.rating IS NOT NULL AND x.deleted_at IS NULL) AS module_rating_avg,
+       (SELECT count(*)::int FROM entries x
+         WHERE x.module_id = e.module_id AND x.rating IS NOT NULL AND x.deleted_at IS NULL) AS module_rating_count
+     FROM entries e
      JOIN groups g ON g.id = e.group_id
      LEFT JOIN modules m ON m.id = e.module_id
      WHERE e.id = $1`,
@@ -12014,6 +12028,20 @@ app.post('/api/entries', entryLimiter, (req, res, next) => {
       return res.status(400).json({ error: 'Модуль не найден' });
     }
   }
+  let rating = null;
+  if (req.body.rating !== undefined && req.body.rating !== null && String(req.body.rating).trim() !== '') {
+    rating = Number.parseInt(req.body.rating, 10);
+    if (!(rating >= 1 && rating <= 10)) {
+      photos.forEach(removeUpload);
+      projectFiles.forEach(removeUpload);
+      return res.status(400).json({ error: 'Рейтинг должен быть от 1 до 10' });
+    }
+  }
+  if (mid !== null && rating === null) {
+    photos.forEach(removeUpload);
+    projectFiles.forEach(removeUpload);
+    return res.status(400).json({ error: 'Поставьте оценку занятия от 1 до 10' });
+  }
   const intervalMin = parseInt(await getSetting('spam_interval_min', '30'), 10) || 0;
   if (intervalMin > 0) {
     const dup = await pool.query(
@@ -12039,9 +12067,9 @@ app.post('/api/entries', entryLimiter, (req, res, next) => {
     );
     const mainPhotoPath = photos.length ? `/uploads/${photos[0].filename}` : null;
     const { rows } = await client.query(
-      `INSERT INTO entries (student_name, group_id, module_id, description, description_original, photo_path, client_id)
-       VALUES ($1, $2, $3, $4, $4, $5, $6) RETURNING *`,
-      [student_name.trim(), gid, mid, description.trim(), mainPhotoPath, clientId]
+      `INSERT INTO entries (student_name, group_id, module_id, rating, description, description_original, photo_path, client_id)
+       VALUES ($1, $2, $3, $4, $5, $5, $6, $7) RETURNING *`,
+      [student_name.trim(), gid, mid, rating, description.trim(), mainPhotoPath, clientId]
     );
     for (let i = 0; i < photos.length; i++) {
       const p = photos[i];
@@ -12159,6 +12187,16 @@ app.put('/api/entries/:id', requireAuth, upload.array('photo', 10), async (req, 
     }
   }
 
+  const hasRating = Object.prototype.hasOwnProperty.call(req.body, 'rating');
+  let rating = null;
+  if (hasRating && req.body.rating !== undefined && req.body.rating !== null && String(req.body.rating).trim() !== '') {
+    rating = Number.parseInt(req.body.rating, 10);
+    if (!(rating >= 1 && rating <= 10)) {
+      newPhotos.forEach(p => safeUnlink(p.path));
+      return res.status(400).json({ error: 'Рейтинг должен быть от 1 до 10' });
+    }
+  }
+
   const beforeRes = await pool.query(
     `SELECT id, student_name, group_id, module_id, description, description_ai
        FROM entries WHERE id = $1`,
@@ -12176,7 +12214,8 @@ app.put('/api/entries/:id', requireAuth, upload.array('photo', 10), async (req, 
       group_id = COALESCE($2, group_id),
       description = COALESCE($3, description),
       description_original = COALESCE($3, description_original),
-      module_id = CASE WHEN $5 THEN $6 ELSE module_id END
+      module_id = CASE WHEN $5 THEN $6 ELSE module_id END,
+      rating = CASE WHEN $7 THEN $8 ELSE rating END
      WHERE id = $4 RETURNING *`,
     [
       student_name ? student_name.trim() : null,
@@ -12185,6 +12224,8 @@ app.put('/api/entries/:id', requireAuth, upload.array('photo', 10), async (req, 
       req.params.id,
       hasModule,
       mid,
+      hasRating,
+      rating,
     ]
   );
   if (!rows.length) {

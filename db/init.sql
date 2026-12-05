@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS entries (
   student_name VARCHAR(150) NOT NULL,
   group_id INT NOT NULL REFERENCES groups(id),
   module_id INT REFERENCES modules(id) ON DELETE SET NULL,
+  rating SMALLINT CHECK (rating BETWEEN 1 AND 10),
   description TEXT NOT NULL,
   description_original TEXT,
   description_ai TEXT,
@@ -98,6 +99,7 @@ ALTER TABLE entries ADD COLUMN IF NOT EXISTS ai_error TEXT;
 ALTER TABLE entries ADD COLUMN IF NOT EXISTS module_id INT REFERENCES modules(id) ON DELETE SET NULL;
 ALTER TABLE entries ADD COLUMN IF NOT EXISTS purge_at TIMESTAMPTZ;
 ALTER TABLE entries ADD COLUMN IF NOT EXISTS client_id VARCHAR(64);
+ALTER TABLE entries ADD COLUMN IF NOT EXISTS rating SMALLINT;
 
 CREATE INDEX IF NOT EXISTS idx_entries_ai_pending ON entries(id) WHERE ai_status = 'pending' AND deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_entries_module_id ON entries(module_id);

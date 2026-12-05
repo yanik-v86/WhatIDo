@@ -340,6 +340,7 @@ function normalizeRestoreData(data) {
     student_name: reqStr(x.student_name, 150),
     group_id: reqInt(x.group_id),
     module_id: optInt(x.module_id, 0, 2147483647),
+    rating: optInt(x.rating, 1, 10),
     description: reqStr(x.description, 100000),
     description_original: optAiText(x.description_original, 100000) ?? reqStr(x.description, 100000),
     description_ai: optAiText(x.description_ai, 100000),

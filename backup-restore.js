@@ -389,6 +389,7 @@ function normalizeRestoreData(data) {
   const modules = (data.modules || []).map(x => ({
     id: reqInt(x.id),
     name: reqStr(x.name, 200),
+    description: optText(x.description, 2000),
     lessons_count: optInt(x.lessons_count, 0, 10000) ?? 0,
     is_active: x.is_active !== false,
     has_attachments: x.has_attachments === true,

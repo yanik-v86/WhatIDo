@@ -1904,6 +1904,7 @@ async function ensureModulesTable() {
   await pool.query(`CREATE TABLE IF NOT EXISTS modules (
     id SERIAL PRIMARY KEY,
     name VARCHAR(200) NOT NULL UNIQUE,
+    description TEXT,
     lessons_count INT NOT NULL DEFAULT 0,
     is_active BOOLEAN NOT NULL DEFAULT true,
     has_attachments BOOLEAN NOT NULL DEFAULT false,
@@ -1912,6 +1913,7 @@ async function ensureModulesTable() {
   await pool.query('ALTER TABLE modules ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true');
   await pool.query('ALTER TABLE modules ADD COLUMN IF NOT EXISTS has_attachments BOOLEAN NOT NULL DEFAULT false');
   await pool.query('ALTER TABLE modules ADD COLUMN IF NOT EXISTS photo_path VARCHAR(255)');
+  await pool.query('ALTER TABLE modules ADD COLUMN IF NOT EXISTS description TEXT');
   await pool.query('ALTER TABLE entries ADD COLUMN IF NOT EXISTS module_id INT REFERENCES modules(id) ON DELETE SET NULL');
   await pool.query('ALTER TABLE entries ADD COLUMN IF NOT EXISTS rating SMALLINT');
   await pool.query('CREATE INDEX IF NOT EXISTS idx_entries_module_id ON entries(module_id)');
@@ -7872,8 +7874,8 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
     }
     for (const x of ndata.modules) {
       await client.query(
-        'INSERT INTO modules (id, name, lessons_count, is_active, has_attachments, photo_path, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-        [x.id, x.name, x.lessons_count, x.is_active, x.has_attachments, x.photo_path, x.created_at]
+        'INSERT INTO modules (id, name, description, lessons_count, is_active, has_attachments, photo_path, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+        [x.id, x.name, x.description, x.lessons_count, x.is_active, x.has_attachments, x.photo_path, x.created_at]
       );
     }
     for (const x of ndata.entries) {
@@ -9388,6 +9390,8 @@ app.post('/api/groups/:id/photos/:photoId/jobs/:jobId/rollback', requireAuth, as
 });
 
 // --- Modules (темы модулей) ---
+const { moduleOverview, normalizeModuleDescription } = require('./lib/modules');
+
 app.get('/api/modules', apiLimiter, async (req, res) => {
   const { limit, offset, search, active } = req.query;
   const conditions = [];
@@ -9412,6 +9416,19 @@ app.get('/api/modules', apiLimiter, async (req, res) => {
   res.json({ modules: rows, total });
 });
 
+app.get('/api/modules/:id/overview', apiLimiter, requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Неверный id модуля' });
+  try {
+    const data = await moduleOverview(pool, id, { tz: await appTimezone() });
+    if (!data) return res.status(404).json({ error: 'Модуль не найден' });
+    res.json(data);
+  } catch (e) {
+    console.error('GET /api/modules/:id/overview:', e);
+    res.status(500).json({ error: 'Ошибка загрузки модуля' });
+  }
+});
+
 function parseLessonsCount(v) {
   if (v === undefined || v === null || v === '') return 0;
   const n = Number(v);
@@ -9420,16 +9437,19 @@ function parseLessonsCount(v) {
 }
 
 app.post('/api/modules', requireAdmin, async (req, res) => {
-  const { name, lessons_count, has_attachments } = req.body;
+  const { name, description, lessons_count, has_attachments } = req.body;
   if (!name?.trim()) return res.status(400).json({ error: 'Название обязательно' });
   let lessons;
   try { lessons = parseLessonsCount(lessons_count); }
   catch (e) { return res.status(400).json({ error: e.message }); }
+  let desc;
+  try { desc = normalizeModuleDescription(description); }
+  catch (e) { return res.status(400).json({ error: e.message }); }
   const attach = has_attachments === true;
   try {
     const { rows } = await pool.query(
-      'INSERT INTO modules (name, lessons_count, has_attachments) VALUES ($1, $2, $3) RETURNING *',
-      [name.trim(), lessons, attach]
+      'INSERT INTO modules (name, description, lessons_count, has_attachments) VALUES ($1, $2, $3, $4) RETURNING *',
+      [name.trim(), desc, lessons, attach]
     );
     await logAudit(req, 'module.create', { id: rows[0].id, name: name.trim(), lessons_count: lessons, has_attachments: attach });
     res.status(201).json(rows[0]);
@@ -9440,16 +9460,19 @@ app.post('/api/modules', requireAdmin, async (req, res) => {
 });
 
 app.put('/api/modules/:id', requireAdmin, async (req, res) => {
-  const { name, lessons_count, has_attachments } = req.body;
+  const { name, description, lessons_count, has_attachments } = req.body;
   if (!name?.trim()) return res.status(400).json({ error: 'Название обязательно' });
   let lessons;
   try { lessons = parseLessonsCount(lessons_count); }
   catch (e) { return res.status(400).json({ error: e.message }); }
+  let desc;
+  try { desc = normalizeModuleDescription(description); }
+  catch (e) { return res.status(400).json({ error: e.message }); }
   const attach = has_attachments === true;
   try {
     const { rows } = await pool.query(
-      'UPDATE modules SET name = $1, lessons_count = $2, has_attachments = $3 WHERE id = $4 RETURNING *',
-      [name.trim(), lessons, attach, req.params.id]
+      'UPDATE modules SET name = $1, description = $2, lessons_count = $3, has_attachments = $4 WHERE id = $5 RETURNING *',
+      [name.trim(), desc, lessons, attach, req.params.id]
     );
     if (!rows.length) return res.status(404).json({ error: 'Не найдено' });
     await logAudit(req, 'module.update', { id: req.params.id, name: name.trim(), lessons_count: lessons, has_attachments: attach });

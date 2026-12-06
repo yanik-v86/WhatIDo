@@ -41,6 +41,11 @@
         <label>Название <span style="color:#ef4444">*</span></label>
         <input type="text" name="name" class="settings-input" required placeholder="Например: Основы Python" autocomplete="off">
       </div>
+      <div class="settings-field">
+        <label>Описание</label>
+        <textarea name="description" id="moduleDescription" class="settings-input" rows="4" maxlength="2000" placeholder="Чему посвящён модуль, какие темы и проекты входят"></textarea>
+        <span class="hint" id="moduleDescriptionCount">0 / 2000</span>
+      </div>
       <div class="module-lessons-row">
         <div class="settings-field module-attach-field">
           <label>Вложения</label>
@@ -92,6 +97,42 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="moduleViewModal">
+  <div class="edit-modal module-view">
+    <button class="mv-close" id="moduleViewClose" type="button" aria-label="Закрыть"><i data-lucide="x"></i></button>
+    <div class="mv-head">
+      <div class="mv-logo" id="moduleViewLogo"></div>
+      <div class="mv-titles">
+        <div class="mv-title-row">
+          <h3 id="moduleViewName"></h3>
+          <span class="mv-status" id="moduleViewStatus"></span>
+        </div>
+        <div class="mv-chips" id="moduleViewChips"></div>
+      </div>
+    </div>
+    <div class="mv-desc" id="moduleViewDesc"></div>
+    <div class="mv-grid">
+      <div class="mv-ring" id="moduleViewRing">
+        <div class="mv-ring-inner"><b id="moduleViewAvg">—</b><span id="moduleViewRingLabel">средний балл</span></div>
+      </div>
+      <div class="mv-chart">
+        <div class="mv-chart-head">
+          <div class="mv-seg" id="moduleViewSeg" role="tablist" aria-label="Вид диаграммы">
+            <button type="button" role="tab" data-view-mode="ratings">Баллы</button>
+            <button type="button" role="tab" data-view-mode="months">Занятия</button>
+          </div>
+          <span class="mv-chart-hint" id="moduleViewChartHint"></span>
+        </div>
+        <div class="mv-bars" id="moduleViewBars"></div>
+      </div>
+    </div>
+    <div class="mv-foot">
+      <button type="button" class="btn-primary ghost" id="moduleViewCloseBtn">Закрыть</button>
+      <button type="button" class="btn-primary" id="moduleViewEdit">Изменить</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 <script src="vendor/lucide.min.js"></script>
 <script src="js/datetime.js"></script>
@@ -101,6 +142,8 @@
 .page-sub{color:var(--muted);font-size:.85rem;margin:0}
 .module-item{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .module-info{min-width:0;display:flex;flex-direction:column;gap:4px}
+.module-info[data-view-module]{cursor:pointer;border-radius:8px;transition:color .14s ease}
+.module-info[data-view-module]:hover .module-name{color:var(--accent)}
 .module-name{font-weight:600;font-size:.95rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .module-thumb{width:48px;height:48px;border-radius:8px;object-fit:cover;flex-shrink:0}
 .module-meta{font-size:.78rem;color:var(--muted)}
@@ -122,7 +165,50 @@
 .module-photo-actions .btn-link.danger{color:#ef4444;border-color:rgba(239,68,68,.35)}
 .module-photo-actions .btn-link.danger:hover{border-color:#ef4444}
 #moduleModal .hint{font-size:.78rem;color:var(--muted);line-height:1.5;display:block}
-@media (max-width:640px){.module-item{flex-direction:column;align-items:flex-start}}
+#moduleDescriptionCount{text-align:right}
+.module-view{max-width:760px;width:min(95vw,760px);max-height:92dvh;overflow-y:auto;gap:18px;position:relative}
+.mv-close{position:absolute;top:14px;right:14px;width:34px;height:34px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all .15s ease;z-index:2}
+.mv-close:hover{color:var(--text);border-color:var(--accent)}
+.mv-close i{width:18px;height:18px}
+.mv-head{display:flex;gap:16px;align-items:center;padding-right:40px;min-width:0}
+.mv-logo{width:76px;height:76px;border-radius:18px;flex-shrink:0;overflow:hidden;background:linear-gradient(135deg,rgba(37,99,235,.16),rgba(139,92,246,.2));border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--accent)}
+.mv-logo img{width:100%;height:100%;object-fit:cover;cursor:zoom-in}
+.mv-logo i{width:30px;height:30px;opacity:.8}
+.mv-titles{min-width:0;display:flex;flex-direction:column;gap:8px}
+.mv-title-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mv-title-row h3{font-size:1.25rem;font-weight:700;line-height:1.25;letter-spacing:-.01em;margin:0;word-break:break-word}
+.mv-status{font-size:.68rem;font-weight:700;padding:2px 9px;border-radius:999px;border:1px solid transparent;white-space:nowrap}
+.mv-status.on{color:#16a34a;background:rgba(34,197,94,.12);border-color:rgba(34,197,94,.28)}
+.mv-status.off{color:#ef4444;background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.28)}
+.mv-chips{display:flex;flex-wrap:wrap;gap:6px}
+.mv-chip{display:inline-flex;align-items:center;gap:5px;font-size:.75rem;color:var(--muted);background:var(--bg);border:1px solid var(--border);border-radius:999px;padding:3px 10px;white-space:nowrap}
+.mv-chip i{width:13px;height:13px;flex-shrink:0}
+.mv-desc{font-size:.88rem;line-height:1.6;color:var(--text);white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:12px 14px;max-height:180px;overflow-y:auto}
+.mv-desc.empty{color:var(--muted);font-style:italic}
+.mv-grid{display:grid;grid-template-columns:190px minmax(0,1fr);gap:22px;align-items:center}
+.mv-ring{--p:0;--ring:#2563eb;width:158px;height:158px;border-radius:50%;background:conic-gradient(var(--ring) calc(var(--p)*1%),rgba(120,120,120,.16) 0);display:flex;align-items:center;justify-content:center;position:relative;margin:0 auto;transition:background .3s ease}
+.mv-ring-inner{width:122px;height:122px;border-radius:50%;background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;box-shadow:0 0 0 1px var(--border)}
+.mv-ring-inner b{font-size:1.9rem;font-weight:700;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.mv-ring-inner span{font-size:.64rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;text-align:center;line-height:1.3;max-width:90px}
+.mv-chart{display:flex;flex-direction:column;gap:9px;min-width:0}
+.mv-chart-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.mv-seg{display:inline-flex;gap:2px;padding:2px;background:var(--bg);border:1px solid var(--border);border-radius:9px}
+.mv-seg button{border:0;background:transparent;color:var(--muted);font-size:.72rem;font-weight:600;line-height:1;padding:5px 11px;border-radius:7px;cursor:pointer;transition:background .15s ease,color .15s ease}
+.mv-seg button:hover{color:var(--text)}
+.mv-seg button.active{background:var(--card);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.mv-chart-hint{font-size:.72rem;color:var(--muted);opacity:.85}
+.mv-bars{display:flex;flex-direction:column;gap:5px}
+.mv-bar{display:grid;grid-template-columns:32px minmax(0,1fr) 30px;align-items:center;gap:8px;font-size:.72rem;color:var(--muted)}
+.mv-bar-track{height:10px;border-radius:6px;background:rgba(120,120,120,.14);overflow:hidden}
+.mv-bar-fill{height:100%;border-radius:6px;background:linear-gradient(90deg,#60a5fa,#2563eb);transition:width .35s ease}
+.mv-bar-fill.lvl-bad{background:linear-gradient(90deg,#f87171,#ef4444)}
+.mv-bar-fill.lvl-low{background:linear-gradient(90deg,#fbbf24,#f59e0b)}
+.mv-bar-fill.lvl-hi{background:linear-gradient(90deg,#4ade80,#16a34a)}
+.mv-bar-n{text-align:right;font-variant-numeric:tabular-nums}
+.mv-empty{font-size:.82rem;color:var(--muted);padding:16px;text-align:center;border:1px dashed var(--border);border-radius:12px}
+.mv-foot{display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--border);padding-top:14px}
+@media (max-width:640px){.module-item{flex-direction:column;align-items:flex-start}.module-item .student-actions{flex-wrap:wrap}}
+@media (max-width:620px){.mv-grid{grid-template-columns:1fr}.mv-head{flex-direction:column;align-items:flex-start}.mv-desc{max-height:none}.mv-foot{flex-direction:column-reverse}.mv-foot .btn-primary{width:100%}}
 </style>
 </body>
 </html>

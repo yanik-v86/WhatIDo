@@ -4,6 +4,10 @@ const M_PAGE_SIZE = 25;
 let mSearchTimer = null;
 let modulePhotoDeleteFlag = false;
 let modulePhotoLimitMb = 50;
+let moduleViewId = null;
+let moduleViewToken = 0;
+let moduleViewData = null;
+let moduleViewMode = 'ratings';
 
 function modulePhotoHint() {
   return `jpg, png, gif, webp, avif, heic и др., до ${modulePhotoLimitMb} МБ · или вставьте из буфера (Ctrl+V)`;
@@ -53,11 +57,12 @@ function renderModules(total) {
     list.innerHTML = modulesList.map(m => `
       <div class="item module-item${m.is_active ? '' : ' module-off'}" data-id="${m.id}">
         ${m.photo_path ? `<img class="module-thumb" src="${thumbSrc(m.photo_path)}" alt="" data-img="${esc(API + m.photo_path)}">` : ''}
-        <div class="module-info">
+        <div class="module-info" data-view-module="${m.id}" title="Подробнее о модуле">
           <div class="module-name">${esc(m.name)}${m.has_attachments ? ' <span class="module-badge module-badge-attach">Вложения</span>' : ''}${m.is_active ? '' : ' <span class="module-badge">Отключён</span>'}</div>
-          <div class="module-meta">${m.lessons_count} ${mPlural(m.lessons_count, 'занятие', 'занятия', 'занятий')} · ${m.entries_count} ${mPlural(m.entries_count, 'запись', 'записи', 'записей')}${m.rating_avg != null ? ` · <span class="module-rating" title="Средний рейтинг модуля">★ ${Number(m.rating_avg).toFixed(1).replace('.', ',')}${m.rating_count ? ` (${m.rating_count})` : ''}</span>` : ''}</div>
+          <div class="module-meta">${m.lessons_count} ${mPlural(m.lessons_count, 'занятие', 'занятия', 'занятий')} · ${m.entries_count} ${mPlural(m.entries_count, 'запись', 'записи', 'записей')}${m.rating_avg != null ? ` · <span class="module-rating" title="Средний балл модуля">★ ${Number(m.rating_avg).toFixed(1).replace('.', ',')}${m.rating_count ? ` (${m.rating_count})` : ''}</span>` : ''}</div>
         </div>
         <div class="student-actions">
+          <button class="btn-link" type="button" data-view-module="${m.id}">Подробнее</button>
           ${m.is_active
             ? `<button class="btn-link" type="button" data-edit-module="${m.id}">Изменить</button>
                <button class="btn-link danger" type="button" data-off-module="${m.id}">Отключить</button>`
@@ -98,12 +103,16 @@ function openModuleModal(id = null) {
   form.reset();
   document.getElementById('moduleId').value = '';
   document.getElementById('moduleLessons').value = '0';
+  document.getElementById('moduleDescription').value = '';
+  updateModuleDescriptionCount();
   if (id) {
     const m = modulesList.find(x => x.id === id);
     if (!m) return;
     title.textContent = 'Редактировать модуль';
     submitBtn.textContent = 'Сохранить';
     form.name.value = m.name;
+    document.getElementById('moduleDescription').value = m.description || '';
+    updateModuleDescriptionCount();
     document.getElementById('moduleLessons').value = String(m.lessons_count);
     document.getElementById('moduleHasAttachments').checked = !!m.has_attachments;
     document.getElementById('moduleId').value = m.id;
@@ -167,6 +176,209 @@ function closeModuleModal() {
   document.getElementById('moduleModal').classList.remove('open');
 }
 
+function updateModuleDescriptionCount() {
+  const el = document.getElementById('moduleDescription');
+  const cnt = document.getElementById('moduleDescriptionCount');
+  if (!el || !cnt) return;
+  cnt.textContent = `${el.value.length} / 2000`;
+}
+
+function mvRatingLevel(rating) {
+  if (rating >= 8) return 'hi';
+  if (rating >= 6) return 'mid';
+  if (rating >= 4) return 'low';
+  return 'bad';
+}
+
+function mvAvgColor(avg) {
+  if (avg == null) return 'rgba(120,120,120,.35)';
+  if (avg >= 8) return '#16a34a';
+  if (avg >= 6) return '#2563eb';
+  if (avg >= 4) return '#f59e0b';
+  return '#ef4444';
+}
+
+function mvCoverageColor(active) {
+  if (active >= 5) return '#16a34a';
+  if (active >= 3) return '#2563eb';
+  if (active >= 1) return '#f59e0b';
+  return 'rgba(120,120,120,.35)';
+}
+
+function mvMonthCoverage(months) {
+  const list = Array.isArray(months) ? months : [];
+  const active = list.filter(x => (Number(x.count) || 0) > 0).length;
+  const total = list.reduce((sum, x) => sum + (Number(x.count) || 0), 0);
+  return { active, total };
+}
+
+function renderModuleRing() {
+  const data = moduleViewData;
+  const ring = document.getElementById('moduleViewRing');
+  const avgEl = document.getElementById('moduleViewAvg');
+  const labelEl = document.getElementById('moduleViewRingLabel');
+  if (moduleViewMode === 'months') {
+    const { active, total } = mvMonthCoverage(data.months);
+    ring.style.setProperty('--p', Math.round((active / 6) * 100));
+    ring.style.setProperty('--ring', mvCoverageColor(active));
+    avgEl.textContent = String(active);
+    labelEl.textContent = 'из 6 месяцев';
+    ring.title = total
+      ? `Занятия были в ${active} из 6 месяцев: ${total} ${mPlural(total, 'запись', 'записи', 'записей')}`
+      : 'Занятий за последние 6 месяцев не было';
+    return;
+  }
+  const avg = data.module && data.module.rating_avg;
+  if (avg == null) {
+    ring.style.setProperty('--p', 0);
+    ring.style.setProperty('--ring', mvAvgColor(null));
+    avgEl.textContent = '—';
+    ring.title = 'Оценок пока нет';
+  } else {
+    const value = Number(avg);
+    ring.style.setProperty('--p', Math.max(0, Math.min(100, (value / 10) * 100)));
+    ring.style.setProperty('--ring', mvAvgColor(value));
+    avgEl.textContent = value.toFixed(1).replace('.', ',');
+    ring.title = `Средний балл ${value.toFixed(1).replace('.', ',')} из 10`;
+  }
+  labelEl.textContent = 'средний балл';
+}
+
+function fillModuleViewHead(m) {
+  document.getElementById('moduleViewName').textContent = m.name;
+  const status = document.getElementById('moduleViewStatus');
+  status.textContent = m.is_active ? 'Активен' : 'Отключён';
+  status.className = `mv-status ${m.is_active ? 'on' : 'off'}`;
+  const logo = document.getElementById('moduleViewLogo');
+  logo.innerHTML = m.photo_path
+    ? `<img src="${thumbSrc(m.photo_path)}" alt="" data-img="${esc(API + m.photo_path)}">`
+    : '<i data-lucide="layers"></i>';
+  const lessons = Number(m.lessons_count) || 0;
+  const entries = Number(m.entries_count) || 0;
+  const chips = [
+    `<span class="mv-chip"><i data-lucide="book-open"></i>${lessons} ${mPlural(lessons, 'занятие', 'занятия', 'занятий')}</span>`,
+    `<span class="mv-chip"><i data-lucide="clipboard-list"></i>${entries} ${mPlural(entries, 'запись', 'записи', 'записей')}</span>`,
+  ];
+  if (m.has_attachments) chips.push('<span class="mv-chip"><i data-lucide="paperclip"></i>Вложения</span>');
+  document.getElementById('moduleViewChips').innerHTML = chips.join('');
+  const desc = document.getElementById('moduleViewDesc');
+  const text = (m.description || '').trim();
+  if (text) { desc.textContent = text; desc.classList.remove('empty'); }
+  else { desc.textContent = 'Описание пока не заполнено.'; desc.classList.add('empty'); }
+  renderIcons();
+}
+
+function mvSetSeg(mode) {
+  const seg = document.getElementById('moduleViewSeg');
+  if (!seg) return;
+  seg.querySelectorAll('[data-view-mode]').forEach(btn => {
+    const on = btn.dataset.viewMode === mode;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+}
+
+function paintModuleViewChart() {
+  if (!moduleViewData) return;
+  mvSetSeg(moduleViewMode);
+  renderModuleRing();
+  if (moduleViewMode === 'months') renderModuleMonths();
+  else renderModuleRatings();
+}
+
+function renderModuleChart(data) {
+  moduleViewData = data;
+  moduleViewMode = (Number(data.total_rated) || 0) ? 'ratings' : 'months';
+  paintModuleViewChart();
+}
+
+function mvBarHtml(label, count, width, cls, title) {
+  return `<div class="mv-bar" title="${esc(title)}">
+      <span>${esc(label)}</span>
+      <div class="mv-bar-track"><div class="${cls}" style="width:${width}%"></div></div>
+      <span class="mv-bar-n">${count || ''}</span>
+    </div>`;
+}
+
+function renderModuleRatings() {
+  const dist = Array.isArray(moduleViewData.distribution) ? moduleViewData.distribution : [];
+  const total = Number(moduleViewData.total_rated) || 0;
+  const hint = document.getElementById('moduleViewChartHint');
+  const bars = document.getElementById('moduleViewBars');
+  if (!total) {
+    hint.textContent = '';
+    bars.innerHTML = '<div class="mv-empty">Оценок пока нет — баллы появятся после первых занятий с оценкой.</div>';
+    return;
+  }
+  hint.textContent = `${total} ${mPlural(total, 'оценка', 'оценки', 'оценок')}`;
+  const max = Math.max(...dist.map(x => Number(x.count) || 0), 1);
+  bars.innerHTML = dist.map(x => {
+    const count = Number(x.count) || 0;
+    const width = count ? Math.max(4, Math.round((count / max) * 100)) : 0;
+    const cls = count ? `mv-bar-fill lvl-${mvRatingLevel(Number(x.rating))}` : 'mv-bar-fill';
+    const label = `Балл ${x.rating}: ${count} ${mPlural(count, 'занятие', 'занятия', 'занятий')}`;
+    return mvBarHtml(String(x.rating), count, width, cls, label);
+  }).join('');
+}
+
+function renderModuleMonths() {
+  const list = Array.isArray(moduleViewData.months) ? moduleViewData.months : [];
+  const hint = document.getElementById('moduleViewChartHint');
+  const bars = document.getElementById('moduleViewBars');
+  const total = list.reduce((sum, x) => sum + (Number(x.count) || 0), 0);
+  if (!total) {
+    hint.textContent = '';
+    bars.innerHTML = '<div class="mv-empty">Занятий по этому модулю пока не было.</div>';
+    return;
+  }
+  hint.textContent = `${total} ${mPlural(total, 'запись', 'записи', 'записей')} за 6 месяцев`;
+  const names = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+  const max = Math.max(...list.map(x => Number(x.count) || 0), 1);
+  bars.innerHTML = list.map(x => {
+    const count = Number(x.count) || 0;
+    const width = count ? Math.max(4, Math.round((count / max) * 100)) : 0;
+    const parts = String(x.ym || '').split('-');
+    const month = names[Number(parts[1]) - 1] || String(x.ym || '');
+    const label = `${month}: ${count} ${mPlural(count, 'запись', 'записи', 'записей')}`;
+    return mvBarHtml(month, count, width, 'mv-bar-fill', label);
+  }).join('');
+}
+
+function closeModuleView() {
+  moduleViewToken += 1;
+  moduleViewData = null;
+  document.getElementById('moduleViewModal').classList.remove('open');
+}
+
+async function openModuleView(id) {
+  const m = modulesList.find(x => x.id === id);
+  if (!m) return;
+  moduleViewId = id;
+  const token = ++moduleViewToken;
+  fillModuleViewHead(m);
+  moduleViewData = null;
+  moduleViewMode = 'ratings';
+  mvSetSeg(null);
+  document.getElementById('moduleViewAvg').textContent = '—';
+  document.getElementById('moduleViewRingLabel').textContent = 'средний балл';
+  document.getElementById('moduleViewRing').title = '';
+  document.getElementById('moduleViewChartHint').textContent = '';
+  document.getElementById('moduleViewBars').innerHTML = '<div class="mv-empty">Загрузка…</div>';
+  document.getElementById('moduleViewModal').classList.add('open');
+  renderIcons();
+  try {
+    const res = await fetch(`${API}/api/modules/${id}/overview`, { headers: hdr() });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (token !== moduleViewToken) return;
+    fillModuleViewHead(data.module || m);
+    renderModuleChart(data);
+  } catch (e) {
+    if (token !== moduleViewToken) return;
+    document.getElementById('moduleViewBars').innerHTML = '<div class="mv-empty">Не удалось загрузить статистику — попробуйте ещё раз.</div>';
+  }
+}
+
 async function disableModule(id) {
   const m = modulesList.find(x => x.id === id);
   const msg = m && m.entries_count > 0
@@ -199,14 +411,16 @@ document.getElementById('moduleForm').addEventListener('submit', async (e) => {
   const form = e.target;
   const id = document.getElementById('moduleId').value;
   const name = form.name.value.trim();
+  const description = document.getElementById('moduleDescription').value.trim();
   const lessons_count = parseInt(form.lessons_count.value, 10);
   const has_attachments = document.getElementById('moduleHasAttachments').checked;
   if (!name) { alert('Название обязательно'); return; }
+  if (description.length > 2000) { alert('Описание — не длиннее 2000 символов'); return; }
   if (!Number.isInteger(lessons_count) || lessons_count < 0) { alert('Количество занятий — целое неотрицательное число'); return; }
   const res = await fetch(id ? `${API}/api/modules/${id}` : `${API}/api/modules`, {
     method: id ? 'PUT' : 'POST',
     headers: hdrJson(),
-    body: JSON.stringify({ name, lessons_count, has_attachments })
+    body: JSON.stringify({ name, description, lessons_count, has_attachments })
   });
   if (!res.ok) { const err = await res.json().catch(() => ({})); alert(err.error || 'Ошибка'); return; }
   const moduleRow = await res.json();
@@ -316,6 +530,27 @@ document.getElementById('moduleCancelBtn').addEventListener('click', closeModule
 document.getElementById('moduleModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeModuleModal(); });
 document.getElementById('modulePhotoFile').addEventListener('change', previewModulePhotoFile);
 document.getElementById('modulePhotoDeleteBtn').addEventListener('click', removeModulePhoto);
+document.getElementById('moduleDescription').addEventListener('input', updateModuleDescriptionCount);
+document.getElementById('moduleViewClose').addEventListener('click', closeModuleView);
+document.getElementById('moduleViewSeg').addEventListener('click', e => {
+  const btn = e.target.closest('[data-view-mode]');
+  if (!btn || !moduleViewData) return;
+  const mode = btn.dataset.viewMode;
+  if (mode !== 'ratings' && mode !== 'months') return;
+  if (mode === moduleViewMode) return;
+  moduleViewMode = mode;
+  paintModuleViewChart();
+});
+document.getElementById('moduleViewCloseBtn').addEventListener('click', closeModuleView);
+document.getElementById('moduleViewModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeModuleView(); });
+document.getElementById('moduleViewEdit').addEventListener('click', () => {
+  const id = moduleViewId;
+  closeModuleView();
+  if (id) openModuleModal(id);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.getElementById('moduleViewModal').classList.contains('open')) closeModuleView();
+});
 document.addEventListener('paste', pasteModulePhotoFile);
 document.getElementById('moduleSearch').addEventListener('input', () => {
   clearTimeout(mSearchTimer);
@@ -323,6 +558,8 @@ document.getElementById('moduleSearch').addEventListener('input', () => {
 });
 
 document.getElementById('moduleList').addEventListener('click', e => {
+  const view = e.target.closest('[data-view-module]');
+  if (view) { openModuleView(parseInt(view.dataset.viewModule, 10)); return; }
   const ed = e.target.closest('[data-edit-module]');
   if (ed) { openModuleModal(parseInt(ed.dataset.editModule, 10)); return; }
   const off = e.target.closest('[data-off-module]');

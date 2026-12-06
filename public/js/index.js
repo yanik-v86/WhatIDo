@@ -37,7 +37,12 @@ let entryCooldownMin = 30;
 let captureWidth = 640;
 let captureHeight = 480;
 let captureQuality = 0.92;
+let screenFlashEnabled = false;
+let screenFlashColor = '#ffffff';
 let sentTimerId = null;
+function screenFlashOverlayEl() {
+  return document.getElementById('screenFlashOverlay');
+}
 
 const PENDING_KEY = 'whatido_entry_pending';
 const PENDING_TTL_MS = 6 * 60 * 60 * 1000;
@@ -482,6 +487,8 @@ async function applyModuleTopicAutofill() {
     if (Number.isFinite(h) && h >= 120 && h <= 4096) captureHeight = h;
     const q = parseFloat(f.photo_capture_quality);
     if (Number.isFinite(q) && q >= 0.5 && q <= 1) captureQuality = q;
+    screenFlashEnabled = f.screen_flash_enabled === 'true';
+    screenFlashColor = /^#[0-9a-fA-F]{6}$/.test(String(f.screen_flash_color || '')) ? f.screen_flash_color : '#ffffff';
     applyUploadLimits(f.upload_file_limit_mb, f.upload_total_limit_mb);
     if (f.camera_enabled === 'false') {
       const camBtns = document.getElementById('camBtns');
@@ -535,17 +542,63 @@ function capture() {
     notify('Камера ещё не готова, попробуйте через секунду', true);
     return;
   }
-  camCanvas.width = camVideo.videoWidth;
-  camCanvas.height = camVideo.videoHeight;
-  const ctx = camCanvas.getContext('2d');
-  ctx.translate(camCanvas.width, 0);
-  ctx.scale(-1, 1);
-  ctx.drawImage(camVideo, 0, 0);
-  camCanvas.toBlob(blob => {
-    capturedBlob = blob;
-    showPreview(URL.createObjectURL(blob));
-    closeCam();
-  }, 'image/jpeg', captureQuality);
+  const doShot = () => {
+    if (!stream || !camModal.classList.contains('open')) {
+      const overlay = screenFlashOverlayEl();
+      if (overlay) {
+        overlay.classList.remove('is-on');
+        overlay.style.opacity = '';
+        overlay.style.background = '';
+      }
+      return;
+    }
+    if (!camVideo.videoWidth || !camVideo.videoHeight) {
+      notify('Камера ещё не готова, попробуйте через секунду', true);
+      const overlay = screenFlashOverlayEl();
+      if (overlay) {
+        overlay.classList.remove('is-on');
+        overlay.style.opacity = '';
+        overlay.style.background = '';
+      }
+      return;
+    }
+    camCanvas.width = camVideo.videoWidth;
+    camCanvas.height = camVideo.videoHeight;
+    const ctx = camCanvas.getContext('2d');
+    ctx.translate(camCanvas.width, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(camVideo, 0, 0);
+    camCanvas.toBlob(blob => {
+      const overlay = screenFlashOverlayEl();
+      if (overlay) {
+        overlay.classList.remove('is-on');
+        overlay.style.opacity = '';
+        overlay.style.background = '';
+      }
+      if (blob) {
+        capturedBlob = blob;
+        showPreview(URL.createObjectURL(blob));
+      } else {
+        notify('Не удалось сохранить снимок, попробуйте ещё раз', true);
+      }
+      closeCam();
+    }, 'image/jpeg', captureQuality);
+  };
+  if (!screenFlashEnabled) {
+    doShot();
+    return;
+  }
+  const overlay = screenFlashOverlayEl();
+  if (overlay) {
+    overlay.classList.add('is-on');
+    overlay.style.background = screenFlashColor;
+    overlay.style.opacity = '1';
+  }
+  setTimeout(() => {
+    requestAnimationFrame(() => {
+      doShot();
+    });
+  }, 400);
 }
 
 async function postEntryOnce(fd) {

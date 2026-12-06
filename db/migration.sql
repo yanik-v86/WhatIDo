@@ -134,6 +134,10 @@ ON CONFLICT (key) DO NOTHING;
 
 INSERT INTO settings (key, value) VALUES ('camera_enabled', 'true')
 ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('screen_flash_enabled', 'false')
+ON CONFLICT (key) DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('screen_flash_color', '#ffffff')
+ON CONFLICT (key) DO NOTHING;
 
 INSERT INTO settings (key, value) VALUES ('trash_purge_days', '30')
 ON CONFLICT (key) DO NOTHING;

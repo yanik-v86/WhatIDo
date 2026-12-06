@@ -510,6 +510,18 @@
           <span class="toggle-track"><span class="toggle-thumb"></span></span>
           <span class="toggle-text"><b>Кнопка «Камера»</b><small>Показывать кнопку «Камера» на форме ответа. Если выключено, фото делается кликом по превью «Нажми чтобы сделать фото»</small></span>
         </label>
+        <label class="toggle">
+          <input type="checkbox" id="screenFlashEnabled">
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          <span class="toggle-text"><b>Белая подсветка экрана при съёмке</b><small>Перед съёмкой экран становится цветом ниже, чтобы подсветить лицо. По умолчанию выключено.</small></span>
+        </label>
+        <div class="settings-row">
+          <div class="settings-field">
+            <label for="screenFlashColor">Цвет подсветки</label>
+            <input type="color" id="screenFlashColor" class="settings-input" value="#ffffff" style="padding:6px;height:44px;max-width:160px">
+            <span class="hint">Выберите цвет: белый/тёплый/холодный. Момент съёмки: появится оверлей этого цвета на 400 мс перед захватом кадра (проверьте по визуальному всплеску).</span>
+          </div>
+        </div>
         <div class="settings-row">
           <div class="settings-field">
             <label for="photoResolution">Разрешение</label>

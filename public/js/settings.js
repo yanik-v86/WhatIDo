@@ -1,4 +1,4 @@
-const DIRTY_FIELDS = ['systemName', 'timezone', 'timeFormat', 'calWeekStart', 'calDayStart', 'calDayEnd', 'spamInterval', 'footerLeft', 'footerRight', 'aiPrompt', 'aiAutoCheck', 'lessonAiPrompt', 'lessonAiEnabled', 'notesAiEnabled', 'quizAiEnabled', 'shareShowMessage', 'shareShowDate', 'shareShowNames', 'shareShowPhotos', 'cookieNoticeText', 'photoResolution', 'photoQuality', 'photoEngine', 'camEnabled', 'photoAiFaceMode', 'photoAiFaceModel', 'photoAiDevicePref', 'trashPurgeDays', 'notifyEnabled', 'notifyRetentionDays', 'imgbbUrl', 'imgbbKey', 'facesBrokenScanEnabled', 'facesBrokenScanInterval'];
+const DIRTY_FIELDS = ['systemName', 'timezone', 'timeFormat', 'calWeekStart', 'calDayStart', 'calDayEnd', 'spamInterval', 'footerLeft', 'footerRight', 'aiPrompt', 'aiAutoCheck', 'lessonAiPrompt', 'lessonAiEnabled', 'notesAiEnabled', 'quizAiEnabled', 'shareShowMessage', 'shareShowDate', 'shareShowNames', 'shareShowPhotos', 'cookieNoticeText', 'photoResolution', 'photoQuality', 'photoEngine', 'camEnabled', 'screenFlashEnabled', 'screenFlashColor', 'photoAiFaceMode', 'photoAiFaceModel', 'photoAiDevicePref', 'trashPurgeDays', 'notifyEnabled', 'notifyRetentionDays', 'imgbbUrl', 'imgbbKey', 'facesBrokenScanEnabled', 'facesBrokenScanInterval'];
 const NOTIFY_IDS = [];
 const SECTION_IDS = ['sec-system', 'sec-stack', 'sec-brand', 'sec-datetime', 'sec-calendar', 'sec-antispam', 'sec-share', 'sec-ai', 'sec-lesson-ai', 'sec-notes-ai', 'sec-quiz-ai', 'sec-achievements', 'sec-tls', 'sec-backup', 'sec-trash', 'sec-form', 'sec-notify', 'sec-photo', 'sec-photo-ai', 'sec-external-services', 'sec-bans', 'sec-face-broken'];
 const SPAM_MAX = 10080;
@@ -338,6 +338,10 @@ async function loadSettings() {
   const adp = document.getElementById('photoAiDevicePref');
   adp.value = ['auto', 'cuda', 'cpu'].includes(s.photo_ai_device_pref) ? s.photo_ai_device_pref : 'auto';
   document.getElementById('camEnabled').checked = s.camera_enabled !== 'false';
+  const sfe = document.getElementById('screenFlashEnabled');
+  if (sfe) sfe.checked = s.screen_flash_enabled === 'true';
+  const sfc = document.getElementById('screenFlashColor');
+  if (sfc) sfc.value = /^#[0-9a-fA-F]{6}$/.test(String(s.screen_flash_color || '')) ? s.screen_flash_color : '#ffffff';
   document.getElementById('imgbbUrl').value = s.feedback_imgbb_url || '';
   document.getElementById('imgbbKey').value = s.feedback_imgbb_key || '';
   const fbe = document.getElementById('facesBrokenScanEnabled');
@@ -973,6 +977,8 @@ async function saveSettings() {
         photo_ai_face_model: document.getElementById('photoAiFaceModel').value,
         photo_ai_device_pref: document.getElementById('photoAiDevicePref').value,
         camera_enabled: document.getElementById('camEnabled').checked ? 'true' : 'false',
+        screen_flash_enabled: document.getElementById('screenFlashEnabled').checked ? 'true' : 'false',
+        screen_flash_color: document.getElementById('screenFlashColor').value,
         trash_purge_days: String(trashDays),
         faces_broken_scan_enabled: (document.getElementById('facesBrokenScanEnabled') || {}).checked ? 'true' : 'false',
         faces_broken_scan_interval: String((document.getElementById('facesBrokenScanInterval') || {}).value || '6'),

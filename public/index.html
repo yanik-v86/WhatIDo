@@ -128,6 +128,8 @@ nav a:hover{color:var(--text)}
 .modal-actions .cancel{background:var(--border);color:var(--text)}
 .modal-actions button:hover{opacity:.85}
 #camCanvas{display:none}
+.screen-flash-overlay{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:2147483647;transition:opacity 60ms linear}
+.screen-flash-overlay.is-on{opacity:1;background:#fff}
 </style>
 </head>
 <body>
@@ -238,6 +240,7 @@ nav a:hover{color:var(--text)}
   </div>
 </div>
 
+<div class="screen-flash-overlay" id="screenFlashOverlay" aria-hidden="true"></div>
 <div class="toast" id="toast">Готово!</div>
 
 <div class="bm-fab" id="bmFab" hidden>

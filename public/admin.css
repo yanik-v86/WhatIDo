@@ -1083,6 +1083,51 @@ body[data-page=settings] .page-head{align-items:flex-end}
 .lesson-topic{font-size:.85rem;font-weight:600;color:var(--accent)}
 .lesson-text{font-size:.88rem;color:var(--text);white-space:pre-wrap;word-break:break-word;line-height:1.55}
 .lesson-text .text-inline-img{display:block;margin:6px 0 2px;max-width:min(360px,100%);max-height:270px;border-radius:10px;border:1px solid var(--border);cursor:pointer}
+.lesson-attach{display:flex;flex-direction:column;gap:8px;padding-top:4px;border-top:1px dashed var(--border)}
+.lesson-attach-header{display:flex;align-items:baseline;gap:8px}
+.lesson-attach-title{font-size:.8rem;font-weight:600;color:var(--text)}
+.lesson-attach-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lesson-attach-btn{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;font-size:.78rem}
+.lesson-attach-btn svg{width:14px;height:14px}
+.lesson-attach-tip{font-size:.75rem;color:var(--muted);text-align:left}
+.lesson-attach-linkform{display:grid;grid-template-columns:1fr 1fr auto auto;gap:8px;align-items:center}
+.lesson-attach-linkform[hidden]{display:none}
+.lesson-attach-linkform .settings-input{padding:7px 10px;font-size:.82rem}
+.lesson-attach-linkform .btn-primary{padding:7px 12px;font-size:.78rem}
+.lesson-attach-list{display:flex;flex-direction:column;gap:6px}
+.lesson-attach-item{display:flex;align-items:center;gap:9px;background:var(--bg);border:1px solid var(--border);border-radius:9px;padding:6px 9px;min-width:0}
+.lesson-attach-item.is-private{border-color:rgba(245,158,11,.45);background:rgba(245,158,11,.06)}
+.lesson-attach-ico{width:34px;height:34px;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;border-radius:7px;overflow:hidden;background:var(--card);border:1px solid var(--border);color:var(--muted)}
+.lesson-attach-ico svg{width:16px;height:16px}
+.lesson-attach-ico img{width:100%;height:100%;object-fit:cover;cursor:pointer}
+.lesson-attach-main{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
+.lesson-attach-name{font-size:.82rem;color:var(--text);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+a.lesson-attach-name:hover{color:var(--accent);text-decoration:underline}
+.lesson-attach-meta{font-size:.7rem;color:var(--muted)}
+.lesson-attach-private{display:inline-flex;align-items:center;gap:5px;flex-shrink:0;font-size:.72rem;color:var(--muted);cursor:pointer;white-space:nowrap}
+.lesson-attach-private input{cursor:pointer}
+.lesson-attach-item.is-private .lesson-attach-private{color:#b45309}
+.lesson-attach-del{flex-shrink:0;background:none;border:none;color:var(--muted);cursor:pointer;padding:4px;border-radius:6px;line-height:1;display:inline-flex}
+.lesson-attach-del:hover{color:#ef4444;background:rgba(239,68,68,.1)}
+.lesson-attach-del svg{width:14px;height:14px}
+.lesson-attach-empty{font-size:.78rem;color:var(--muted);padding:2px 0}
+.lesson-modal.lesson-attach-readonly .lesson-attach-actions,
+.lesson-modal.lesson-attach-readonly .lesson-attach-linkform{display:none}
+.lesson-attach-readonly .lesson-attach-actions,
+.lesson-attach-readonly .lesson-attach-linkform{display:none}
+.lesson-attach-list--card{display:flex;flex-direction:row;flex-wrap:wrap;gap:6px;margin-top:2px}
+.lesson-attach-list--card .lesson-attach-link{display:inline-flex;align-items:center;gap:5px;max-width:220px;background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:3px 8px;font-size:.75rem;color:var(--text);text-decoration:none}
+.lesson-attach-list--card .lesson-attach-link:hover{border-color:var(--accent);color:var(--accent)}
+.lesson-attach-list--card .lesson-attach-link svg{width:13px;height:13px;flex-shrink:0;color:var(--muted)}
+.lesson-attach-list--card .lesson-attach-link span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lesson-attach-image{width:56px;height:56px;border-radius:7px;overflow:hidden;border:1px solid var(--border);background:var(--bg);flex-shrink:0}
+.lesson-attach-image:hover{border-color:var(--accent)}
+.lesson-attach-image img{width:100%;height:100%;object-fit:cover;display:block}
+@media(max-width:560px){
+  .lesson-attach-linkform{grid-template-columns:1fr}
+  .lesson-attach-item{flex-wrap:wrap}
+  .lesson-attach-main{flex-basis:calc(100% - 43px)}
+}
 .lesson-author{font-size:.75rem;color:var(--muted)}
 .lesson-actions{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
 .lesson-item .btn-link{padding:6px 12px;font-size:.78rem}

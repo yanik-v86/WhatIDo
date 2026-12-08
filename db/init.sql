@@ -390,6 +390,22 @@ CREATE TABLE IF NOT EXISTS lesson_report_versions (
 
 CREATE INDEX IF NOT EXISTS idx_lesson_report_versions_report ON lesson_report_versions(lesson_report_id, id DESC);
 
+CREATE TABLE IF NOT EXISTS lesson_report_attachments (
+  id SERIAL PRIMARY KEY,
+  lesson_report_id INT NOT NULL REFERENCES lesson_reports(id) ON DELETE CASCADE,
+  token VARCHAR(64) UNIQUE NOT NULL,
+  kind VARCHAR(8) NOT NULL DEFAULT 'file' CHECK (kind IN ('file', 'link')),
+  path VARCHAR(255),
+  url VARCHAR(1000),
+  name VARCHAR(255) NOT NULL,
+  size INT NOT NULL DEFAULT 0,
+  author_only BOOLEAN NOT NULL DEFAULT FALSE,
+  author_id INT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_lesson_report_attachments_report ON lesson_report_attachments(lesson_report_id);
+
 CREATE TABLE IF NOT EXISTS photo_jobs (
   id SERIAL PRIMARY KEY,
   entry_id INT REFERENCES entries(id) ON DELETE CASCADE,

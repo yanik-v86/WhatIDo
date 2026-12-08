@@ -137,6 +137,11 @@ This document defines how AI agents should work with the WhatIDo codebase. Follo
 - **Доставка результата**: `onDone` в `server.js` пишет версию (`saveLessonReportVersion`), аудит с diff (`lesson_report.ai.format`), уведомление `lesson.ai.formatted` и SSE `lesson_report_status` на `EVENTS_CHANNEL`
 - **История версий**: `GET /api/lesson-reports/:id/versions`, восстановление — `POST /api/lesson-reports/:id/versions/:versionId/restore`, откат к тексту тьютора — `POST /api/lesson-reports/:id/ai/revert`. Хранится последние `LESSON_AI_VERSION_LIMIT` версий на отчёт
 - **Хуки фронтенда**: `openLessonVersions(id)` и `restoreLessonVersion(...)` живут в `public/admin.js` (модалка доступна с журнала, отчётов и дашборда), список и бейджи статусов — в `public/js/lessons.js`
+- **Вложения отчёта** (`lib/lesson-attachments.js`, таблица `lesson_report_attachments`): файлы и ссылки с флагом `author_only`. Схема — в `db/init.sql`, `db/migration.sql` и `ensureLessonReportAttachmentsTable(pool)` (вызывается из `ensureLessonReportsTable`). Allowlist расширений — `LESSON_ATTACH_ALLOWED_EXT`, лимиты: `LESSON_ATTACH_MAX_FILES` = 10 за загрузку, `LESSON_ATTACH_TOTAL_MAX` = 20 на отчёт
+- **Доступ**: любой, кто видит отчёт, видит все вложения кроме `author_only = TRUE`; такие видит загрузивший (`author_id`) и админ (`attachmentVisible`). Мутации (загрузка, ссылка, смена видимости, удаление) идут через `lessonReportWriteBlocked` — автор отчёта или админ. Список отчётов кэшируется, поэтому вложения подмешиваются **после** `cacheWrap` (`attachLessonAttachments`), персональная фильтрация в кэш не попадает
+- **Файл** отдаётся `GET /api/lesson-reports/files/:token` (`fileLimiter`, `loadUserByToken` из заголовка или `?token=`, проверка филиала группы и `attachmentVisible`); картинки — inline/`?thumb=1`, видео — `?play=1`, остальное — attachment. Ссылки файлов на фронте строятся с `?token=` (`lessonAttachFileUrl`), иначе `<img>`/новая вкладка не передадут `X-Auth-Token`
+- **Фронт**: секция «Вложения» в `#lessonModal` (`public/admin.js`): кнопки «Файл»/«Ссылка», Ctrl+V, чипы с тумблером «Только я» и удалением; карточка списка рисует вложения в `lessonItemHtml()` (`public/js/lessons.js`). Новые отчёты стейджят файлы в памяти и загружают их после `POST`/`PUT` (`flushLessonAttachments`), потому что id отчёта появляется только после сохранения. CSS — блок `.lesson-attach*` в `public/admin.css`
+- **Удаление**: файлы удаляются вручную (`safeUnlink` + `thumbUnlinkFor`) при удалении вложения, отчёта (внутренний и `apiV1`) и группы (`hardDeleteGroup`). `lesson_report_attachments.path` входит в `sweepOrphanedUploads()`, `BROKEN_IMAGE_SOURCES`, `BACKUP_TABLES`/`BACKUP_SEQUENCE_TABLES` и restore (после `lesson_reports`, до `DELETE FROM users`)
 
 ### 3e. Дата, время и часовой пояс (`server.js`, `public/js/datetime.js`)
 - **Настройки**: `timezone` (IANA, валидируется через `validTimezone`) и `time_format` (`'24h'` | `'12h'`). Сид — в `db/init.sql` + `db/migration.sql`. `DEFAULT_TIMEZONE` берётся из `process.env.TZ`, иначе `Europe/Moscow`
@@ -729,6 +734,8 @@ guards against.
 | `quiz.selftest.js` | Юнит-проверки подсчёта баллов (включая текстовые `exact`/`contains`) и нормализации ответов |
 | `lib/quiz-ai.js` | ИИ-генерация тестов: системный промпт, разбор JSON от модели (`extractJson`/`normalizeDraft`) и создание черновика через `createQuiz` + `saveQuiz` |
 | `quiz-ai.selftest.js` | Юнит-проверки разбора ответа модели: markdown-обёртка, алиасы типов, варианты, правильные ответы и ошибки формата |
+| `lib/lesson-attachments.js` | Вложения отчётов о занятии: таблица `lesson_report_attachments`, allowlist расширений, видимость `author_only`, CRUD файлов и ссылок |
+| `lesson-attachments.selftest.js` | Юнит-проверки видимости вложений, разбора URL и нормализации имени |
 | `lib/sidebar.js` | Дефолтные пункты сайдбара (`DEFAULT_ITEMS`), таблица `sidebar_items` |
 | `face-id/app.py` | Face-ID сервис: детект лиц и эмбеддинги (insightface / ArcFace), `/health`, `/detect`, `/compare` |
 | `public/js/feedback.js` | Логика обратной связи: список, модалка, выбор short_messages, ИИ-очередь |

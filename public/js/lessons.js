@@ -40,6 +40,22 @@ function lessonAiBadgeHtml(r) {
   return `<span class="ai-badge ai-badge-ic ai-badge-${esc(st)}" title="Статус ИИ: ${esc(st)}">${esc(st)}</span>`;
 }
 
+function lessonAttachmentsHtml(r) {
+  const list = Array.isArray(r.attachments) ? r.attachments : [];
+  if (!list.length) return '';
+  const items = list.map(a => {
+    if (a.kind === 'link') {
+      return `<a class="lesson-attach-link" href="${lessonAttachAttr(a.url)}" target="_blank" rel="noopener noreferrer" title="${lessonAttachAttr(a.name)}"><i data-lucide="link"></i><span>${esc(a.name)}</span></a>`;
+    }
+    const href = lessonAttachFileUrl(a, { play: true });
+    if (lessonAttachIsImage(a.name)) {
+      return `<a class="lesson-attach-image" href="${lessonAttachAttr(href)}" target="_blank" rel="noopener noreferrer" title="${lessonAttachAttr(a.name)}"><img src="${lessonAttachAttr(lessonAttachFileUrl(a, { thumb: true }))}" data-fallback="${lessonAttachAttr(href)}" alt="${lessonAttachAttr(a.name)}" loading="lazy"></a>`;
+    }
+    return `<a class="lesson-attach-link" href="${lessonAttachAttr(href)}" target="_blank" rel="noopener noreferrer" title="${lessonAttachAttr(a.name)}"><i data-lucide="paperclip"></i><span>${esc(a.name)}</span></a>`;
+  }).join('');
+  return `<div class="lesson-attach-list lesson-attach-list--card">${items}</div>`;
+}
+
 function lessonItemHtml(r) {
   const isToday = String(r.lesson_date).slice(0, 10) === lessonTodayIso();
   const author = lessonAuthorText(r);
@@ -61,6 +77,7 @@ function lessonItemHtml(r) {
       </div>
       ${r.topic ? `<div class="lesson-topic">${esc(r.topic)}</div>` : ''}
       <div class="lesson-text">${esc(r.text || '')}</div>
+      ${lessonAttachmentsHtml(r)}
       ${author ? `<div class="lesson-author">${esc(author)}</div>` : ''}
     </div>`;
 }

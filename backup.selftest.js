@@ -408,5 +408,24 @@ throws('обложка теста вне uploads отклоняется', () => 
   quizzes: [{ id: 1, title: 'Т', cover_path: '../../etc/passwd' }],
 }));
 
+ok('lesson_report_attachments входят в бэкап и sequences',
+  BACKUP_TABLES.includes('lesson_report_attachments') && BACKUP_SEQUENCE_TABLES.includes('lesson_report_attachments'));
+const lessonAttachRestore = normalizeRestoreData({
+  ...base,
+  lesson_report_attachments: [
+    { id: 1, lesson_report_id: 1, token: 'abc', kind: 'file', path: '/uploads/a.pdf', name: 'a.pdf', size: 10, author_only: true, author_id: null },
+    { id: 2, lesson_report_id: 1, token: 'def', kind: 'link', url: 'https://example.test/x', name: 'X', author_only: false, author_id: null },
+  ],
+});
+ok('вложения отчёта нормализуются',
+  lessonAttachRestore.lesson_report_attachments.length === 2 &&
+  lessonAttachRestore.lesson_report_attachments[0].author_only === true &&
+  lessonAttachRestore.lesson_report_attachments[1].kind === 'link',
+  lessonAttachRestore.lesson_report_attachments);
+throws('путь вложения отчёта вне uploads отклоняется', () => normalizeRestoreData({
+  ...base,
+  lesson_report_attachments: [{ id: 1, lesson_report_id: 1, token: 'abc', kind: 'file', path: '/etc/passwd', name: 'x' }],
+}));
+
 console.log(failed ? `\n${failed} проверок провалено` : '\nBACKUP SELFTEST OK');
 process.exit(failed ? 1 : 0);

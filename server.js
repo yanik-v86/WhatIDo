@@ -66,6 +66,23 @@ const {
 const { normalizeStudentStatus, ensureStudentsTable, ensureStudentPhotosTable, createStudentProfileAccess } = require('./lib/students');
 const { registerStudentRoutes, registerStudentFaceRoutes, registerStudentApiRoutes } = require('./lib/student-routes');
 const { lessonReportWriteBlocked, findCurrentLessonTopic } = require('./lib/lesson-reports');
+const {
+  LESSON_ATTACH_MAX_FILES,
+  LESSON_ATTACH_TOTAL_MAX,
+  LESSON_ATTACH_ALLOWED_EXT,
+  ensureLessonReportAttachmentsTable,
+  attachmentVisible,
+  listLessonAttachments,
+  attachLessonAttachments,
+  lessonAttachmentById,
+  insertLessonAttachmentFile,
+  insertLessonAttachmentLink,
+  setLessonAttachmentVisibility,
+  deleteLessonAttachment,
+  lessonAttachmentPaths,
+  parseAttachmentUrl,
+  normalizeAttachmentName,
+} = require('./lib/lesson-attachments');
 const { groupOwnedBy } = require('./lib/groups');
 const { ensureProjectFileSizeColumn, backfillProjectFileSizes } = require('./lib/file-sizes');
 const { resolveImgbbEndpoint, friendlyApiError } = require('./lib/feedback-imgbb');
@@ -1608,7 +1625,7 @@ async function removeEntryFiles(entryId) {
 async function sweepOrphanedUploads() {
   const dir = UPLOADS_DIR;
   try { fs.mkdirSync(dir, { recursive: true }); } catch {}
-  const [{ rows: photos }, { rows: files }, { rows: gphotos }, { rows: gporiginals }, { rows: ephotos }, { rows: pendingJobs }, { rows: mphotos }, { rows: sphotos }, { rows: logos }, { rows: studentAvatars }, { rows: userAvatars }, { rows: groupCovers }, { rows: originals }, { rows: jobBefore }, { rows: chatFiles }, { rows: bmarkPhotos }, { rows: faceRefs }, { rows: docPhotos }, { rows: docFiles }, { rows: digestImages }, { rows: digestPreviews }, { rows: quizAssets }, { rows: quizCovers }, { rows: gradeImages }] = await Promise.all([
+  const [{ rows: photos }, { rows: files }, { rows: gphotos }, { rows: gporiginals }, { rows: ephotos }, { rows: pendingJobs }, { rows: mphotos }, { rows: sphotos }, { rows: logos }, { rows: studentAvatars }, { rows: userAvatars }, { rows: groupCovers }, { rows: originals }, { rows: jobBefore }, { rows: chatFiles }, { rows: bmarkPhotos }, { rows: faceRefs }, { rows: docPhotos }, { rows: docFiles }, { rows: digestImages }, { rows: digestPreviews }, { rows: quizAssets }, { rows: quizCovers }, { rows: gradeImages }, { rows: lessonFiles }] = await Promise.all([
     pool.query('SELECT photo_path AS p FROM entries WHERE photo_path IS NOT NULL'),
     pool.query('SELECT path AS p FROM project_files'),
     pool.query('SELECT photo_path AS p FROM group_photos'),
@@ -1633,9 +1650,10 @@ async function sweepOrphanedUploads() {
     pool.query('SELECT path AS p FROM quiz_assets'),
     pool.query('SELECT cover_path AS p FROM quizzes WHERE cover_path IS NOT NULL'),
     pool.query('SELECT image_path AS p FROM quiz_grade_ranges WHERE image_path IS NOT NULL'),
+    pool.query('SELECT path AS p FROM lesson_report_attachments WHERE path IS NOT NULL'),
   ]);
   const refs = new Set();
-  [...photos, ...files, ...gphotos, ...gporiginals, ...ephotos, ...pendingJobs, ...mphotos, ...sphotos, ...logos, ...studentAvatars, ...userAvatars, ...groupCovers, ...originals, ...jobBefore, ...chatFiles, ...bmarkPhotos, ...faceRefs, ...docPhotos, ...docFiles, ...digestImages, ...digestPreviews, ...quizAssets, ...quizCovers, ...gradeImages].forEach(r => {
+  [...photos, ...files, ...gphotos, ...gporiginals, ...ephotos, ...pendingJobs, ...mphotos, ...sphotos, ...logos, ...studentAvatars, ...userAvatars, ...groupCovers, ...originals, ...jobBefore, ...chatFiles, ...bmarkPhotos, ...faceRefs, ...docPhotos, ...docFiles, ...digestImages, ...digestPreviews, ...quizAssets, ...quizCovers, ...gradeImages, ...lessonFiles].forEach(r => {
     const key = storage.keyFromPath(r.p);
     if (key) refs.add(key);
   });
@@ -1681,6 +1699,7 @@ const BROKEN_IMAGE_SOURCES = [
   { key: 'quiz_grade_ranges.image_path', table: 'quiz_grade_ranges', column: 'image_path', idColumn: 'id', kind: 'row', label: 'Картинка критерия оценки' },
   { key: 'project_files.path', table: 'project_files', column: 'path', idColumn: 'id', kind: 'row', label: 'Файл проекта' },
   { key: 'chat_attachments.path', table: 'chat_attachments', column: 'path', idColumn: 'id', kind: 'row', label: 'Вложение чата' },
+  { key: 'lesson_report_attachments.path', table: 'lesson_report_attachments', column: 'path', idColumn: 'id', kind: 'row', label: 'Вложение отчёта о занятии' },
   { key: 'photo_jobs.before_path', table: 'photo_jobs', column: 'before_path', idColumn: 'id', kind: 'column', label: 'Фото до обработки' },
   { key: 'photo_jobs.after_path', table: 'photo_jobs', column: 'after_path', idColumn: 'id', kind: 'column', label: 'Фото после обработки' },
   { key: 'settings.system_logo', table: 'settings', column: 'value', idColumn: null, kind: 'setting', label: 'Логотип системы', where: `key = 'system_logo'` },
@@ -1970,6 +1989,7 @@ async function ensureLessonReportsTable() {
     created_at TIMESTAMPTZ DEFAULT now()
   )`);
   await pool.query('CREATE INDEX IF NOT EXISTS idx_lesson_report_versions_report ON lesson_report_versions(lesson_report_id, id DESC)');
+  await ensureLessonReportAttachmentsTable(pool);
   await pool.query("INSERT INTO settings (key, value) VALUES ('lesson_ai_enabled', 'true') ON CONFLICT (key) DO NOTHING");
   await pool.query(
     'INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING',
@@ -7260,7 +7280,7 @@ function backupUploadGuard(req, res, next) {
 async function buildBackupArchive() {
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'wido-bk-'));
   try {
-    const [g, s, e, st, pf, br, us, ub, gp, ep, md, sp, sl, pj, lr, lrv, al, nt, nr, bi, ct, cm, ca, sm, fb, uss, un, bm, sfr, pfcs, swm, ds, da, di, df, si, atr, sar, dg, dgi, fm, ce, cal, qgs, qgr, qz, qq, qo, qa, qat, qaa] = await Promise.all([
+    const [g, s, e, st, pf, br, us, ub, gp, ep, md, sp, sl, pj, lr, lrv, lra, al, nt, nr, bi, ct, cm, ca, sm, fb, uss, un, bm, sfr, pfcs, swm, ds, da, di, df, si, atr, sar, dg, dgi, fm, ce, cal, qgs, qgr, qz, qq, qo, qa, qat, qaa] = await Promise.all([
       pool.query('SELECT * FROM groups ORDER BY id'),
       pool.query('SELECT * FROM students ORDER BY id'),
       pool.query('SELECT * FROM entries ORDER BY id'),
@@ -7277,6 +7297,7 @@ async function buildBackupArchive() {
       pool.query('SELECT * FROM photo_jobs ORDER BY id'),
       pool.query('SELECT * FROM lesson_reports ORDER BY id'),
       pool.query('SELECT * FROM lesson_report_versions ORDER BY id'),
+      pool.query('SELECT * FROM lesson_report_attachments ORDER BY id'),
       pool.query('SELECT * FROM audit_log ORDER BY id'),
       pool.query('SELECT * FROM notifications ORDER BY id'),
       pool.query('SELECT * FROM notification_reads ORDER BY user_id, notification_id'),
@@ -7324,7 +7345,7 @@ async function buildBackupArchive() {
         project_files: pf.rowCount, branches: br.rowCount, users: us.rowCount, user_branches: ub.rowCount,
         group_photos: gp.rowCount, entry_photos: ep.rowCount, modules: md.rowCount, student_photos: sp.rowCount,
         share_links: sl.rowCount, photo_jobs: pj.rowCount, lesson_reports: lr.rowCount,
-        lesson_report_versions: lrv.rowCount, audit_log: al.rowCount, notifications: nt.rowCount,
+        lesson_report_versions: lrv.rowCount, lesson_report_attachments: lra.rowCount, audit_log: al.rowCount, notifications: nt.rowCount,
         notification_reads: nr.rowCount, banned_ips: bi.rowCount,
         chat_threads: ct.rowCount, chat_messages: cm.rowCount, chat_attachments: ca.rowCount,
         short_messages: sm.rowCount, feedbacks: fb.rowCount, user_settings: uss.rowCount, user_notes: un.rowCount,
@@ -7340,7 +7361,7 @@ async function buildBackupArchive() {
         quizzes: qz.rowCount, quiz_questions: qq.rowCount, quiz_options: qo.rowCount,
         quiz_assets: qa.rowCount, quiz_attempts: qat.rowCount, quiz_attempt_answers: qaa.rowCount,
       },
-      groups: g.rows, students: s.rows, entries: e.rows, settings, project_files: pf.rows, branches: br.rows, users: us.rows, user_branches: ub.rows, group_photos: gp.rows, entry_photos: ep.rows, modules: md.rows, student_photos: sp.rows, share_links: sl.rows, photo_jobs: pj.rows, lesson_reports: lr.rows, lesson_report_versions: lrv.rows, audit_log: al.rows, notifications: nt.rows, notification_reads: nr.rows, banned_ips: bi.rows, chat_threads: ct.rows, chat_messages: cm.rows, chat_attachments: ca.rows, short_messages: sm.rows, feedbacks: fb.rows, user_settings: uss.rows, user_notes: un.rows, bookmarks: bm.rows, student_face_refs: sfr.rows, photo_faces: pfcs.rows, student_work_marks: swm.rows,
+      groups: g.rows, students: s.rows, entries: e.rows, settings, project_files: pf.rows, branches: br.rows, users: us.rows, user_branches: ub.rows, group_photos: gp.rows, entry_photos: ep.rows, modules: md.rows, student_photos: sp.rows, share_links: sl.rows, photo_jobs: pj.rows, lesson_reports: lr.rows, lesson_report_versions: lrv.rows, lesson_report_attachments: lra.rows, audit_log: al.rows, notifications: nt.rows, notification_reads: nr.rows, banned_ips: bi.rows, chat_threads: ct.rows, chat_messages: cm.rows, chat_attachments: ca.rows, short_messages: sm.rows, feedbacks: fb.rows, user_settings: uss.rows, user_notes: un.rows, bookmarks: bm.rows, student_face_refs: sfr.rows, photo_faces: pfcs.rows, student_work_marks: swm.rows,
       achievement_types: atr.rows, student_achievements: sar.rows,
       doc_sections: ds.rows, doc_articles: da.rows, doc_images: di.rows,
       doc_files: df.rows, sidebar_items: si.rows,
@@ -7606,6 +7627,7 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
     await client.query('DELETE FROM farewell_messages');
     await client.query('DELETE FROM student_work_marks');
     await client.query('DELETE FROM project_files');
+    await client.query('DELETE FROM lesson_report_attachments');
     await client.query('DELETE FROM lesson_report_versions');
     await client.query('DELETE FROM feedback_versions');
     await client.query('DELETE FROM lesson_reports');
@@ -7898,6 +7920,16 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
       await client.query(
         'INSERT INTO lesson_report_versions (id, lesson_report_id, text, source, author_id, created_at) VALUES ($1,$2,$3,$4,$5,$6)',
         [x.id, x.lesson_report_id, x.text, x.source || 'manual', x.author_id, x.created_at]
+      );
+    }
+    for (const x of ndata.lesson_report_attachments) {
+      const ex = await client.query('SELECT 1 FROM lesson_reports WHERE id = $1', [x.lesson_report_id]);
+      if (!ex.rowCount) continue;
+      const okUser = x.author_id == null ? true : (await client.query('SELECT 1 FROM users WHERE id = $1', [x.author_id])).rowCount > 0;
+      await client.query(
+        `INSERT INTO lesson_report_attachments (id, lesson_report_id, token, kind, path, url, name, size, author_only, author_id, created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        [x.id, x.lesson_report_id, x.token, x.kind || 'file', x.path, x.url, x.name, x.size || 0, x.author_only === true, okUser ? x.author_id : null, x.created_at]
       );
     }
     for (const x of ndata.project_files) {
@@ -8659,7 +8691,13 @@ async function hardDeleteGroup(groupId) {
        SELECT ep.photo_path AS p FROM entry_photos ep JOIN entries e ON e.id = ep.entry_id WHERE e.group_id = $1`,
       [groupId]
     );
-    const files = eres.rows.concat(gres.rows);
+    const lres = await client.query(
+      `SELECT a.path AS p FROM lesson_report_attachments a
+         JOIN lesson_reports lr ON lr.id = a.lesson_report_id
+        WHERE lr.group_id = $1 AND a.path IS NOT NULL`,
+      [groupId]
+    );
+    const files = eres.rows.concat(gres.rows, lres.rows);
     await client.query(
       `DELETE FROM photo_faces WHERE source_type = 'group' AND source_id IN (SELECT id FROM group_photos WHERE group_id = $1)`,
       [groupId]
@@ -9628,6 +9666,28 @@ const LESSON_AI_DEFAULT_PROMPT = [
   'Отрабатывай ровно по этому исходному тексту. Ничего из примера выше в свой текст не переноси: тема, программа, персонажи и детали из примера не твои.',
 ].join('\n');
 
+function lessonAttachFilter(req, file, cb) {
+  file.originalname = fixFilename(file.originalname);
+  const ext = path.extname(file.originalname).toLowerCase();
+  if (!LESSON_ATTACH_ALLOWED_EXT.has(ext)) return cb(new Error('Not allowed extension'));
+  cb(null, true);
+}
+
+const lessonAttachUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_, __, cb) => {
+      fs.mkdirSync('uploads', { recursive: true });
+      cb(null, 'uploads');
+    },
+    filename: (_, file, cb) => {
+      const ext = path.extname(fixFilename(file.originalname)) || '.bin';
+      cb(null, `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`);
+    },
+  }),
+  limits: { fileSize: MAX_FILE_UPLOAD_BYTES },
+  fileFilter: lessonAttachFilter,
+}).array('files', LESSON_ATTACH_MAX_FILES);
+
 async function lessonReportGroup(user, groupId) {
   const gid = Number(groupId);
   if (!Number.isInteger(gid) || gid < 1) return { error: 'Группа не выбрана', code: 400 };
@@ -9724,7 +9784,8 @@ app.get('/api/lesson-reports', requireAuth, async (req, res) => {
     const r = await pool.query(q, qparams);
     return r.rows;
   });
-  res.json({ items: rows, total });
+  const items = await attachLessonAttachments(pool, rows, req.user);
+  res.json({ items, total });
 });
 
 app.get('/api/lesson-reports/topics', requireAuth, async (req, res) => {
@@ -9766,10 +9827,51 @@ app.get('/api/lesson-reports/by-topic', requireAuth, async (req, res) => {
   }
 });
 
+app.get('/api/lesson-reports/files/:token', fileLimiter, async (req, res) => {
+  let user = null;
+  try {
+    user = await loadUserByToken(req.headers['x-auth-token'] || req.query.token);
+  } catch {
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+  if (!user || !user.is_active) return res.status(401).json({ error: 'Требуется вход' });
+  const { rows } = await pool.query(
+    `SELECT a.token, a.kind, a.path, a.name, a.author_only, a.author_id, lr.group_id
+       FROM lesson_report_attachments a
+       JOIN lesson_reports lr ON lr.id = a.lesson_report_id
+      WHERE a.token = $1`,
+    [req.params.token]
+  );
+  if (!rows.length) return res.status(404).json({ error: 'Файл не найден' });
+  const r = rows[0];
+  if (r.kind !== 'file' || !r.path) return res.status(404).json({ error: 'Файл не найден' });
+  if (!attachmentVisible(r, user)) return res.status(403).json({ error: 'Нет доступа к файлу' });
+  if (user.role !== 'admin' && !(await groupBelongsToBranches(user, r.group_id))) {
+    return res.status(403).json({ error: 'Нет доступа к файлу' });
+  }
+  const key = storage.keyFromPath(r.path);
+  if (!key) return res.status(404).json({ error: 'Файл не найден' });
+  if (isImageName(r.name)) {
+    if (req.query.thumb) return sendImageThumb(res, key);
+    const okImg = await storage.streamTo(res, key, { cacheControl: 'private, max-age=3600' });
+    if (!okImg && !res.headersSent) return res.status(404).json({ error: 'Файл не найден' });
+    return;
+  }
+  if (isPlayableVideoName(r.name) && req.query.play) {
+    const played = await sendPlayableFile(req, res, key, r.name);
+    if (!played && !res.headersSent) return res.status(404).json({ error: 'Файл не найден' });
+    return;
+  }
+  if (!(await storage.streamTo(res, key, { download: true, name: r.name })) && !res.headersSent) {
+    return res.status(404).json({ error: 'Файл не найден' });
+  }
+});
+
 app.get('/api/lesson-reports/:id', requireAuth, async (req, res) => {
   const { report, error, code } = await lessonReportById(req.user, req.params.id);
   if (!report) return res.status(code || 404).json({ error });
-  res.json(report);
+  const map = await listLessonAttachments(pool, [report.id], req.user);
+  res.json({ ...report, attachments: map.get(Number(report.id)) || [] });
 });
 
 app.post('/api/lesson-reports', requireAuth, async (req, res) => {
@@ -9819,6 +9921,124 @@ app.post('/api/lesson-reports', requireAuth, async (req, res) => {
     branchId: grp.group.branch_id,
   });
   res.status(201).json(created);
+});
+
+function lessonAttachFlag(v) {
+  return v === true || v === 1 || v === '1' || v === 'true' || v === 'on';
+}
+
+function cleanupLessonUploads(files) {
+  (files || []).forEach(f => { if (f && f.filename) safeUnlink(`/uploads/${f.filename}`); });
+}
+
+app.post('/api/lesson-reports/:id/attachments', requireAuth, async (req, res) => {
+  const { report, error, code } = await lessonReportById(req.user, req.params.id);
+  if (!report) return res.status(code || 404).json({ error });
+  if (lessonReportWriteBlocked(res, report, req.user)) return;
+  lessonAttachUpload(req, res, async (uploadErr) => {
+    const files = req.files || [];
+    if (uploadErr) {
+      cleanupLessonUploads(files);
+      const msg = uploadErr.code === 'LIMIT_FILE_SIZE' ? 'Файл слишком большой'
+        : (uploadErr.code === 'LIMIT_FILE_COUNT' || uploadErr.code === 'LIMIT_UNEXPECTED_FILE') ? `Можно прикрепить не больше ${LESSON_ATTACH_MAX_FILES} файлов`
+        : uploadErr.message === 'Not allowed extension' ? 'Недопустимый тип файла'
+        : 'Не удалось загрузить файл';
+      return res.status(400).json({ error: msg });
+    }
+    if (!files.length) return res.status(400).json({ error: 'Файл не выбран' });
+    const client = await pool.connect();
+    try {
+      const { rows: cnt } = await client.query(
+        'SELECT count(*)::int AS n FROM lesson_report_attachments WHERE lesson_report_id = $1',
+        [report.id]
+      );
+      if (cnt[0].n + files.length > LESSON_ATTACH_TOTAL_MAX) {
+        cleanupLessonUploads(files);
+        return res.status(400).json({ error: `К отчёту можно прикрепить не больше ${LESSON_ATTACH_TOTAL_MAX} вложений` });
+      }
+      const authorOnly = lessonAttachFlag(req.body && req.body.author_only);
+      const created = [];
+      await client.query('BEGIN');
+      for (const f of files) {
+        await convertPhoto(f);
+        const saved = await insertLessonAttachmentFile(client, {
+          reportId: report.id,
+          token: crypto.randomBytes(16).toString('hex'),
+          path: `/uploads/${f.filename}`,
+          name: f.originalname,
+          size: f.size || 0,
+          authorOnly,
+          authorId: req.user.id || null,
+        });
+        created.push(saved);
+      }
+      await client.query('COMMIT');
+      await logAudit(req, 'lesson_report.attachment.add', { id: report.id, count: created.length });
+      invalidateLessonReports();
+      res.status(201).json({ items: created });
+    } catch (err) {
+      try { await client.query('ROLLBACK'); } catch {}
+      cleanupLessonUploads(files);
+      console.error(err);
+      res.status(500).json({ error: 'Не удалось сохранить вложения' });
+    } finally {
+      client.release();
+    }
+  });
+});
+
+app.post('/api/lesson-reports/:id/links', requireAuth, async (req, res) => {
+  const { report, error, code } = await lessonReportById(req.user, req.params.id);
+  if (!report) return res.status(code || 404).json({ error });
+  if (lessonReportWriteBlocked(res, report, req.user)) return;
+  let url;
+  try { url = parseAttachmentUrl(req.body && req.body.url); }
+  catch (e) { return res.status(400).json({ error: e.message }); }
+  if (!url) return res.status(400).json({ error: 'Укажите ссылку' });
+  const name = normalizeAttachmentName(req.body && req.body.name, url);
+  const { rows: cnt } = await pool.query(
+    'SELECT count(*)::int AS n FROM lesson_report_attachments WHERE lesson_report_id = $1',
+    [report.id]
+  );
+  if (cnt[0].n >= LESSON_ATTACH_TOTAL_MAX) {
+    return res.status(400).json({ error: `К отчёту можно прикрепить не больше ${LESSON_ATTACH_TOTAL_MAX} вложений` });
+  }
+  const created = await insertLessonAttachmentLink(pool, {
+    reportId: report.id,
+    token: crypto.randomBytes(16).toString('hex'),
+    url,
+    name,
+    authorOnly: lessonAttachFlag(req.body && req.body.author_only),
+    authorId: req.user.id || null,
+  });
+  await logAudit(req, 'lesson_report.link.add', { id: report.id, attachment_id: created.id });
+  invalidateLessonReports();
+  res.status(201).json(created);
+});
+
+app.put('/api/lesson-reports/:id/attachments/:attachmentId', requireAuth, async (req, res) => {
+  const { report, error, code } = await lessonReportById(req.user, req.params.id);
+  if (!report) return res.status(code || 404).json({ error });
+  if (lessonReportWriteBlocked(res, report, req.user)) return;
+  const att = await lessonAttachmentById(pool, report.id, req.params.attachmentId);
+  if (!att) return res.status(404).json({ error: 'Вложение не найдено' });
+  const next = await setLessonAttachmentVisibility(pool, att.id, lessonAttachFlag(req.body && req.body.author_only));
+  await logAudit(req, 'lesson_report.attachment.update', { id: report.id, attachment_id: att.id, author_only: next.author_only });
+  invalidateLessonReports();
+  res.json(next);
+});
+
+app.delete('/api/lesson-reports/:id/attachments/:attachmentId', requireAuth, async (req, res) => {
+  const { report, error, code } = await lessonReportById(req.user, req.params.id);
+  if (!report) return res.status(code || 404).json({ error });
+  if (lessonReportWriteBlocked(res, report, req.user)) return;
+  const att = await lessonAttachmentById(pool, report.id, req.params.attachmentId);
+  if (!att) return res.status(404).json({ error: 'Вложение не найдено' });
+  const removed = await deleteLessonAttachment(pool, att.id);
+  if (removed && removed.path) { safeUnlink(removed.path); thumbUnlinkFor(removed.path); }
+  await logAudit(req, 'lesson_report.attachment.delete', { id: report.id, attachment_id: att.id });
+  invalidateLessonReports();
+  res.json({ ok: true });
 });
 
 app.put('/api/lesson-reports/:id', requireAuth, async (req, res) => {
@@ -10010,7 +10230,9 @@ app.delete('/api/lesson-reports/:id', requireAuth, async (req, res) => {
   const { report, error, code } = await lessonReportById(req.user, req.params.id);
   if (!report) return res.status(code || 404).json({ error });
   if (lessonReportWriteBlocked(res, report, req.user)) return;
+  const paths = await lessonAttachmentPaths(pool, report.id);
   await pool.query('DELETE FROM lesson_reports WHERE id = $1', [report.id]);
+  paths.forEach(p => { safeUnlink(p); thumbUnlinkFor(p); });
   await logAudit(req, 'lesson_report.delete', { id: report.id, group_id: report.group_id, lesson_date: report.lesson_date });
   invalidateLessonReports();
   invalidateStats();
@@ -14250,7 +14472,9 @@ apiV1.delete('/lesson-reports/:id', apiWrite('write'), async (req, res) => {
   const { report, error, code } = await lessonReportById(req.user, req.params.id);
   if (!report) return res.status(code || 404).json({ error });
   if (lessonReportWriteBlocked(res, report, req.user)) return;
+  const paths = await lessonAttachmentPaths(pool, report.id);
   await pool.query('DELETE FROM lesson_reports WHERE id = $1', [report.id]);
+  paths.forEach(p => { safeUnlink(p); thumbUnlinkFor(p); });
   await apiAudit(req, 'api.lesson_report.delete', { id: report.id });
   invalidateLessonReports();
   res.json({ ok: true });

@@ -907,6 +907,26 @@ function ensureLessonModal() {
           <span class="toggle-text"><b>Проверить по шаблону делового сообщения</b><small>ИИ сверит текст с шаблоном из настроек и, если не совпадёт, оформит его как деловое сообщение</small></span>
         </label>
         <div class="lesson-ai-status" id="lessonAiStatus" hidden></div>
+        <div class="lesson-attach" id="lessonAttach">
+          <div class="lesson-attach-header">
+            <span class="lesson-attach-title">Вложения</span>
+            <span class="hint" id="lessonAttachCount"></span>
+          </div>
+          <div class="lesson-attach-actions">
+            <button type="button" class="btn-primary ghost lesson-attach-btn" id="lessonAttachFileBtn"><i data-lucide="paperclip"></i>Файл</button>
+            <button type="button" class="btn-primary ghost lesson-attach-btn" id="lessonAttachLinkBtn"><i data-lucide="link"></i>Ссылка</button>
+            <span class="hint lesson-attach-tip">Можно вставить файл или картинку из буфера (Ctrl+V)</span>
+            <input type="file" id="lessonAttachInput" multiple hidden
+              accept=".jpg,.jpeg,.png,.gif,.webp,.bmp,.avif,.heic,.heif,.jfif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.rtf,.zip,.rar,.7z,.tar,.gz">
+          </div>
+          <div class="lesson-attach-linkform" id="lessonAttachLinkForm" hidden>
+            <input type="url" id="lessonAttachLinkUrl" class="settings-input" placeholder="https://…" maxlength="1000">
+            <input type="text" id="lessonAttachLinkName" class="settings-input" placeholder="Название (необязательно)" maxlength="255">
+            <button type="button" class="btn-primary" id="lessonAttachLinkAdd">Добавить</button>
+            <button type="button" class="btn-link" id="lessonAttachLinkCancel">Отмена</button>
+          </div>
+          <div class="lesson-attach-list" id="lessonAttachList"></div>
+        </div>
         <div class="card-foot" style="justify-content:flex-end;gap:8px">
           <button type="button" class="btn-primary ghost" id="lessonVersionsBtn" hidden>История версий</button>
           <button type="button" class="btn-primary ghost" id="lessonCancel">Отмена</button>
@@ -940,6 +960,53 @@ function ensureLessonModal() {
     const id = modal.querySelector('#lessonDup').dataset.id;
     if (!id) return;
     openLessonModal({ id });
+  });
+  const attachInput = modal.querySelector('#lessonAttachInput');
+  const attachLinkForm = modal.querySelector('#lessonAttachLinkForm');
+  const attachList = modal.querySelector('#lessonAttachList');
+  modal.querySelector('#lessonAttachFileBtn').addEventListener('click', () => attachInput.click());
+  attachInput.addEventListener('change', () => {
+    addLessonAttachFiles(modal, attachInput.files);
+    attachInput.value = '';
+  });
+  modal.querySelector('#lessonAttachLinkBtn').addEventListener('click', () => {
+    attachLinkForm.hidden = !attachLinkForm.hidden;
+    if (!attachLinkForm.hidden) modal.querySelector('#lessonAttachLinkUrl').focus();
+  });
+  modal.querySelector('#lessonAttachLinkCancel').addEventListener('click', () => hideLessonLinkForm(modal));
+  const submitLink = () => {
+    const urlEl = modal.querySelector('#lessonAttachLinkUrl');
+    const nameEl = modal.querySelector('#lessonAttachLinkName');
+    if (!addLessonAttachLink(modal, urlEl.value, nameEl.value)) return;
+    urlEl.value = '';
+    nameEl.value = '';
+    hideLessonLinkForm(modal);
+  };
+  modal.querySelector('#lessonAttachLinkAdd').addEventListener('click', submitLink);
+  ['#lessonAttachLinkUrl', '#lessonAttachLinkName'].forEach(sel => {
+    modal.querySelector(sel).addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); submitLink(); }
+    });
+  });
+  attachList.addEventListener('change', e => {
+    const cb = e.target.closest('[data-attach-private]');
+    if (!cb) return;
+    const row = cb.closest('[data-attach-idx]');
+    if (row) setLessonAttachPrivate(modal, Number(row.dataset.attachIdx), cb.checked);
+  });
+  attachList.addEventListener('click', e => {
+    const del = e.target.closest('[data-attach-del]');
+    if (!del) return;
+    e.preventDefault();
+    const row = del.closest('[data-attach-idx]');
+    if (row) removeLessonAttachment(modal, Number(row.dataset.attachIdx));
+  });
+  modal.addEventListener('paste', e => {
+    if (!modal.classList.contains('open') || lessonAttachReadonly) return;
+    const files = e.clipboardData && e.clipboardData.files ? Array.from(e.clipboardData.files) : [];
+    if (!files.length) return;
+    e.preventDefault();
+    addLessonAttachFiles(modal, files);
   });
     modal.querySelector('#lessonForm').addEventListener('submit', e => submitLessonModal(e));
 
@@ -1009,8 +1076,18 @@ async function submitLessonModal(e) {
       showToast(data.error || 'Не удалось сохранить отчёт');
       return;
     }
+    const reportId = Number(data.id || id || 0);
+    let flush = { ok: true, failed: 0 };
+    if (reportId && lessonAttachItems.some(it => it.staged)) {
+      const prevLabel = submitBtn.textContent;
+      submitBtn.textContent = 'Загрузка вложений…';
+      flush = await flushLessonAttachments(reportId);
+      submitBtn.textContent = prevLabel;
+    }
     closeLessonModal();
-    if (data.ai_status === 'pending' || data.ai_status === 'processing') {
+    if (!flush.ok) {
+      showToast(`Отчёт сохранён, но ${flush.failed} вложени(й) загрузить не удалось`);
+    } else if (data.ai_status === 'pending' || data.ai_status === 'processing') {
       showToast('Отчёт сохранён — ИИ проверяет текст по шаблону');
     } else if (data.ai_status === 'error') {
       showToast(`Отчёт сохранён, проверка по шаблону не удалась: ${data.ai_error || 'ошибка ИИ'}`);
@@ -1062,6 +1139,238 @@ function canManageLessonReport(r) {
   return Number(r.author_id) === Number(currentUser.id);
 }
 
+const LESSON_ATTACH_TOTAL_LIMIT = 20;
+const LESSON_ATTACH_BATCH_LIMIT = 10;
+const LESSON_ATTACH_IMAGE_RE = /\.(jpe?g|png|gif|webp|bmp|avif|heic|heif|jfif)$/i;
+
+let lessonAttachItems = [];
+let lessonAttachReadonly = false;
+
+function lessonAttachIsImage(name) {
+  return LESSON_ATTACH_IMAGE_RE.test(String(name || ''));
+}
+
+function lessonAttachAttr(v) {
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function lessonAttachSizeText(bytes) {
+  const n = Number(bytes) || 0;
+  if (!n) return '';
+  if (n < 1024) return `${n} Б`;
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} КБ`;
+  return `${(n / (1024 * 1024)).toFixed(1)} МБ`;
+}
+
+function lessonAttachFileUrl(a, opts = {}) {
+  const q = new URLSearchParams({ token: String(token || '') });
+  if (opts.thumb) q.set('thumb', '1');
+  if (opts.play) q.set('play', '1');
+  return `${API}/api/lesson-reports/files/${a.token}?${q.toString()}`;
+}
+
+function lessonAttachPastedName(file) {
+  const raw = String(file && file.name || '').trim();
+  const ext = (raw.match(/\.[a-z0-9]+$/i) || [''])[0];
+  const base = raw.replace(/\.[^./\\]+$/, '');
+  if (!base || /^(image|blob|screenshot|изображение)$/i.test(base)) {
+    return `Вставка ${lessonTodayIso()} ${lessonNowTime()}${ext || '.png'}`;
+  }
+  return raw;
+}
+
+function lessonAttachItemHtml(it, idx) {
+  let ico;
+  if (it.kind === 'link') {
+    ico = '<span class="lesson-attach-ico"><i data-lucide="link"></i></span>';
+  } else if (it.previewUrl) {
+    ico = `<span class="lesson-attach-ico"><img src="${lessonAttachAttr(it.previewUrl)}" alt="" data-img="${lessonAttachAttr(it.previewUrl)}"></span>`;
+  } else if (!it.staged && lessonAttachIsImage(it.name)) {
+    ico = `<span class="lesson-attach-ico"><img src="${lessonAttachAttr(lessonAttachFileUrl(it, { thumb: true }))}" alt="" data-fallback="${lessonAttachAttr(lessonAttachFileUrl(it))}" data-img="${lessonAttachAttr(lessonAttachFileUrl(it))}"></span>`;
+  } else {
+    ico = '<span class="lesson-attach-ico"><i data-lucide="file"></i></span>';
+  }
+  const href = it.kind === 'link' ? it.url : (!it.staged ? lessonAttachFileUrl(it, { play: true }) : '');
+  const nameHtml = href
+    ? `<a class="lesson-attach-name" href="${lessonAttachAttr(href)}" target="_blank" rel="noopener noreferrer">${esc(it.name)}</a>`
+    : `<span class="lesson-attach-name">${esc(it.name)}</span>`;
+  const meta = [lessonAttachSizeText(it.size), it.staged ? 'не сохранено' : ''].filter(Boolean).join(' · ');
+  return `<div class="lesson-attach-item${it.author_only ? ' is-private' : ''}" data-attach-idx="${idx}">
+    ${ico}
+    <span class="lesson-attach-main">${nameHtml}${meta ? `<span class="lesson-attach-meta">${esc(meta)}</span>` : ''}</span>
+    <label class="lesson-attach-private" title="Скрыть вложение от других тьюторов — видеть будете только вы и админ">
+      <input type="checkbox" data-attach-private${it.author_only ? ' checked' : ''}${lessonAttachReadonly ? ' disabled' : ''}>
+      <span>Только я</span>
+    </label>
+    ${lessonAttachReadonly ? '' : '<button type="button" class="lesson-attach-del" data-attach-del title="Удалить вложение"><i data-lucide="x"></i></button>'}
+  </div>`;
+}
+
+function renderLessonAttachments(modal) {
+  if (!modal) return;
+  const listEl = modal.querySelector('#lessonAttachList');
+  if (!listEl) return;
+  modal.classList.toggle('lesson-attach-readonly', lessonAttachReadonly);
+  const countEl = modal.querySelector('#lessonAttachCount');
+  if (countEl) countEl.textContent = lessonAttachItems.length ? `${lessonAttachItems.length} / ${LESSON_ATTACH_TOTAL_LIMIT}` : '';
+  listEl.innerHTML = lessonAttachItems.length
+    ? lessonAttachItems.map((it, idx) => lessonAttachItemHtml(it, idx)).join('')
+    : '<div class="lesson-attach-empty">Вложений нет — прикрепите файл, картинку или ссылку</div>';
+  renderIcons();
+}
+
+function hideLessonLinkForm(modal) {
+  const form = modal && modal.querySelector('#lessonAttachLinkForm');
+  if (!form) return;
+  form.hidden = true;
+  form.querySelectorAll('input').forEach(el => { el.value = ''; });
+}
+
+function addLessonAttachFiles(modal, fileList) {
+  if (lessonAttachReadonly) return;
+  const files = Array.from(fileList || []).filter(f => f && f.size);
+  if (!files.length) return;
+  const room = LESSON_ATTACH_TOTAL_LIMIT - lessonAttachItems.length;
+  if (room <= 0) {
+    showToast(`К отчёту можно прикрепить не больше ${LESSON_ATTACH_TOTAL_LIMIT} вложений`);
+    return;
+  }
+  const take = files.slice(0, Math.min(room, LESSON_ATTACH_BATCH_LIMIT));
+  take.forEach(file => {
+    const name = lessonAttachPastedName(file);
+    lessonAttachItems.push({
+      staged: true,
+      kind: 'file',
+      file,
+      name,
+      size: file.size,
+      author_only: false,
+      previewUrl: lessonAttachIsImage(name) ? URL.createObjectURL(file) : '',
+    });
+  });
+  if (files.length > take.length) showToast(`Прикреплено ${take.length} из ${files.length} — лимит вложений`);
+  renderLessonAttachments(modal);
+}
+
+function addLessonAttachLink(modal, url, name) {
+  if (lessonAttachReadonly) return false;
+  const value = String(url || '').trim();
+  if (!value) { showToast('Укажите ссылку'); return false; }
+  let u;
+  try { u = new URL(value); } catch { showToast('Некорректная ссылка'); return false; }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') {
+    showToast('Ссылка должна начинаться с http:// или https://');
+    return false;
+  }
+  if (lessonAttachItems.length >= LESSON_ATTACH_TOTAL_LIMIT) {
+    showToast(`К отчёту можно прикрепить не больше ${LESSON_ATTACH_TOTAL_LIMIT} вложений`);
+    return false;
+  }
+  const label = String(name || '').trim() || u.hostname || u.href;
+  lessonAttachItems.push({
+    staged: true,
+    kind: 'link',
+    url: u.href,
+    name: label.slice(0, 255),
+    size: 0,
+    author_only: false,
+  });
+  renderLessonAttachments(modal);
+  return true;
+}
+
+async function setLessonAttachPrivate(modal, idx, checked) {
+  const it = lessonAttachItems[idx];
+  if (!it) return;
+  if (it.staged) {
+    it.author_only = !!checked;
+    renderLessonAttachments(modal);
+    return;
+  }
+  const reportId = modal.querySelector('#lessonId').value;
+  try {
+    const res = await fetch(`${API}/api/lesson-reports/${reportId}/attachments/${it.id}`, {
+      method: 'PUT',
+      headers: hdrJson(),
+      body: JSON.stringify({ author_only: !!checked }),
+    });
+    if (!res.ok) throw new Error();
+    const data = await res.json();
+    it.author_only = data.author_only === true;
+  } catch {
+    showToast('Не удалось изменить доступ к вложению');
+  }
+  renderLessonAttachments(modal);
+}
+
+async function removeLessonAttachment(modal, idx) {
+  const it = lessonAttachItems[idx];
+  if (!it) return;
+  if (!it.staged) {
+    const reportId = modal.querySelector('#lessonId').value;
+    try {
+      const res = await fetch(`${API}/api/lesson-reports/${reportId}/attachments/${it.id}`, {
+        method: 'DELETE',
+        headers: hdr(),
+      });
+      if (!res.ok) { showToast('Не удалось удалить вложение'); return; }
+    } catch {
+      showToast('Ошибка сети');
+      return;
+    }
+  }
+  if (it.previewUrl) URL.revokeObjectURL(it.previewUrl);
+  lessonAttachItems.splice(idx, 1);
+  renderLessonAttachments(modal);
+}
+
+function resetLessonAttachState(modal) {
+  lessonAttachItems.forEach(it => { if (it.previewUrl) URL.revokeObjectURL(it.previewUrl); });
+  lessonAttachItems = [];
+  lessonAttachReadonly = false;
+  if (modal) hideLessonLinkForm(modal);
+  renderLessonAttachments(modal);
+}
+
+async function flushLessonAttachments(reportId) {
+  const pending = lessonAttachItems.filter(it => it.staged);
+  if (!reportId || !pending.length) return { ok: true, failed: 0 };
+  let failed = 0;
+  for (const it of pending) {
+    if (it.kind !== 'link') continue;
+    try {
+      const res = await fetch(`${API}/api/lesson-reports/${reportId}/links`, {
+        method: 'POST',
+        headers: hdrJson(),
+        body: JSON.stringify({ url: it.url, name: it.name, author_only: it.author_only }),
+      });
+      if (!res.ok) failed++;
+    } catch { failed++; }
+  }
+  const groups = new Map();
+  pending.filter(it => it.kind !== 'link').forEach(it => {
+    const key = it.author_only ? '1' : '0';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(it);
+  });
+  for (const [flag, items] of groups) {
+    const fd = new FormData();
+    items.forEach(it => fd.append('files', it.file, it.name));
+    fd.append('author_only', flag);
+    try {
+      const res = await fetch(`${API}/api/lesson-reports/${reportId}/attachments`, {
+        method: 'POST',
+        headers: hdr(),
+        body: fd,
+      });
+      if (!res.ok) failed += items.length;
+    } catch { failed += items.length; }
+  }
+  return { ok: failed === 0, failed };
+}
+
 function setLessonModalReadonly(modal, readonly) {
   modal.querySelectorAll('#lessonGroup, #lessonDate, #lessonTime, #lessonTopic, #lessonText').forEach(el => { el.disabled = readonly; });
   const aiRow = modal.querySelector('#lessonAiRow');
@@ -1070,6 +1379,8 @@ function setLessonModalReadonly(modal, readonly) {
   if (submit) { submit.hidden = readonly; submit.textContent = 'Обновить'; }
   const title = modal.querySelector('#lessonModalTitle');
   if (title) title.textContent = readonly ? 'Просмотр отчёта о занятии' : 'Редактирование отчёта';
+  lessonAttachReadonly = readonly;
+  if (modal.querySelector('#lessonAttachList')) renderLessonAttachments(modal);
 }
 
 function fillLessonModalFromReport(modal, r) {
@@ -1087,6 +1398,19 @@ function fillLessonModalFromReport(modal, r) {
   }
   const aiCheck = modal.querySelector('#lessonAiCheck');
   if (aiCheck) aiCheck.checked = false;
+  lessonAttachItems.forEach(it => { if (it.previewUrl) URL.revokeObjectURL(it.previewUrl); });
+  lessonAttachItems = (Array.isArray(r.attachments) ? r.attachments : []).map(a => ({
+    staged: false,
+    id: a.id,
+    token: a.token,
+    kind: a.kind,
+    path: a.path,
+    url: a.url,
+    name: a.name,
+    size: a.size,
+    author_only: a.author_only === true,
+    previewUrl: '',
+  }));
   updateLessonAiRow(modal, r);
   setLessonModalReadonly(modal, !canManageLessonReport(r));
 }
@@ -1121,6 +1445,7 @@ function resetLessonModalFields(modal) {
   lessonGroupTouched = false;
   modal.querySelector('#lessonId').value = '';
   setLessonModalReadonly(modal, false);
+  resetLessonAttachState(modal);
   showLessonDuplicate(modal, null);
   modal.querySelector('#lessonDate').value = lessonTodayIso();
   modal.querySelector('#lessonTime').value = lessonNowTime();
@@ -1292,7 +1617,10 @@ async function openLessonModal(opts = {}) {
 }
 function closeLessonModal() {
   const modal = document.getElementById('lessonModal');
-  if (modal) modal.classList.remove('open');
+  if (!modal) return;
+  lessonAttachItems.forEach(it => { if (it.previewUrl) URL.revokeObjectURL(it.previewUrl); });
+  lessonAttachItems = [];
+  modal.classList.remove('open');
 }
 
 function renderPager(el, page, totalPages, onPage) {
@@ -1331,6 +1659,15 @@ document.addEventListener('click', e => {
   const out = e.target.closest('[data-action="logout"]');
   if (out) { e.preventDefault(); doLogout(); }
 });
+
+document.addEventListener('error', e => {
+  const img = e.target;
+  if (!img || img.tagName !== 'IMG') return;
+  const fallback = img.dataset.fallback;
+  if (!fallback || img.dataset.fallbackUsed) return;
+  img.dataset.fallbackUsed = '1';
+  img.src = fallback;
+}, true);
 
 document.addEventListener('keydown', e => {
   if (e.key !== 'Enter' && e.key !== ' ') return;

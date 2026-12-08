@@ -1237,6 +1237,38 @@ function hideLessonLinkForm(modal) {
   form.querySelectorAll('input').forEach(el => { el.value = ''; });
 }
 
+const LESSON_FILE_FONT_KEY = 'whatido:lesson-file-font';
+const LESSON_FILE_FONT_MIN = 10;
+const LESSON_FILE_FONT_MAX = 32;
+const LESSON_FILE_FONT_DEFAULT = 13;
+
+function lessonFileFontSize() {
+  let size = LESSON_FILE_FONT_DEFAULT;
+  try {
+    const raw = Number(localStorage.getItem(LESSON_FILE_FONT_KEY));
+    if (Number.isFinite(raw) && raw > 0) size = raw;
+  } catch {}
+  return Math.min(LESSON_FILE_FONT_MAX, Math.max(LESSON_FILE_FONT_MIN, Math.round(size)));
+}
+
+function applyLessonFileFontSize(modal) {
+  const m = modal || document.getElementById('lessonFileModal');
+  if (!m) return;
+  const size = lessonFileFontSize();
+  const body = m.querySelector('#lessonFileBody');
+  if (body) body.style.fontSize = `${size}px`;
+  const dec = m.querySelector('#lessonFileFontDec');
+  const inc = m.querySelector('#lessonFileFontInc');
+  if (dec) dec.disabled = size <= LESSON_FILE_FONT_MIN;
+  if (inc) inc.disabled = size >= LESSON_FILE_FONT_MAX;
+}
+
+function changeLessonFileFontSize(modal, delta) {
+  const next = Math.min(LESSON_FILE_FONT_MAX, Math.max(LESSON_FILE_FONT_MIN, lessonFileFontSize() + delta));
+  try { localStorage.setItem(LESSON_FILE_FONT_KEY, String(next)); } catch {}
+  applyLessonFileFontSize(modal);
+}
+
 function ensureLessonFileModal() {
   let modal = document.getElementById('lessonFileModal');
   if (modal) return modal;
@@ -1247,6 +1279,10 @@ function ensureLessonFileModal() {
     <div class="lesson-file-modal">
       <div class="lesson-file-head">
         <span class="lesson-file-name" id="lessonFileName"></span>
+        <div class="lesson-file-font">
+          <button type="button" class="lesson-file-font-btn" id="lessonFileFontDec" title="Уменьшить шрифт">A−</button>
+          <button type="button" class="lesson-file-font-btn" id="lessonFileFontInc" title="Увеличить шрифт">A+</button>
+        </div>
         <div class="lesson-file-actions">
           <a class="lesson-file-dl" id="lessonFileDownload" href="#" target="_blank" rel="noopener noreferrer"><i data-lucide="download"></i>Скачать</a>
           <button type="button" class="lesson-file-close" id="lessonFileClose" title="Закрыть"><i data-lucide="x"></i></button>
@@ -1256,10 +1292,13 @@ function ensureLessonFileModal() {
     </div>`;
   document.body.appendChild(modal);
   modal.querySelector('#lessonFileClose').addEventListener('click', closeLessonFileViewer);
+  modal.querySelector('#lessonFileFontDec').addEventListener('click', () => changeLessonFileFontSize(modal, -1));
+  modal.querySelector('#lessonFileFontInc').addEventListener('click', () => changeLessonFileFontSize(modal, 1));
   modal.addEventListener('click', e => { if (e.target === modal) closeLessonFileViewer(); });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && modal.classList.contains('open')) closeLessonFileViewer();
   });
+  applyLessonFileFontSize(modal);
   return modal;
 }
 
@@ -1295,6 +1334,7 @@ async function openLessonFileViewer(attToken, name) {
   body.classList.add('is-loading');
   modal.classList.add('open');
   renderIcons();
+  applyLessonFileFontSize(modal);
   try {
     const res = await fetch(`${fileUrl}&view=1`, { headers: hdr(), cache: 'no-store' });
     if (!modal.classList.contains('open')) return;

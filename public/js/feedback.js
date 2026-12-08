@@ -536,7 +536,7 @@
     dateEl.value = (last && last >= weekAgoIso()) ? last : todayIso();
   }
 
-  let fbWorksTimer = null, fbWorksSeq = 0;
+  let fbWorksTimer = null, fbWorksSeq = 0, fbPastTimer = null;
   const FB_WORKS_FALLBACK_DAYS = 30;
 
   function fbIsImageFile(name) {
@@ -631,6 +631,10 @@
     applyMarkStripe();
     clearTimeout(fbWorksTimer);
     fbWorksTimer = setTimeout(fetchResidentWorks, 300);
+    if (document.getElementById('fbPastCheck').checked && !document.getElementById('fbId').value) {
+      clearTimeout(fbPastTimer);
+      fbPastTimer = setTimeout(loadLastPastReview, 400);
+    }
   }
 
   let studentPhotosLoaded = false;
@@ -677,12 +681,20 @@
     if (!el) return;
     const k = normName(document.getElementById('fbResident').value);
     const p = k ? studentPhotos.get(k) : '';
-    const img = el.querySelector('img');
+    let img = el.querySelector('img');
+    let stripe = el.querySelector('#fbMarkStripe');
+    if (!img || !stripe || img.parentElement === stripe) {
+      el.innerHTML = '<img src="" alt="" loading="lazy">' + fbPhotoStripeHtml();
+      img = el.querySelector('img');
+      stripe = el.querySelector('#fbMarkStripe');
+      delete el.dataset.photoPath;
+    }
     if (!p) {
       el.hidden = true;
       el.removeAttribute('data-img');
       delete el.dataset.photoPath;
       if (img) img.src = '';
+      if (stripe) stripe.hidden = true;
       return;
     }
     if (el.dataset.photoPath !== p) {
@@ -790,21 +802,22 @@
   function applyMarkStripe() {
     const el = document.getElementById('fbMarkStripe');
     const photo = document.getElementById('fbResidentPhoto');
-    const img = photo ? photo.querySelector('img') : null;
-    if (!el || !img) return;
+    if (!el || !photo) return;
     const k = normName(document.getElementById('fbResident').value);
     const m = k ? workMarks.get(k) : null;
     if (!m) {
-      img.style.border = '3px solid transparent';
-      img.style.boxShadow = 'none';
-      if (photo) photo.title = 'Увеличить фото';
+      el.hidden = true;
+      el.style.borderColor = 'transparent';
+      el.style.boxShadow = 'none';
+      photo.title = 'Увеличить фото';
       return;
     }
     const t = Math.max(-4, Math.min(4, m.total));
     const hue = Math.round(120 * (t + 4) / 8);
-    img.style.border = `3px solid hsl(${hue}, 72%, 45%)`;
-    img.style.boxShadow = `inset 0 0 10px hsla(${hue}, 72%, 45%, .4)`;
-    if (photo) photo.title = `Отметки работы: ${m.total > 0 ? '+' : ''}${m.total} (отметок: ${m.marks})`;
+    el.hidden = false;
+    el.style.borderColor = `hsl(${hue}, 72%, 45%)`;
+    el.style.boxShadow = `inset 0 0 10px hsla(${hue}, 72%, 45%, .4)`;
+    photo.title = `Отметки работы: ${m.total > 0 ? '+' : ''}${m.total} (отметок: ${m.marks})`;
   }
 
   let topicsLoaded = false;
@@ -912,6 +925,7 @@
   }
 
   async function loadLastPastReview() {
+    if (!document.getElementById('fbPastCheck').checked) return;
     const resident = document.getElementById('fbResident').value.trim();
     if (!resident) return;
     try {
@@ -954,8 +968,9 @@
     clearTimeout(fbWorksTimer);
     fbWorksSeq++;
     document.getElementById('fbTopic').value = '';
-    document.getElementById('fbPastCheck').checked = false;
-    document.getElementById('fbPastReviewWrap').style.display = 'none';
+    clearTimeout(fbPastTimer);
+    document.getElementById('fbPastCheck').checked = true;
+    document.getElementById('fbPastReviewWrap').style.display = '';
     document.getElementById('fbPastReview').value = '';
     setPastReviewLabel(null);
     document.getElementById('fbShortsWrap').style.display = 'none';
@@ -988,6 +1003,9 @@
           document.getElementById('fbPastCheck').checked = true;
           document.getElementById('fbPastReviewWrap').style.display = '';
           document.getElementById('fbPastReview').value = f.past_review;
+        } else {
+          document.getElementById('fbPastCheck').checked = false;
+          document.getElementById('fbPastReviewWrap').style.display = 'none';
         }
         document.getElementById('fbText').value = f.text || '';
         lastFbAutoText = '';
@@ -1352,6 +1370,7 @@
     document.getElementById('fbPastCheck').addEventListener('change', e => {
       document.getElementById('fbPastReviewWrap').style.display = e.target.checked ? '' : 'none';
       if (e.target.checked) loadLastPastReview();
+      else clearTimeout(fbPastTimer);
     });
     document.getElementById('fbImgbbBtn').addEventListener('click', () => openImgbbPicker('fbText'));
     document.getElementById('fbImgbbModalClose').addEventListener('click', closeImgbbPicker);

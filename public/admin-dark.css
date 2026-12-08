@@ -1110,3 +1110,6 @@ html.midnight-neon .lesson-file-body .ch-kw { color: #a78bfa; font-weight: 600; 
 html.midnight-neon .lesson-file-body .ch-lit { color: #fb7185; }
 html.midnight-neon .lesson-file-body .ch-prop { color: #7dd3fc; }
 html.midnight-neon .lesson-file-body .ch-at { color: #fb923c; }
+
+/* --- История версий отчёта о занятии: чипы изменённых полей --- */
+html.midnight-neon .lesson-change { border-color: var(--accent-glow); background: var(--accent-soft); }

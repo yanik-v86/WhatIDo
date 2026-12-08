@@ -1989,8 +1989,10 @@ async function ensureLessonReportsTable() {
     text TEXT NOT NULL,
     source VARCHAR(20) NOT NULL DEFAULT 'manual',
     author_id INT REFERENCES users(id) ON DELETE SET NULL,
+    changes JSONB NOT NULL DEFAULT '[]'::jsonb,
     created_at TIMESTAMPTZ DEFAULT now()
   )`);
+  await pool.query("ALTER TABLE lesson_report_versions ADD COLUMN IF NOT EXISTS changes JSONB NOT NULL DEFAULT '[]'::jsonb");
   await pool.query('CREATE INDEX IF NOT EXISTS idx_lesson_report_versions_report ON lesson_report_versions(lesson_report_id, id DESC)');
   await ensureLessonReportAttachmentsTable(pool);
   await pool.query("INSERT INTO settings (key, value) VALUES ('lesson_ai_enabled', 'true') ON CONFLICT (key) DO NOTHING");
@@ -7011,7 +7013,8 @@ async function onLessonAiDone({ row, status, text, aiText, error }) {
           : []
       });
     }
-    await saveLessonReportVersion(row.id, text, 'ai', row.author_id || null);
+    const changes = d.changed ? lessonReportTextChange(d.stats) : [];
+    await saveLessonReportVersion(pool, row.id, { text, source: 'ai', userId: row.author_id || null, changes });
     await pushNotification({
       type: 'lesson.ai.formatted',
       title: `Отчёт оформлен по шаблону: ${row.group_name}`,
@@ -7921,8 +7924,8 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
       const ex = await client.query('SELECT 1 FROM lesson_reports WHERE id = $1', [x.lesson_report_id]);
       if (!ex.rowCount) continue;
       await client.query(
-        'INSERT INTO lesson_report_versions (id, lesson_report_id, text, source, author_id, created_at) VALUES ($1,$2,$3,$4,$5,$6)',
-        [x.id, x.lesson_report_id, x.text, x.source || 'manual', x.author_id, x.created_at]
+        'INSERT INTO lesson_report_versions (id, lesson_report_id, text, source, author_id, changes, created_at) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7)',
+        [x.id, x.lesson_report_id, x.text, x.source || 'manual', x.author_id, JSON.stringify(x.changes || []), x.created_at]
       );
     }
     for (const x of ndata.lesson_report_attachments) {
@@ -9582,7 +9585,15 @@ app.delete('/api/modules/:id/photo', requireAdmin, async (req, res) => {
 
 // --- Lesson reports (отчёт о занятии) ---
 const LESSON_REPORT_LIST_TTL_MS = 30 * 1000;
-const LESSON_AI_VERSION_LIMIT = 50;
+
+const {
+  LESSON_VERSION_LIMIT,
+  lessonReportChanges,
+  lessonReportTextChange,
+  saveLessonReportVersion,
+} = require('./lib/lesson-report-versions');
+
+const LESSON_AI_VERSION_LIMIT = LESSON_VERSION_LIMIT;
 const LESSON_AI_TIMEOUT_MS = 120000;
 
 const { saveFeedbackVersion, FEEDBACK_VERSIONS_LIMIT } = require('./lib/feedback-versions');
@@ -9736,22 +9747,6 @@ function parseLessonReportTime(v) {
   const s = typeof v === 'string' ? v.trim() : '';
   if (!/^\d{2}:\d{2}(:\d{2})?$/.test(s)) return undefined;
   return s.length === 5 ? s + ':00' : s;
-}
-
-async function saveLessonReportVersion(reportId, text, source, userId) {
-  if (!text || !text.trim()) return null;
-  const { rows } = await pool.query(
-    `INSERT INTO lesson_report_versions (lesson_report_id, text, source, author_id)
-     VALUES ($1, $2, $3, $4) RETURNING *`,
-    [reportId, text, source, userId || null]
-  );
-  await pool.query(
-    `DELETE FROM lesson_report_versions WHERE lesson_report_id = $1 AND id NOT IN (
-       SELECT id FROM lesson_report_versions WHERE lesson_report_id = $1 ORDER BY id DESC LIMIT $2
-     )`,
-    [reportId, LESSON_AI_VERSION_LIMIT]
-  );
-  return rows[0];
 }
 
 app.get('/api/lesson-reports', requireAuth, async (req, res) => {
@@ -9921,7 +9916,7 @@ app.post('/api/lesson-reports', requireAuth, async (req, res) => {
     ]
   );
   const created = rows[0];
-  await saveLessonReportVersion(created.id, body, 'manual', req.user.id);
+  await saveLessonReportVersion(pool, created.id, { text: body, source: 'manual', userId: req.user.id });
   await logAudit(req, 'lesson_report.create', { id: created.id, group_id: grp.group.id, lesson_date: date, ai_status: created.ai_status });
   invalidateLessonReports();
   invalidateStats();
@@ -10062,11 +10057,13 @@ app.put('/api/lesson-reports/:id', requireAuth, async (req, res) => {
   const { group_id, lesson_date, lesson_time, topic, text, ai_check } = req.body || {};
   let nextGroup = report.group_id;
   let nextBranch = report.branch_id;
+  let nextGroupName = report.group_name;
   if (group_id !== undefined && group_id !== null && Number(group_id) !== report.group_id) {
     const grp = await lessonReportGroup(req.user, group_id);
     if (grp.error) return res.status(grp.code || 400).json({ error: grp.error });
     nextGroup = grp.group.id;
     nextBranch = grp.group.branch_id || null;
+    nextGroupName = grp.group.name;
   }
   const curDate = String(report.lesson_date).slice(0, 10);
   let date = curDate;
@@ -10114,7 +10111,24 @@ app.put('/api/lesson-reports/:id', requireAuth, async (req, res) => {
     [date, nextTime, topicText === undefined ? null : (topicText || null), body, aiWanted, topic !== undefined, report.id, nextGroup, nextBranch]
   );
   const updated = rows[0];
-  if (body) await saveLessonReportVersion(report.id, body, 'manual', req.user.id);
+  const changes = lessonReportChanges({
+    group_id: report.group_id,
+    lesson_date: curDate,
+    lesson_time: report.lesson_time,
+    topic: report.topic,
+    text: report.text,
+  }, {
+    group_id: nextGroup,
+    lesson_date: date,
+    lesson_time: nextTime,
+    topic: topicText === undefined ? report.topic : (topicText || null),
+    text: body === null ? report.text : body,
+  }).map(c => (
+    c.field === 'group_id' ? { ...c, before: report.group_name || c.before, after: nextGroupName || c.after } : c
+  ));
+  if (changes.length) {
+    await saveLessonReportVersion(pool, report.id, { text: updated.text, source: 'manual', userId: req.user.id, changes });
+  }
   await logAudit(req, 'lesson_report.update', { id: report.id, group_id: nextGroup, lesson_date: date, ai_status: updated.ai_status });
   invalidateLessonReports();
   invalidateStats();
@@ -10126,7 +10140,7 @@ app.get('/api/lesson-reports/:id/versions', requireAuth, async (req, res) => {
   const { report, error, code } = await lessonReportById(req.user, req.params.id);
   if (!report) return res.status(code || 404).json({ error });
   const { rows } = await pool.query(
-    `SELECT v.id, v.lesson_report_id, v.text, v.source, v.created_at, u.name AS author_name, u.username AS author_username
+    `SELECT v.id, v.lesson_report_id, v.text, v.source, v.changes, v.created_at, u.name AS author_name, u.username AS author_username
      FROM lesson_report_versions v
      LEFT JOIN users u ON u.id = v.author_id
      WHERE v.lesson_report_id = $1
@@ -10155,7 +10169,12 @@ app.post('/api/lesson-reports/:id/versions/:versionId/restore', requireAuth, asy
     [version.text, report.id]
   );
   const d = textDiff(report.text || '', version.text);
-  await saveLessonReportVersion(report.id, version.text, 'restore', req.user.id);
+  await saveLessonReportVersion(pool, report.id, {
+    text: version.text,
+    source: 'restore',
+    userId: req.user.id,
+    changes: d.changed ? lessonReportTextChange(d.stats) : [],
+  });
   await logAudit(req, 'lesson_report.version.restore', {
     id: report.id,
     source: 'ai_revert',
@@ -10226,7 +10245,12 @@ app.post('/api/lesson-reports/:id/ai/revert', requireAuth, async (req, res) => {
     [report.id]
   );
   const d = textDiff(report.text || '', rows[0].text || '');
-  await saveLessonReportVersion(report.id, rows[0].text, 'restore', req.user.id);
+  await saveLessonReportVersion(pool, report.id, {
+    text: rows[0].text,
+    source: 'restore',
+    userId: req.user.id,
+    changes: d.changed ? lessonReportTextChange(d.stats) : [],
+  });
   await logAudit(req, 'lesson_report.ai.revert', {
     id: report.id,
     source: 'ai_revert',
@@ -14422,7 +14446,7 @@ apiV1.post('/lesson-reports', apiWrite('write'), async (req, res) => {
     [grp.group.id, date, time, topic || null, text, aiWanted ? text : null, aiWanted ? 'pending' : 'none', req.user.id || null, grp.group.branch_id || null]
   );
   const created = rows[0];
-  await saveLessonReportVersion(created.id, text, 'manual', req.user.id);
+  await saveLessonReportVersion(pool, created.id, { text, source: 'manual', userId: req.user.id });
   await apiAudit(req, 'api.lesson_report.create', { id: created.id, group_id: grp.group.id, lesson_date: date });
   invalidateLessonReports();
   invalidateStats();
@@ -14474,7 +14498,20 @@ apiV1.put('/lesson-reports/:id', apiWrite('write'), async (req, res) => {
      WHERE id = $7 RETURNING *`,
     [date, nextTime, topicText === undefined ? null : (topicText || null), body, aiWanted, req.body?.topic !== undefined, report.id]
   );
-  if (body) await saveLessonReportVersion(report.id, body, 'manual', req.user.id);
+  const apiChanges = lessonReportChanges({
+    lesson_date: curDate,
+    lesson_time: report.lesson_time,
+    topic: report.topic,
+    text: report.text,
+  }, {
+    lesson_date: date,
+    lesson_time: nextTime,
+    topic: topicText === undefined ? report.topic : (topicText || null),
+    text: body === null ? report.text : body,
+  });
+  if (apiChanges.length) {
+    await saveLessonReportVersion(pool, report.id, { text: rows[0].text, source: 'manual', userId: req.user.id, changes: apiChanges });
+  }
   await apiAudit(req, 'api.lesson_report.update', { id: report.id, lesson_date: date });
   invalidateLessonReports();
   invalidateStats();

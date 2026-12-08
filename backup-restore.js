@@ -208,6 +208,33 @@ function normalizeAiStatus(v) {
   return ['done', 'skipped', 'error'].includes(s) ? s : 'none';
 }
 
+function optCount(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.trunc(n);
+}
+
+function normalizeLessonVersionChanges(v) {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, 20).map(c => {
+    const field = typeof c?.field === 'string' ? c.field.trim().slice(0, 40) : '';
+    if (!field) return null;
+    const out = { field, label: typeof c?.label === 'string' ? c.label.slice(0, 100) : '' };
+    if (c.stats && typeof c.stats === 'object' && !Array.isArray(c.stats)) {
+      out.stats = {
+        chars_before: optCount(c.stats.chars_before),
+        chars_after: optCount(c.stats.chars_after),
+        added_words: optCount(c.stats.added_words),
+        removed_words: optCount(c.stats.removed_words),
+      };
+    } else {
+      out.before = c.before === null || c.before === undefined ? '' : String(c.before).slice(0, 500);
+      out.after = c.after === null || c.after === undefined ? '' : String(c.after).slice(0, 500);
+    }
+    return out;
+  }).filter(Boolean);
+}
+
 const PROFILE_HREF_RE = /^(https?:\/\/|mailto:|tel:|\/|#)/i;
 const PROFILE_EMAIL_RE = /^[\w.+-]+@[\w-]+\.[\w.-]{2,}$/;
 
@@ -467,6 +494,7 @@ function normalizeRestoreData(data) {
     text: reqStr(x.text, LESSON_REPORT_TEXT_MAX),
     source: optStr(x.source, 20),
     author_id: optInt(x.author_id, 0, 2147483647),
+    changes: normalizeLessonVersionChanges(x.changes),
     created_at: optTs(x.created_at),
   }));
   const lesson_report_attachments = (data.lesson_report_attachments || []).map(x => ({

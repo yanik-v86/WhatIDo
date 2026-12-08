@@ -427,5 +427,23 @@ throws('путь вложения отчёта вне uploads отклоняет
   lesson_report_attachments: [{ id: 1, lesson_report_id: 1, token: 'abc', kind: 'file', path: '/etc/passwd', name: 'x' }],
 }));
 
+ok('lesson_report_versions входят в бэкап и sequences',
+  BACKUP_TABLES.includes('lesson_report_versions') && BACKUP_SEQUENCE_TABLES.includes('lesson_report_versions'));
+const lessonVersionsRestore = normalizeRestoreData({
+  ...base,
+  lesson_report_versions: [
+    { id: 1, lesson_report_id: 1, text: 'Текст', source: 'manual', author_id: null, created_at: '2026-01-01T10:00:00.000Z', changes: [{ field: 'topic', label: 'Тема занятия', before: 'a', after: 'b' }] },
+    { id: 2, lesson_report_id: 1, text: 'Текст 2', source: 'ai', author_id: null, created_at: '2026-01-01T10:05:00.000Z', changes: [{ field: 'text', label: 'Текст отчёта', stats: { chars_before: 3, chars_after: 5, added_words: 1, removed_words: 0 } }] },
+    { id: 3, lesson_report_id: 1, text: 'Текст 3', source: 'manual', changes: 'мусор' },
+  ],
+});
+ok('версии отчёта нормализуются: changes сохраняются',
+  lessonVersionsRestore.lesson_report_versions.length === 3 &&
+  lessonVersionsRestore.lesson_report_versions[0].changes[0].after === 'b' &&
+  lessonVersionsRestore.lesson_report_versions[1].changes[0].stats.chars_after === 5 &&
+  Array.isArray(lessonVersionsRestore.lesson_report_versions[2].changes) &&
+  lessonVersionsRestore.lesson_report_versions[2].changes.length === 0,
+  lessonVersionsRestore.lesson_report_versions);
+
 console.log(failed ? `\n${failed} проверок провалено` : '\nBACKUP SELFTEST OK');
 process.exit(failed ? 1 : 0);

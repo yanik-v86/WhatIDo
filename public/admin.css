@@ -1085,6 +1085,8 @@ body[data-page=settings] .page-head{align-items:flex-end}
 .lesson-version-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .lesson-version-label{font-size:.78rem;font-weight:600}
 .lesson-version-time{font-size:.74rem;color:var(--muted);margin-left:auto}
+.lesson-version-changes{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.lesson-change{font-size:.7rem;line-height:1.5;padding:1px 8px;border-radius:999px;border:1px solid rgba(37,99,235,.25);background:rgba(37,99,235,.08);color:var(--accent);cursor:help}
 .lesson-version-text{font-size:.82rem;line-height:1.5;white-space:pre-wrap;word-break:break-word;margin-top:6px}
 .lesson-version-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
 .lesson-version-author{font-size:.74rem;color:var(--muted)}

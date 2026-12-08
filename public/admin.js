@@ -1589,6 +1589,29 @@ function closeLessonVersions() {
   if (modal) modal.classList.remove('open');
 }
 
+function lessonVersionChangeTitle(c) {
+  if (c.stats) {
+    const parts = [`символов: ${c.stats.chars_before} → ${c.stats.chars_after}`];
+    if (c.stats.added_words) parts.push(`добавлено слов: ${c.stats.added_words}`);
+    if (c.stats.removed_words) parts.push(`удалено слов: ${c.stats.removed_words}`);
+    return parts.join(', ');
+  }
+  const before = c.before === null || c.before === undefined || c.before === '' ? 'пусто' : String(c.before);
+  const after = c.after === null || c.after === undefined || c.after === '' ? 'пусто' : String(c.after);
+  return `${before} → ${after}`;
+}
+
+function lessonVersionChangesHtml(v) {
+  const changes = Array.isArray(v.changes) ? v.changes : [];
+  if (!changes.length) return '';
+  const chips = changes.map(c => {
+    const label = c.label || c.field || '';
+    const title = `${label}: ${lessonVersionChangeTitle(c)}`.replace(/\s+/g, ' ').slice(0, 300);
+    return `<span class="lesson-change" title="${esc(title).replace(/"/g, '&quot;')}">${esc(label)}</span>`;
+  }).join('');
+  return `<div class="lesson-version-changes">${chips}</div>`;
+}
+
 function lessonVersionItemHtml(v, index) {
   const label = LESSON_VERSION_LABELS[v.source] || v.source || 'Версия';
   const who = v.author_name || v.author_username || '';
@@ -1598,6 +1621,7 @@ function lessonVersionItemHtml(v, index) {
         <span class="lesson-version-label">${esc(label)}</span>
         <span class="lesson-version-time">${esc(notifyTime(v.created_at))}</span>
       </div>
+      ${lessonVersionChangesHtml(v)}
       <div class="lesson-version-text">${esc(v.text || '')}</div>
       <div class="lesson-version-foot">
         ${who ? `<span class="lesson-version-author">${esc(who)}</span>` : ''}

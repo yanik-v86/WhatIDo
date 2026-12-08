@@ -385,6 +385,7 @@ CREATE TABLE IF NOT EXISTS lesson_report_versions (
   text TEXT NOT NULL,
   source VARCHAR(20) NOT NULL DEFAULT 'manual',
   author_id INT REFERENCES users(id) ON DELETE SET NULL,
+  changes JSONB NOT NULL DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ DEFAULT now()
 );
 

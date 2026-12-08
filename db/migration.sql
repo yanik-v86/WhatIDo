@@ -553,8 +553,11 @@ CREATE TABLE IF NOT EXISTS lesson_report_versions (
   text TEXT NOT NULL,
   source VARCHAR(20) NOT NULL DEFAULT 'manual',
   author_id INT REFERENCES users(id) ON DELETE SET NULL,
+  changes JSONB NOT NULL DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ DEFAULT now()
 );
+
+ALTER TABLE lesson_report_versions ADD COLUMN IF NOT EXISTS changes JSONB NOT NULL DEFAULT '[]'::jsonb;
 
 CREATE INDEX IF NOT EXISTS idx_lesson_report_versions_report ON lesson_report_versions(lesson_report_id, id DESC);
 

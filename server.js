@@ -70,6 +70,9 @@ const {
   LESSON_ATTACH_MAX_FILES,
   LESSON_ATTACH_TOTAL_MAX,
   LESSON_ATTACH_ALLOWED_EXT,
+  LESSON_ATTACH_VIEW_MAX,
+  attachmentViewable,
+  decodeAttachmentText,
   ensureLessonReportAttachmentsTable,
   attachmentVisible,
   listLessonAttachments,
@@ -9836,7 +9839,7 @@ app.get('/api/lesson-reports/files/:token', fileLimiter, async (req, res) => {
   }
   if (!user || !user.is_active) return res.status(401).json({ error: 'Требуется вход' });
   const { rows } = await pool.query(
-    `SELECT a.token, a.kind, a.path, a.name, a.author_only, a.author_id, lr.group_id
+    `SELECT a.token, a.kind, a.path, a.name, a.size, a.author_only, a.author_id, lr.group_id
        FROM lesson_report_attachments a
        JOIN lesson_reports lr ON lr.id = a.lesson_report_id
       WHERE a.token = $1`,
@@ -9851,6 +9854,17 @@ app.get('/api/lesson-reports/files/:token', fileLimiter, async (req, res) => {
   }
   const key = storage.keyFromPath(r.path);
   if (!key) return res.status(404).json({ error: 'Файл не найден' });
+  if (req.query.view) {
+    if (!attachmentViewable(r.name)) return res.status(400).json({ error: 'Этот файл нельзя открыть для просмотра' });
+    const size = Number(r.size) || await storage.sizeOf(key) || 0;
+    if (size > LESSON_ATTACH_VIEW_MAX) return res.status(413).json({ error: 'Файл слишком большой для просмотра — скачайте его' });
+    const buf = await storage.getBuffer(key);
+    if (!buf) return res.status(404).json({ error: 'Файл не найден' });
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('Cache-Control', 'private, max-age=60');
+    return res.send(decodeAttachmentText(buf));
+  }
   if (isImageName(r.name)) {
     if (req.query.thumb) return sendImageThumb(res, key);
     const okImg = await storage.streamTo(res, key, { cacheControl: 'private, max-age=3600' });

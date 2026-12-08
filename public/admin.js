@@ -917,7 +917,7 @@ function ensureLessonModal() {
             <button type="button" class="btn-primary ghost lesson-attach-btn" id="lessonAttachLinkBtn"><i data-lucide="link"></i>Ссылка</button>
             <span class="hint lesson-attach-tip">Можно вставить файл или картинку из буфера (Ctrl+V)</span>
             <input type="file" id="lessonAttachInput" multiple hidden
-              accept=".jpg,.jpeg,.png,.gif,.webp,.bmp,.avif,.heic,.heif,.jfif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.rtf,.zip,.rar,.7z,.tar,.gz">
+              accept=".jpg,.jpeg,.png,.gif,.webp,.bmp,.avif,.heic,.heif,.jfif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.rtf,.zip,.rar,.7z,.tar,.gz,.cs,.py,.css,.js">
           </div>
           <div class="lesson-attach-linkform" id="lessonAttachLinkForm" hidden>
             <input type="url" id="lessonAttachLinkUrl" class="settings-input" placeholder="https://…" maxlength="1000">
@@ -1142,12 +1142,17 @@ function canManageLessonReport(r) {
 const LESSON_ATTACH_TOTAL_LIMIT = 20;
 const LESSON_ATTACH_BATCH_LIMIT = 10;
 const LESSON_ATTACH_IMAGE_RE = /\.(jpe?g|png|gif|webp|bmp|avif|heic|heif|jfif)$/i;
+const LESSON_ATTACH_TEXT_RE = /\.(txt|md|csv|css|js|py|cs)$/i;
 
 let lessonAttachItems = [];
 let lessonAttachReadonly = false;
 
 function lessonAttachIsImage(name) {
   return LESSON_ATTACH_IMAGE_RE.test(String(name || ''));
+}
+
+function lessonAttachmentViewable(name) {
+  return LESSON_ATTACH_TEXT_RE.test(String(name || ''));
 }
 
 function lessonAttachAttr(v) {
@@ -1193,8 +1198,12 @@ function lessonAttachItemHtml(it, idx) {
     ico = '<span class="lesson-attach-ico"><i data-lucide="file"></i></span>';
   }
   const href = it.kind === 'link' ? it.url : (!it.staged ? lessonAttachFileUrl(it, { play: true }) : '');
+  const viewable = it.kind === 'file' && !it.staged && lessonAttachmentViewable(it.name);
+  const viewAttrs = viewable
+    ? ` data-view-file="${lessonAttachAttr(it.token)}" data-view-name="${lessonAttachAttr(it.name)}" title="Открыть для просмотра"`
+    : '';
   const nameHtml = href
-    ? `<a class="lesson-attach-name" href="${lessonAttachAttr(href)}" target="_blank" rel="noopener noreferrer">${esc(it.name)}</a>`
+    ? `<a class="lesson-attach-name" href="${lessonAttachAttr(href)}"${viewAttrs} target="_blank" rel="noopener noreferrer">${esc(it.name)}</a>`
     : `<span class="lesson-attach-name">${esc(it.name)}</span>`;
   const meta = [lessonAttachSizeText(it.size), it.staged ? 'не сохранено' : ''].filter(Boolean).join(' · ');
   return `<div class="lesson-attach-item${it.author_only ? ' is-private' : ''}" data-attach-idx="${idx}">
@@ -1226,6 +1235,92 @@ function hideLessonLinkForm(modal) {
   if (!form) return;
   form.hidden = true;
   form.querySelectorAll('input').forEach(el => { el.value = ''; });
+}
+
+function ensureLessonFileModal() {
+  let modal = document.getElementById('lessonFileModal');
+  if (modal) return modal;
+  modal = document.createElement('div');
+  modal.className = 'modal-overlay lesson-file-overlay';
+  modal.id = 'lessonFileModal';
+  modal.innerHTML = `
+    <div class="lesson-file-modal">
+      <div class="lesson-file-head">
+        <span class="lesson-file-name" id="lessonFileName"></span>
+        <div class="lesson-file-actions">
+          <a class="lesson-file-dl" id="lessonFileDownload" href="#" target="_blank" rel="noopener noreferrer"><i data-lucide="download"></i>Скачать</a>
+          <button type="button" class="lesson-file-close" id="lessonFileClose" title="Закрыть"><i data-lucide="x"></i></button>
+        </div>
+      </div>
+      <pre class="lesson-file-body" id="lessonFileBody"></pre>
+    </div>`;
+  document.body.appendChild(modal);
+  modal.querySelector('#lessonFileClose').addEventListener('click', closeLessonFileViewer);
+  modal.addEventListener('click', e => { if (e.target === modal) closeLessonFileViewer(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && modal.classList.contains('open')) closeLessonFileViewer();
+  });
+  return modal;
+}
+
+let lessonCodeHighlightPromise = null;
+
+function loadLessonCodeHighlighter() {
+  if (window.WhatIDoCodeHighlight) return Promise.resolve(window.WhatIDoCodeHighlight);
+  if (lessonCodeHighlightPromise) return lessonCodeHighlightPromise;
+  lessonCodeHighlightPromise = new Promise(resolve => {
+    const script = document.createElement('script');
+    script.src = 'js/code-highlight.js';
+    script.onload = () => resolve(window.WhatIDoCodeHighlight || null);
+    script.onerror = () => resolve(null);
+    document.head.appendChild(script);
+  });
+  return lessonCodeHighlightPromise;
+}
+
+function lessonAttachPublicFileUrl(attToken) {
+  return `${API}/api/lesson-reports/files/${attToken}?token=${encodeURIComponent(String(token || ''))}`;
+}
+
+async function openLessonFileViewer(attToken, name) {
+  if (!attToken) return;
+  const modal = ensureLessonFileModal();
+  const body = modal.querySelector('#lessonFileBody');
+  const dl = modal.querySelector('#lessonFileDownload');
+  const fileUrl = lessonAttachPublicFileUrl(attToken);
+  modal.querySelector('#lessonFileName').textContent = name || 'Файл';
+  dl.href = fileUrl;
+  dl.setAttribute('download', name || '');
+  body.textContent = 'Загрузка…';
+  body.classList.add('is-loading');
+  modal.classList.add('open');
+  renderIcons();
+  try {
+    const res = await fetch(`${fileUrl}&view=1`, { headers: hdr(), cache: 'no-store' });
+    if (!modal.classList.contains('open')) return;
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      body.textContent = data.error || `Не удалось открыть файл (${res.status})`;
+      return;
+    }
+    const text = await res.text();
+    body.textContent = text || '(пустой файл)';
+    const hl = await loadLessonCodeHighlighter();
+    const lang = hl ? hl.langForName(name) : '';
+    if (lang && modal.classList.contains('open')) body.innerHTML = hl.highlight(text, lang);
+  } catch {
+    if (modal.classList.contains('open')) body.textContent = 'Ошибка сети';
+  } finally {
+    body.classList.remove('is-loading');
+  }
+}
+
+function closeLessonFileViewer() {
+  const modal = document.getElementById('lessonFileModal');
+  if (!modal) return;
+  modal.classList.remove('open');
+  const body = modal.querySelector('#lessonFileBody');
+  if (body) body.textContent = '';
 }
 
 function addLessonAttachFiles(modal, fileList) {
@@ -1654,6 +1749,8 @@ document.addEventListener('click', e => {
   if (markEl) { e.preventDefault(); e.stopPropagation(); toggleSidebarMark(markEl); return; }
   const themeBtn = e.target.closest('[data-theme-toggle]');
   if (themeBtn) { e.preventDefault(); if (window.WhatIDoTheme) WhatIDoTheme.next(); return; }
+  const viewEl = e.target.closest('[data-view-file]');
+  if (viewEl) { e.preventDefault(); openLessonFileViewer(viewEl.dataset.viewFile, viewEl.dataset.viewName); return; }
   const imgEl = e.target.closest('[data-img]');
   if (imgEl) { e.preventDefault(); showImg(imgEl.dataset.img); return; }
   const out = e.target.closest('[data-action="logout"]');

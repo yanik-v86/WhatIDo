@@ -51,7 +51,10 @@ function lessonAttachmentsHtml(r) {
     if (lessonAttachIsImage(a.name)) {
       return `<a class="lesson-attach-image" href="${lessonAttachAttr(href)}" target="_blank" rel="noopener noreferrer" title="${lessonAttachAttr(a.name)}"><img src="${lessonAttachAttr(lessonAttachFileUrl(a, { thumb: true }))}" data-fallback="${lessonAttachAttr(href)}" alt="${lessonAttachAttr(a.name)}" loading="lazy"></a>`;
     }
-    return `<a class="lesson-attach-link" href="${lessonAttachAttr(href)}" target="_blank" rel="noopener noreferrer" title="${lessonAttachAttr(a.name)}"><i data-lucide="paperclip"></i><span>${esc(a.name)}</span></a>`;
+    const viewAttrs = lessonAttachmentViewable(a.name)
+      ? ` data-view-file="${lessonAttachAttr(a.token)}" data-view-name="${lessonAttachAttr(a.name)}" title="Открыть для просмотра"`
+      : ` title="${lessonAttachAttr(a.name)}"`;
+    return `<a class="lesson-attach-link" href="${lessonAttachAttr(href)}"${viewAttrs} target="_blank" rel="noopener noreferrer"><i data-lucide="paperclip"></i><span>${esc(a.name)}</span></a>`;
   }).join('');
   return `<div class="lesson-attach-list lesson-attach-list--card">${items}</div>`;
 }

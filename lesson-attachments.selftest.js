@@ -1,5 +1,7 @@
 const {
   attachmentVisible,
+  attachmentViewable,
+  decodeAttachmentText,
   parseAttachmentUrl,
   normalizeAttachmentName,
   LESSON_ATTACH_NAME_MAX,
@@ -36,6 +38,17 @@ throws('слишком длинная ссылка отклоняется', () =
 ok('имя берётся из аргумента', normalizeAttachmentName('  Отчёт  ', 'fallback') === 'Отчёт');
 ok('пустое имя — fallback', normalizeAttachmentName('', 'https://example.test/x') === 'https://example.test/x');
 ok('имя обрезается по лимиту', normalizeAttachmentName('a'.repeat(400), 'x').length === LESSON_ATTACH_NAME_MAX);
+
+ok('код и текст открываются для просмотра',
+  ['.txt', '.md', '.csv', '.css', '.js', '.py', '.cs'].every(ext => attachmentViewable('file' + ext)));
+ok('pdf и картинки не открываются для просмотра',
+  !attachmentViewable('doc.pdf') && !attachmentViewable('pic.png') && !attachmentViewable('archive.zip'));
+ok('расширение проверяется без учёта регистра', attachmentViewable('Program.CS'));
+
+ok('UTF-8 текст декодируется', decodeAttachmentText(Buffer.from('привет', 'utf8')) === 'привет');
+ok('BOM снимается', decodeAttachmentText(Buffer.from('\uFEFFconst a = 1;', 'utf8')) === 'const a = 1;');
+ok('windows-1251 текст декодируется', decodeAttachmentText(Buffer.from([0xef, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2])) === 'привет');
+ok('пустой буфер — пустая строка', decodeAttachmentText(Buffer.alloc(0)) === '');
 
 console.log(failed ? `\n${failed} проверок провалено` : '\nLESSON ATTACHMENTS SELFTEST OK');
 process.exit(failed ? 1 : 0);

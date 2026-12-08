@@ -1101,3 +1101,12 @@ html.midnight-neon button {
         transition-duration: 0.01ms !important;
     }
 }
+
+/* --- Подсветка кода просмотра вложений --- */
+html.midnight-neon .lesson-file-body .ch-com { color: #7c8aa5; font-style: italic; }
+html.midnight-neon .lesson-file-body .ch-str { color: #5eead4; }
+html.midnight-neon .lesson-file-body .ch-num { color: #fbbf24; }
+html.midnight-neon .lesson-file-body .ch-kw { color: #a78bfa; font-weight: 600; }
+html.midnight-neon .lesson-file-body .ch-lit { color: #fb7185; }
+html.midnight-neon .lesson-file-body .ch-prop { color: #7dd3fc; }
+html.midnight-neon .lesson-file-body .ch-at { color: #fb923c; }

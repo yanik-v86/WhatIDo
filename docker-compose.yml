@@ -85,6 +85,9 @@ services:
       PHOTO_AI_URL: ${PHOTO_AI_URL:-http://photo-ai:8080}
       FACE_ID_URL: ${FACE_ID_URL:-}
       FACE_ID_TIMEOUT_MS: ${FACE_ID_TIMEOUT_MS:-30000}
+      STT_URL: ${STT_URL:-http://speech-to-text:8080}
+      STT_TIMEOUT_MS: ${STT_TIMEOUT_MS:-600000}
+      STT_LANGUAGE: ${STT_LANGUAGE:-ru}
       PHOTO_AI_FACE_MODEL: ${PHOTO_AI_FACE_MODEL:-gfpgan}
       PHOTO_AI_FACE_TIMEOUT_MS: ${PHOTO_AI_FACE_TIMEOUT_MS:-600000}
       NODE_ENV: production
@@ -271,6 +274,38 @@ services:
       start_period: 600s
 
 
+  # Распознавание речи (faster-whisper): расшифровка отправленных голосовых
+  # сообщений чата по кнопке «Расшифровать». Результат НЕ хранится в БД — он
+  # возвращается клиенту и живёт в памяти вкладки. Сервис опционален: пустой
+  # STT_URL у app просто отвечает 503 на запрос расшифровки.
+  # Порт публикуется только на loopback хоста — наружу ничего не отдаётся.
+  speech-to-text:
+    build:
+      context: ./speech-to-text
+      args:
+        STT_PREFETCH: ${STT_MODEL:-small}
+    container_name: speech-to-text
+    restart: unless-stopped
+    environment:
+      STT_MODEL: ${STT_MODEL:-small}
+      STT_DEVICE: ${STT_DEVICE:-cpu}
+      STT_COMPUTE_TYPE: ${STT_COMPUTE_TYPE:-int8}
+      STT_LANGUAGE: ${STT_LANGUAGE:-ru}
+      STT_MODELS_DIR: /models
+      STT_MAX_BYTES: ${STT_MAX_BYTES:-26214400}
+      TZ: Europe/Moscow
+    volumes:
+      - stt-models:/models
+    ports:
+      - "127.0.0.1:5003:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys, urllib.request; r = urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5); sys.exit(0 if r.status == 200 else 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 600s
+
+
 volumes:
   pgdata:
   photo-ai-models:
@@ -278,3 +313,4 @@ volumes:
   redis-data:
   s3-data:
   face-id-models:
+  stt-models:

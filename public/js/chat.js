@@ -9,17 +9,27 @@ const CHAT_ALLOWED_EXT = new Set([
 ]);
 const CHAT_IMAGE_EXT = /\.(jpe?g|jfif|png|gif|webp|bmp|avif|ico)$/i;
 const CHAT_VIDEO_EXT = /\.(?:mp4|m4v|webm|ogv)$/i;
+const CHAT_VOICE_MAX_MS = 5 * 60 * 1000;
+const CHAT_VOICE_MAX_BYTES = 6 * 1024 * 1024;
+const CHAT_VOICE_WAVE_MAX = 96;
+const CHAT_VOICE_MIMES = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/webm'];
 
 let chatThreads = [];
 let chatActiveId = 0;
 let chatMessages = [];
 let chatPendingFiles = [];
+let chatPendingVoice = null;
 let chatLoading = false;
 let chatSending = false;
 let chatEditId = 0;
+let chatEditVoice = null;
 let chatReplyTo = null;
 let chatHiddenMode = false;
 let chatHiddenCount = 0;
+let chatVoiceRec = null;
+let chatVoiceStarting = false;
+let chatVoicePlay = { id: 0, time: 0, playing: false };
+const chatVoiceStt = new Map();
 
 function chatHumanSize(b) {
   const n = Number(b) || 0;
@@ -45,12 +55,271 @@ function chatFileIcon(name) {
 
 function chatFileUrl(f, play) {
   const base = `${API}/api/chat/files/${f.token}?token=${encodeURIComponent(token)}`;
-  if (play && CHAT_VIDEO_EXT.test(f.name || '')) return `${base}&play=1`;
+  if (play && (CHAT_VIDEO_EXT.test(f.name || '') || f.kind === 'voice')) return `${base}&play=1`;
   return base;
 }
 
 function chatFileThumbUrl(f) {
   return `${chatFileUrl(f)}&thumb=1`;
+}
+
+function chatDuration(ms) {
+  const total = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+function chatVoiceExtForMime(mime) {
+  const m = String(mime || '').toLowerCase();
+  if (m.includes('webm')) return '.weba';
+  if (m.includes('ogg') || m.includes('opus')) return '.ogg';
+  if (m.includes('mp4') || m.includes('aac')) return '.m4a';
+  if (m.includes('mpeg')) return '.mp3';
+  if (m.includes('wav')) return '.wav';
+  return '.weba';
+}
+
+function chatVoiceSupported() {
+  return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+}
+
+function chatDownsamplePeaks(peaks) {
+  const src = Array.isArray(peaks) && peaks.length ? peaks : [0];
+  const n = Math.min(CHAT_VOICE_WAVE_MAX, Math.max(1, src.length));
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const from = Math.floor(i * src.length / n);
+    const to = Math.max(from + 1, Math.floor((i + 1) * src.length / n));
+    let max = 0;
+    for (let j = from; j < to && j < src.length; j++) max = Math.max(max, Number(src[j]) || 0);
+    out.push(Math.min(100, Math.max(0, Math.round(max))));
+  }
+  return out;
+}
+
+function chatDrawWave(canvas, wave, progress) {
+  if (!canvas) return;
+  const list = Array.isArray(wave) && wave.length ? wave : [0];
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(40, canvas.clientWidth || 300);
+  const h = Math.max(18, canvas.clientHeight || 34);
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  let accent = '#2563eb';
+  try {
+    const v = getComputedStyle(canvas).getPropertyValue('--accent').trim();
+    if (v) accent = v;
+  } catch {}
+  const bars = list.length;
+  const gap = 2;
+  const bw = Math.max(1, (w - gap * (bars - 1)) / bars);
+  const mid = h / 2;
+  const played = Math.max(0, Math.min(1, Number(progress) || 0));
+  const playedBars = played * bars;
+  for (let i = 0; i < bars; i++) {
+    const v = Math.max(6, Math.min(100, Number(list[i]) || 0));
+    const bh = Math.max(2, (v / 100) * (h - 4));
+    ctx.fillStyle = i < playedBars ? accent : 'rgba(148,163,184,.45)';
+    ctx.fillRect(i * (bw + gap), mid - bh / 2, bw, bh);
+  }
+}
+
+function chatVoiceHtml(f) {
+  const wave = Array.isArray(f.waveform) ? f.waveform : [];
+  const dur = Number(f.duration_ms) || 0;
+  const src = `${API}/api/chat/files/${f.token}?token=${encodeURIComponent(token)}&play=1`;
+  if (f.transcript && !chatVoiceStt.has(f.token)) chatVoiceStt.set(f.token, String(f.transcript));
+  const cached = chatVoiceStt.get(f.token);
+  const text = cached !== undefined ? cached : String(f.transcript || '');
+  return `<div class="msg-voice-wrap" data-voice-wrap data-voice-token="${esc(f.token)}">
+    <div class="msg-voice" data-voice-id="${f.id}" data-duration="${dur}" data-wave="${wave.join(',')}">
+      <button type="button" class="msg-voice-play" data-voice-toggle title="Слушать"><i data-lucide="play"></i></button>
+      <div class="msg-voice-body">
+        <div class="msg-voice-wave" data-voice-seek tabindex="0" role="slider" aria-label="Перемотка"><canvas></canvas></div>
+        <div class="msg-voice-meta"><span data-voice-cur>0:00</span> / <span data-voice-total>${chatDuration(dur)}</span><span class="msg-voice-size">${chatHumanSize(f.size)}</span></div>
+      </div>
+      <audio preload="metadata" src="${esc(src)}" data-voice-audio></audio>
+    </div>
+    <div class="msg-voice-foot">
+      <button type="button" class="msg-voice-stt" data-voice-transcribe title="Расшифровать голосовое"><i data-lucide="audio-lines"></i><span>${text ? 'Скрыть' : 'Расшифровать'}</span></button>
+    </div>
+    <div class="msg-voice-transcript" data-voice-text${text ? '' : ' hidden'}>${esc(text)}</div>
+  </div>`;
+}
+
+async function transcribeChatVoice(btn) {
+  const wrap = btn.closest('[data-voice-wrap]');
+  if (!wrap || btn.dataset.busy === '1') return;
+  const voiceToken = wrap.dataset.voiceToken || '';
+  const textEl = wrap.querySelector('[data-voice-text]');
+  const label = btn.querySelector('span');
+  if (chatVoiceStt.has(voiceToken)) {
+    const shown = textEl ? !textEl.hidden : false;
+    if (textEl) textEl.hidden = shown;
+    if (label) label.textContent = shown ? 'Показать' : 'Скрыть';
+    return;
+  }
+  btn.dataset.busy = '1';
+  btn.disabled = true;
+  btn.classList.add('is-busy');
+  if (label) label.textContent = 'Расшифровываем…';
+  try {
+    const data = await chatApi(`/api/chat/voice/${encodeURIComponent(voiceToken)}/transcribe`, { method: 'POST', headers: hdr() });
+    const text = String(data.text || '').trim();
+    if (textEl) {
+      textEl.hidden = false;
+      textEl.textContent = text || 'Речь не распознана';
+    }
+    if (!text) {
+      if (label) label.textContent = 'Повторить';
+      return;
+    }
+    chatVoiceStt.set(voiceToken, text);
+    if (label) label.textContent = 'Скрыть';
+  } catch (e) {
+    if (textEl) {
+      textEl.hidden = false;
+      textEl.textContent = e.message || 'Не удалось расшифровать';
+    }
+    if (label) label.textContent = 'Повторить';
+  } finally {
+    btn.dataset.busy = '0';
+    btn.disabled = false;
+    btn.classList.remove('is-busy');
+  }
+}
+
+function chatRenderVoiceWaves() {
+  const box = document.getElementById('chatMessages');
+  if (!box) return;
+  box.querySelectorAll('.msg-voice').forEach(el => {
+    const canvas = el.querySelector('canvas');
+    const wave = String(el.dataset.wave || '').split(',').map(Number).filter(n => Number.isFinite(n));
+    const audio = el.querySelector('audio');
+    const progress = audio && Number.isFinite(audio.duration) && audio.duration > 0 ? audio.currentTime / audio.duration : 0;
+    chatDrawWave(canvas, wave.length ? wave : [0], progress);
+  });
+}
+
+function chatCaptureVoice() {
+  const box = document.getElementById('chatMessages');
+  if (!box) return;
+  chatVoicePlay = { id: 0, time: 0, playing: false };
+  for (const audio of box.querySelectorAll('audio[data-voice-audio]')) {
+    if (audio.paused) continue;
+    const wrap = audio.closest('.msg-voice');
+    chatVoicePlay = { id: Number(wrap && wrap.dataset.voiceId) || 0, time: audio.currentTime || 0, playing: true };
+    break;
+  }
+}
+
+function chatRestoreVoice() {
+  const state = chatVoicePlay;
+  if (!state.playing || !state.id) return;
+  const box = document.getElementById('chatMessages');
+  const wrap = box && box.querySelector(`.msg-voice[data-voice-id="${state.id}"]`);
+  const audio = wrap && wrap.querySelector('audio');
+  if (!audio) return;
+  const apply = () => {
+    try { audio.currentTime = state.time; } catch {}
+    audio.play().catch(() => {});
+  };
+  if (audio.readyState >= 1) apply();
+  else audio.addEventListener('loadedmetadata', apply, { once: true });
+}
+
+function chatSetVoiceIcon(btn, name) {
+  if (!btn) return;
+  btn.innerHTML = `<i data-lucide="${name}"></i>`;
+  renderIcons();
+}
+
+function chatPauseOtherVoices(audio) {
+  const box = document.getElementById('chatMessages');
+  if (!box) return;
+  box.querySelectorAll('audio[data-voice-audio]').forEach(a => {
+    if (a !== audio && !a.paused) a.pause();
+  });
+}
+
+function chatUpdateVoiceProgress(wrap, audio) {
+  if (!wrap || !audio) return;
+  const wave = String(wrap.dataset.wave || '').split(',').map(Number).filter(n => Number.isFinite(n));
+  const progress = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.currentTime / audio.duration : 0;
+  chatDrawWave(wrap.querySelector('canvas'), wave.length ? wave : [0], progress);
+  const cur = wrap.querySelector('[data-voice-cur]');
+  if (cur) cur.textContent = chatDuration((audio.currentTime || 0) * 1000);
+}
+
+function chatVoiceAudioEvent(e) {
+  const audio = e.target;
+  if (!audio || !audio.matches || !audio.matches('audio[data-voice-audio]')) return;
+  const wrap = audio.closest('.msg-voice');
+  const btn = wrap && wrap.querySelector('[data-voice-toggle]');
+  if (e.type === 'loadedmetadata' || e.type === 'durationchange') chatVoiceFixDuration(wrap, audio);
+  if (e.type === 'play') {
+    chatPauseOtherVoices(audio);
+    chatSetVoiceIcon(btn, 'pause');
+  } else if (e.type === 'pause') {
+    chatSetVoiceIcon(btn, 'play');
+  } else if (e.type === 'ended') {
+    chatSetVoiceIcon(btn, 'play');
+  }
+  if (e.type === 'loadedmetadata' || e.type === 'timeupdate' || e.type === 'ended') {
+    chatUpdateVoiceProgress(wrap, audio);
+  }
+}
+
+function chatToggleVoice(wrap) {
+  if (!wrap) return;
+  const audio = wrap.querySelector('audio');
+  if (!audio) return;
+  if (audio.paused) {
+    if (audio.ended) {
+      try { audio.currentTime = 0; } catch {}
+    }
+    audio.play().catch(() => showToast('Не удалось воспроизвести запись', true));
+  } else {
+    audio.pause();
+  }
+}
+
+function chatVoiceFixDuration(wrap, audio) {
+  if (!wrap || !audio || wrap.dataset.durFix === '1') return;
+  if (Number.isFinite(audio.duration) && audio.duration > 0) return;
+  wrap.dataset.durFix = '1';
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    audio.removeEventListener('timeupdate', finish);
+    audio.removeEventListener('durationchange', finish);
+    if (Number.isFinite(audio.duration) && audio.duration > 0) {
+      wrap.dataset.duration = String(Math.round(audio.duration * 1000));
+      const total = wrap.querySelector('[data-voice-total]');
+      if (total) total.textContent = chatDuration(audio.duration * 1000);
+    }
+    try { audio.currentTime = 0; } catch {}
+  };
+  audio.addEventListener('timeupdate', finish);
+  audio.addEventListener('durationchange', finish);
+  try { audio.currentTime = 1e101; } catch { done = true; }
+}
+
+function chatSeekVoice(wrap, fraction) {  if (!wrap) return;
+  const audio = wrap.querySelector('audio');
+  if (!audio) return;
+  const total = Number.isFinite(audio.duration) && audio.duration > 0
+    ? audio.duration
+    : (Number(wrap.dataset.duration) || 0) / 1000;
+  if (!total) return;
+  const pos = Math.max(0, Math.min(total - 0.05, fraction * total));
+  try { audio.currentTime = pos; } catch {}
+  if (audio.paused) audio.play().catch(() => {});
+  chatUpdateVoiceProgress(wrap, audio);
 }
 
 function chatThreadTime(ts) {
@@ -121,6 +390,7 @@ function renderChatThreads() {
 function chatFilesHtml(files) {
   if (!files || !files.length) return '';
   return `<div class="msg-files">${files.map(f => {
+    if (f.kind === 'voice') return chatVoiceHtml(f);
     if (CHAT_IMAGE_EXT.test(f.name || '')) {
       return `<a class="msg-file msg-file-img" href="${chatFileUrl(f)}" data-img="${esc(chatFileUrl(f))}" title="Открыть">
         <img src="${chatFileThumbUrl(f)}" alt="${esc(f.name)}" loading="lazy">
@@ -166,11 +436,14 @@ function chatReplyHtml(m) {
   const gone = !!m.reply_deleted_at;
   const body = String(m.reply_body || '').trim();
   const file = m.reply_file_name ? String(m.reply_file_name) : '';
-  const img = !gone && file && CHAT_IMAGE_EXT.test(file) && m.reply_file_token
+  const fileVoice = m.reply_file_kind === 'voice';
+  const img = !gone && !fileVoice && file && CHAT_IMAGE_EXT.test(file) && m.reply_file_token
     ? `<img class="msg-reply-img" src="${chatFileThumbUrl({ token: m.reply_file_token })}" alt="" loading="lazy">`
     : '';
   const fileLine = !gone && file
-    ? `<span class="msg-reply-file"><i data-lucide="${chatFileIcon(file)}"></i><span title="${esc(file)}">${esc(file)}</span></span>`
+    ? (fileVoice
+      ? `<span class="msg-reply-file"><i data-lucide="audio-lines"></i><span>Голосовое сообщение</span></span>`
+      : `<span class="msg-reply-file"><i data-lucide="${chatFileIcon(file)}"></i><span title="${esc(file)}">${esc(file)}</span></span>`)
     : '';
   const head = `<span class="msg-reply-who">${esc(who)}</span>`;
   const inner = gone
@@ -197,11 +470,15 @@ function renderChatMessages() {
   if (!box) return;
   const visible = chatVisibleMessages();
   if (!visible.length) {
+    chatVoicePlay = { id: 0, time: 0, playing: false };
     box.innerHTML = '<div class="chat-msgs-empty">Сообщений пока нет. Напишите первым.</div>';
     return;
   }
+  chatCaptureVoice();
   box.innerHTML = visible.map(chatMessageHtml).join('');
   renderIcons();
+  chatRenderVoiceWaves();
+  chatRestoreVoice();
 }
 
 function scrollChatDown() {
@@ -402,29 +679,50 @@ function chatPasteFileName(file) {
   return `Вставка ${todayIso()} ${nowHm().replace(':', '-')}-${pad(d.getSeconds())}${chatExt(file.name) || '.png'}`;
 }
 
+function chatPendingVoiceHtml() {
+  const v = chatPendingVoice;
+  if (!v) return '';
+  return `<div class="chat-voice-chip" data-voice-chip>
+    <div class="chat-voice-chip-head">
+      <i data-lucide="audio-lines"></i>
+      <span class="chat-voice-chip-title">Голосовое · ${chatDuration(v.durationMs)}</span>
+      <span class="chat-attach-size">${chatHumanSize(v.file.size)}</span>
+      <button type="button" class="chat-attach-del" data-voice-remove title="Убрать">✕</button>
+    </div>
+    <canvas class="chat-voice-chip-wave" data-voice-chip-wave></canvas>
+  </div>`;
+}
+
+function chatRenderPendingVoiceWave() {
+  const canvas = document.querySelector('[data-voice-chip-wave]');
+  if (canvas && chatPendingVoice) chatDrawWave(canvas, chatPendingVoice.waveform || [0], 0);
+}
+
 function renderChatAttach() {
   const box = document.getElementById('chatAttachList');
   if (!box) return;
-  if (!chatPendingFiles.length) {
+  if (!chatPendingFiles.length && !chatPendingVoice) {
     box.hidden = true;
     box.innerHTML = '';
     return;
   }
   box.hidden = false;
-  box.innerHTML = chatPendingFiles.map((f, i) => `<span class="chat-attach-chip">
+  box.innerHTML = (chatPendingVoice ? chatPendingVoiceHtml() : '') + chatPendingFiles.map((f, i) => `<span class="chat-attach-chip">
     <i data-lucide="${chatFileIcon(f.name)}"></i>
     <span class="chat-attach-name" title="${esc(f.name)}">${esc(f.name)}</span>
     <span class="chat-attach-size">${chatHumanSize(f.size)}</span>
     <button type="button" class="chat-attach-del" data-remove="${i}" title="Убрать">✕</button>
   </span>`).join('');
   renderIcons();
+  chatRenderPendingVoiceWave();
 }
 
 function addChatFiles(list) {
   const skipped = [];
   let added = 0;
+  const used = () => chatPendingFiles.length + (chatPendingVoice ? 1 : 0);
   for (const file of list) {
-    if (chatPendingFiles.length >= CHAT_MAX_FILES) {
+    if (used() >= CHAT_MAX_FILES) {
       skipped.push(`Не больше ${CHAT_MAX_FILES} файлов`);
       break;
     }
@@ -476,9 +774,11 @@ function renderChatReplyBar() {
     const fn = chatReplyTo.file_name;
     file.innerHTML = !fn
       ? ''
-      : CHAT_IMAGE_EXT.test(fn) && chatReplyTo.file_token
-        ? `<img class="chat-reply-img" src="${chatFileThumbUrl({ token: chatReplyTo.file_token })}" alt="">`
-        : `<i data-lucide="${chatFileIcon(fn)}"></i><span title="${esc(fn)}">${esc(fn)}</span>`;
+      : chatReplyTo.file_kind === 'voice'
+        ? '<i data-lucide="audio-lines"></i><span>Голосовое сообщение</span>'
+        : CHAT_IMAGE_EXT.test(fn) && chatReplyTo.file_token
+          ? `<img class="chat-reply-img" src="${chatFileThumbUrl({ token: chatReplyTo.file_token })}" alt="">`
+          : `<i data-lucide="${chatFileIcon(fn)}"></i><span title="${esc(fn)}">${esc(fn)}</span>`;
     file.hidden = !fn;
   }
   bar.hidden = false;
@@ -495,6 +795,7 @@ function setChatReply(messageId) {
     body: msg.body,
     file_name: files.length ? files[0].name : '',
     file_token: files.length ? files[0].token : '',
+    file_kind: files.length ? files[0].kind : 'file',
   };
   renderChatReplyBar();
   const input = document.getElementById('chatInput');
@@ -507,7 +808,9 @@ function clearChatReply() {
 }
 
 function selectChatThread(id) {
+  if (chatVoiceRec) stopChatVoice(true);
   chatActiveId = Number(id) || 0;
+  chatVoicePlay = { id: 0, time: 0, playing: false };
   clearChatReply();
   renderChatThreads();
   loadChatMessages();
@@ -524,7 +827,7 @@ function onChatMessage(p) {
   } else if (chatHiddenMode) {
     renderChatThreads();
   } else {
-    chatThreads[idx].last_message_text = m.body || 'Вложение';
+    chatThreads[idx].last_message_text = m.body || (m.files && m.files[0] && m.files[0].kind === 'voice' ? 'Голосовое сообщение' : 'Вложение');
     chatThreads[idx].last_message_at = m.created_at;
     renderChatThreads();
   }
@@ -562,6 +865,7 @@ function onChatMessageUpdate(p) {
       x.reply_sender_name = m.sender_name || x.reply_sender_name;
       x.reply_file_name = m.files && m.files.length ? m.files[0].name : null;
       x.reply_file_token = m.files && m.files.length ? m.files[0].token : null;
+      x.reply_file_kind = m.files && m.files.length ? m.files[0].kind : 'file';
     }
   }
   renderChatMessages();
@@ -585,6 +889,7 @@ function onChatMessageDelete(p) {
       x.reply_body = '';
       x.reply_file_name = null;
       x.reply_file_token = null;
+      x.reply_file_kind = null;
       x.reply_deleted_at = m.deleted_at || new Date().toISOString();
     }
   }
@@ -612,6 +917,7 @@ function openChatEditModal(messageId) {
   const msg = chatMessages.find(m => Number(m.id) === Number(messageId));
   if (!msg || msg.deleted_at) return;
   chatEditId = Number(messageId);
+  chatEditVoice = (msg.files || []).find(f => f.kind === 'voice') || null;
   input.value = String(msg.body || '');
   modal.classList.add('open');
   input.focus();
@@ -623,6 +929,7 @@ function closeChatEditModal() {
   const modal = document.getElementById('chatEditModal');
   if (modal) modal.classList.remove('open');
   chatEditId = 0;
+  chatEditVoice = null;
 }
 
 async function submitChatEdit() {
@@ -630,16 +937,18 @@ async function submitChatEdit() {
   const saveBtn = document.getElementById('chatEditSave');
   if (!input || !chatEditId) return;
   const body = String(input.value || '').trim();
-  if (!body) {
+  const hasVoice = !!chatEditVoice;
+  if (!body && !hasVoice) {
     showToast('Сообщение не может быть пустым', true);
     return;
   }
+  const payload = { body };
   if (saveBtn) saveBtn.disabled = true;
   try {
     const data = await chatApi(`/api/chat/threads/${chatActiveId}/messages/${chatEditId}`, {
       method: 'PUT',
       headers: hdrJson(),
-      body: JSON.stringify({ body }),
+      body: JSON.stringify(payload),
     });
     if (data.message) {
       const idx = chatMessages.findIndex(m => Number(m.id) === Number(data.message.id));
@@ -737,10 +1046,15 @@ async function openChatNewModal() {
 
 async function sendChatMessage() {
   if (chatSending || !chatActiveId) return;
+  if (chatVoiceRec) {
+    showToast('Сначала остановите запись', true);
+    return;
+  }
   const input = document.getElementById('chatInput');
   const body = String(input.value || '').trim();
   const files = chatPendingFiles.slice();
-  if (!body && !files.length) return;
+  const voice = chatPendingVoice;
+  if (!body && !files.length && !voice) return;
   chatSending = true;
   const sendBtn = document.getElementById('chatSendBtn');
   if (sendBtn) sendBtn.disabled = true;
@@ -748,9 +1062,16 @@ async function sendChatMessage() {
     const fd = new FormData();
     fd.append('body', body);
     if (chatReplyTo) fd.append('reply_to_id', String(chatReplyTo.id));
+    if (voice) {
+      fd.append('voice', '1');
+      fd.append('voice_duration_ms', String(voice.durationMs || 0));
+      fd.append('voice_waveform', JSON.stringify(voice.waveform || []));
+      fd.append('files', voice.file, voice.file.name);
+    }
     for (const f of files) fd.append('files', f, f.name);
     const data = await chatApi(`/api/chat/threads/${chatActiveId}/messages`, { method: 'POST', headers: hdr(), body: fd });
     chatPendingFiles = [];
+    chatPendingVoice = null;
     renderChatAttach();
     clearChatReply();
     input.value = '';
@@ -759,7 +1080,8 @@ async function sendChatMessage() {
     if (data.message) addChatMessage(data.message);
     const thread = chatThreads.find(t => t.id === chatActiveId);
     if (thread) {
-      thread.last_message_text = (data.message && data.message.body) || `Вложение: ${files[0] ? files[0].name : ''}`;
+      thread.last_message_text = (data.message && data.message.body)
+        || (voice ? 'Голосовое сообщение' : `Вложение: ${files[0] ? files[0].name : ''}`);
       thread.last_message_at = data.message ? data.message.created_at : thread.last_message_at;
     }
     renderChatThreads();
@@ -809,6 +1131,158 @@ async function ensureOwnThread() {
   return 0;
 }
 
+function renderChatVoiceRec() {
+  const bar = document.getElementById('chatVoiceRec');
+  const btn = document.getElementById('chatVoiceBtn');
+  const on = !!chatVoiceRec;
+  if (bar) bar.hidden = !on;
+  if (btn && btn.dataset.rec !== (on ? '1' : '0')) {
+    btn.dataset.rec = on ? '1' : '0';
+    btn.classList.toggle('recording', on);
+    btn.innerHTML = `<i data-lucide="${on ? 'square' : 'mic'}"></i>`;
+    btn.title = on ? 'Остановить запись' : 'Записать голосовое сообщение';
+    renderIcons();
+  }
+}
+
+function finalizeChatVoice(st) {
+  if (!st || st.finalized) return;
+  st.finalized = true;
+  if (chatVoiceRec === st) chatVoiceRec = null;
+  try { st.stream.getTracks().forEach(t => t.stop()); } catch {}
+  if (st.audioCtx) { try { st.audioCtx.close(); } catch {} }
+  renderChatVoiceRec();
+  const timeEl = document.getElementById('chatVoiceTime');
+  if (timeEl) timeEl.textContent = chatDuration(st.durationMs || 0);
+  if (st.cancel) return;
+  const blob = new Blob(st.chunks, { type: st.mimeType || 'audio/webm' });
+  if (!blob.size) {
+    showToast('Запись пустая', true);
+    return;
+  }
+  if (blob.size > CHAT_VOICE_MAX_BYTES) {
+    showToast('Запись слишком большая — сократите её', true);
+    return;
+  }
+  const ext = chatVoiceExtForMime(st.mimeType || blob.type);
+  const file = new File([blob], `voice${ext}`, { type: blob.type || st.mimeType || 'audio/webm' });
+  chatPendingVoice = {
+    file,
+    durationMs: st.durationMs || 0,
+    waveform: chatDownsamplePeaks(st.peaks),
+  };
+  renderChatAttach();
+}
+
+function stopChatVoice(cancel) {
+  const st = chatVoiceRec;
+  if (!st) return;
+  st.cancel = !!cancel;
+  st.durationMs = Math.min(CHAT_VOICE_MAX_MS, Math.round(performance.now() - st.startedAt));
+  st.stopping = true;
+  if (st.timer) { clearInterval(st.timer); st.timer = 0; }
+  try {
+    if (st.recorder.state !== 'inactive') st.recorder.stop();
+    else finalizeChatVoice(st);
+  } catch {
+    finalizeChatVoice(st);
+  }
+}
+
+async function startChatVoice() {
+  if (chatVoiceRec) { stopChatVoice(false); return; }
+  if (chatVoiceStarting) return;
+  chatVoiceStarting = true;
+  try {
+    await beginChatVoice();
+  } finally {
+    chatVoiceStarting = false;
+  }
+}
+
+async function beginChatVoice() {
+  if (!chatActiveId) return;
+  if (!chatVoiceSupported()) {
+    showToast('Браузер не поддерживает запись звука', true);
+    return;
+  }
+  if (chatPendingVoice) {
+    showToast('Сначала отправьте или удалите записанное голосовое', true);
+    return;
+  }
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+  } catch {
+    showToast('Нет доступа к микрофону', true);
+    return;
+  }
+  const mimeType = CHAT_VOICE_MIMES.find(m => {
+    try { return MediaRecorder.isTypeSupported(m); } catch { return false; }
+  }) || '';
+  let recorder;
+  try {
+    recorder = new MediaRecorder(stream, mimeType ? { mimeType, audioBitsPerSecond: 16000 } : { audioBitsPerSecond: 16000 });
+  } catch {
+    try { stream.getTracks().forEach(t => t.stop()); } catch {}
+    showToast('Не удалось начать запись', true);
+    return;
+  }
+  const st = {
+    stream,
+    recorder,
+    chunks: [],
+    peaks: [],
+    startedAt: performance.now(),
+    durationMs: 0,
+    mimeType: recorder.mimeType || mimeType || 'audio/webm',
+    audioCtx: null,
+    analyser: null,
+    timer: 0,
+    stopping: false,
+    cancel: false,
+    finalized: false,
+  };
+  chatVoiceRec = st;
+  recorder.ondataavailable = e => { if (e.data && e.data.size) st.chunks.push(e.data); };
+  recorder.onstop = () => finalizeChatVoice(st);
+  try {
+    st.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = st.audioCtx.createMediaStreamSource(stream);
+    st.analyser = st.audioCtx.createAnalyser();
+    st.analyser.fftSize = 1024;
+    src.connect(st.analyser);
+  } catch {
+    st.audioCtx = null;
+    st.analyser = null;
+  }
+  const buf = st.analyser ? new Uint8Array(st.analyser.fftSize) : null;
+  st.timer = setInterval(() => {
+    if (chatVoiceRec !== st) return;
+    const elapsed = Math.round(performance.now() - st.startedAt);
+    const timeEl = document.getElementById('chatVoiceTime');
+    if (timeEl) timeEl.textContent = chatDuration(elapsed);
+    if (st.analyser && buf) {
+      st.analyser.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) {
+        const v = (buf[i] - 128) / 128;
+        sum += v * v;
+      }
+      const rms = Math.sqrt(sum / buf.length);
+      st.peaks.push(Math.min(100, Math.round(rms * 240)));
+    }
+    if (elapsed >= CHAT_VOICE_MAX_MS) stopChatVoice(false);
+  }, 100);
+  try { recorder.start(500); } catch {
+    stopChatVoice(true);
+    return;
+  }
+  renderChatVoiceRec();
+}
+
 function initChatPage() {
   const list = document.getElementById('chatThreadList');
   const input = document.getElementById('chatInput');
@@ -831,6 +1305,22 @@ function initChatPage() {
 
   if (box) {
     box.addEventListener('click', e => {
+      const sttBtn = e.target.closest('[data-voice-transcribe]');
+      if (sttBtn) {
+        transcribeChatVoice(sttBtn);
+        return;
+      }
+      const voiceToggle = e.target.closest('[data-voice-toggle]');
+      if (voiceToggle) {
+        chatToggleVoice(voiceToggle.closest('.msg-voice'));
+        return;
+      }
+      const voiceWave = e.target.closest('[data-voice-seek]');
+      if (voiceWave) {
+        const rect = voiceWave.getBoundingClientRect();
+        chatSeekVoice(voiceWave.closest('.msg-voice'), rect.width ? (e.clientX - rect.left) / rect.width : 0);
+        return;
+      }
       const jumpBtn = e.target.closest('[data-msg-jump]');
       if (jumpBtn) {
         scrollChatToMessage(Number(jumpBtn.dataset.msgJump));
@@ -849,7 +1339,30 @@ function initChatPage() {
       const delBtn = e.target.closest('[data-msg-del]');
       if (delBtn) deleteChatMessage(Number(delBtn.dataset.msgDel));
     });
+    ['timeupdate', 'play', 'pause', 'ended', 'loadedmetadata', 'durationchange'].forEach(type => {
+      box.addEventListener(type, chatVoiceAudioEvent, true);
+    });
+    box.addEventListener('keydown', e => {
+      const wave = e.target.closest('[data-voice-seek]');
+      if (!wave) return;
+      const wrap = wave.closest('.msg-voice');
+      const audio = wrap && wrap.querySelector('audio');
+      if (!audio) return;
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        chatToggleVoice(wrap);
+        return;
+      }
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const total = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (Number(wrap.dataset.duration) || 0) / 1000;
+      if (!total) return;
+      const step = e.key === 'ArrowLeft' ? -5 : 5;
+      audio.currentTime = Math.max(0, Math.min(total, (audio.currentTime || 0) + step));
+      chatUpdateVoiceProgress(wrap, audio);
+    });
   }
+  window.addEventListener('resize', chatRenderVoiceWaves);
   const replyCancel = document.getElementById('chatReplyCancel');
   if (replyCancel) replyCancel.addEventListener('click', clearChatReply);
   if (editCancel) editCancel.addEventListener('click', closeChatEditModal);
@@ -890,10 +1403,21 @@ function initChatPage() {
   }
   if (attachBox) {
     attachBox.addEventListener('click', e => {
+      if (e.target.closest('[data-voice-remove]')) {
+        chatPendingVoice = null;
+        renderChatAttach();
+        return;
+      }
       const btn = e.target.closest('[data-remove]');
       if (btn) removeChatFile(Number(btn.dataset.remove));
     });
   }
+  const voiceBtn = document.getElementById('chatVoiceBtn');
+  const voiceStop = document.getElementById('chatVoiceStop');
+  const voiceCancel = document.getElementById('chatVoiceCancel');
+  if (voiceBtn) voiceBtn.addEventListener('click', startChatVoice);
+  if (voiceStop) voiceStop.addEventListener('click', () => stopChatVoice(false));
+  if (voiceCancel) voiceCancel.addEventListener('click', () => stopChatVoice(true));
   if (sendBtn) sendBtn.addEventListener('click', sendChatMessage);
   if (reloadBtn) reloadBtn.addEventListener('click', () => { loadChatThreads(); loadChatMessages(); });
   if (attachBtn) attachBtn.addEventListener('click', () => fileInput && fileInput.click());
@@ -975,6 +1499,7 @@ function initChatPage() {
 
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
+    if (chatVoiceRec) { stopChatVoice(true); return; }
     if (editModal && editModal.classList.contains('open')) { closeChatEditModal(); return; }
     if (chatReplyTo) { clearChatReply(); return; }
     if (imgModal && imgModal.classList.contains('open')) { imgModal.classList.remove('open'); return; }

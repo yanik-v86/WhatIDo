@@ -69,13 +69,21 @@
               <button type="button" class="chat-attach-del" id="chatReplyCancel" title="Отменить ответ">✕</button>
             </div>
             <div class="chat-attach-list" id="chatAttachList" hidden></div>
+            <div class="chat-voice-rec" id="chatVoiceRec" hidden>
+              <span class="chat-voice-rec-dot"></span>
+              <span class="chat-voice-rec-time" id="chatVoiceTime">0:00</span>
+              <span class="chat-voice-rec-text" id="chatVoiceLive">Идёт запись…</span>
+              <button type="button" class="chat-voice-rec-cancel" id="chatVoiceCancel" title="Отменить запись">✕</button>
+              <button type="button" class="chat-voice-rec-stop" id="chatVoiceStop" title="Остановить и прикрепить"><i data-lucide="square"></i></button>
+            </div>
             <div class="chat-compose-row">
               <button class="chat-attach-btn" id="chatAttachBtn" type="button" title="Прикрепить файл или фото"><i data-lucide="paperclip"></i></button>
+              <button class="chat-attach-btn chat-voice-btn" id="chatVoiceBtn" type="button" title="Записать голосовое сообщение"><i data-lucide="mic"></i></button>
               <input type="file" id="chatFileInput" multiple hidden>
               <textarea class="chat-input" id="chatInput" rows="1" placeholder="Сообщение… (Ctrl+V — вставить фото)" maxlength="5000"></textarea>
               <button class="btn-primary" id="chatSendBtn" type="button"><i data-lucide="send"></i> Отправить</button>
             </div>
-            <div class="hint chat-hint" id="chatHint">Можно вставить скриншот или фото прямо из буфера обмена — Ctrl+V. Фото, документы и архивы, до 10 штук.</div>
+            <div class="hint chat-hint" id="chatHint">Голосовое — кнопка с микрофоном, до 5 минут. Отправленное голосовое можно расшифровать кнопкой под плеером — текст нигде не сохраняется. Скриншот или фото можно вставить из буфера — Ctrl+V. Файлы до 10 штук.</div>
           </div>
         </div>
       </div>

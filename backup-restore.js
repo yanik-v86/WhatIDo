@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const { normalizeStudentStatus } = require('./lib/students');
 const { normalizeUserColor } = require('./lib/users');
+const { normalizeVoiceDuration, normalizeVoiceWaveform, normalizeVoiceTranscript } = require('./lib/chat-voice');
 const PHOTO_JOB_ACTIONS = new Set(['ai', 'ai_face', 'ai_upscale', 'enhance', 'restore', 'rollback']);
 const LESSON_REPORT_TEXT_MAX = 5000;
 const LESSON_REPORT_TOPIC_MAX = 300;
@@ -596,6 +597,10 @@ function normalizeRestoreData(data) {
     path: reqUploadPath(x.path, 255),
     name: reqStr(x.name, 255),
     size: optInt(x.size, 0, 2147483647) ?? 0,
+    kind: x.kind === 'voice' ? 'voice' : 'file',
+    duration_ms: normalizeVoiceDuration(x.duration_ms),
+    waveform: normalizeVoiceWaveform(x.waveform),
+    transcript: normalizeVoiceTranscript(x.transcript),
     created_at: optTs(x.created_at),
   }));
   const short_messages = (data.short_messages || []).map(x => ({

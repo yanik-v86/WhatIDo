@@ -498,10 +498,18 @@ CREATE TABLE IF NOT EXISTS chat_attachments (
   path VARCHAR(255) NOT NULL,
   name VARCHAR(255) NOT NULL,
   size INT NOT NULL DEFAULT 0,
+  kind VARCHAR(16) NOT NULL DEFAULT 'file',
+  duration_ms INT,
+  waveform JSONB,
+  transcript TEXT,
   created_at TIMESTAMPTZ DEFAULT now()
 );
 
 CREATE INDEX IF NOT EXISTS idx_chat_attachments_message ON chat_attachments(message_id);
+ALTER TABLE chat_attachments ADD COLUMN IF NOT EXISTS kind VARCHAR(16) NOT NULL DEFAULT 'file';
+ALTER TABLE chat_attachments ADD COLUMN IF NOT EXISTS duration_ms INT;
+ALTER TABLE chat_attachments ADD COLUMN IF NOT EXISTS waveform JSONB;
+ALTER TABLE chat_attachments ADD COLUMN IF NOT EXISTS transcript TEXT;
 
 CREATE TABLE IF NOT EXISTS chat_message_user_delete (
   message_id INT NOT NULL REFERENCES chat_messages(id) ON DELETE CASCADE,

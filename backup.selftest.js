@@ -200,6 +200,29 @@ try {
   chatPathBad = true;
 }
 ok('путь вложения вне uploads отклоняется', chatPathBad);
+const voiceData = normalizeRestoreData({
+  ...base,
+  chat_attachments: [{
+    id: 5,
+    message_id: 9,
+    token: 'c'.repeat(32),
+    path: '/uploads/1700000000000-voice.weba',
+    name: 'Голосовое сообщение.weba',
+    size: 90000,
+    kind: 'voice',
+    duration_ms: 42000,
+    waveform: [0, 12, 140, '55', -7],
+    transcript: '  текст расшифровки  ',
+  }],
+});
+ok('голосовое вложение нормализуется', voiceData.chat_attachments[0].kind === 'voice' && voiceData.chat_attachments[0].duration_ms === 42000, voiceData.chat_attachments[0]);
+ok('waveform клампится', JSON.stringify(voiceData.chat_attachments[0].waveform) === '[0,12,100,55,0]', voiceData.chat_attachments[0].waveform);
+ok('расшифровка обрезает пробелы', voiceData.chat_attachments[0].transcript === 'текст расшифровки', voiceData.chat_attachments[0].transcript);
+const notVoice = normalizeRestoreData({
+  ...base,
+  chat_attachments: [{ id: 6, message_id: 9, token: 'd'.repeat(32), path: '/uploads/a.png', name: 'a.png', kind: 'weird' }],
+});
+ok('неизвестный kind вложения -> file', notVoice.chat_attachments[0].kind === 'file', notVoice.chat_attachments[0]);
 
 const badLevel = normalizeRestoreData({ ...base, notifications: [{ id: 1, type: 'x', level: 'drop-table', title: 'T' }] });
 ok('неизвестный level уведомления -> info', badLevel.notifications[0].level === 'info', badLevel.notifications[0]);

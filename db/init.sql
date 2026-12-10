@@ -515,6 +515,10 @@ CREATE TABLE IF NOT EXISTS chat_attachments (
   path VARCHAR(255) NOT NULL,
   name VARCHAR(255) NOT NULL,
   size INT NOT NULL DEFAULT 0,
+  kind VARCHAR(16) NOT NULL DEFAULT 'file',
+  duration_ms INT,
+  waveform JSONB,
+  transcript TEXT,
   created_at TIMESTAMPTZ DEFAULT now()
 );
 

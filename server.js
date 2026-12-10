@@ -172,6 +172,19 @@ const {
 const { parseTaskKey, getTaskStates, getClosures, saveStepState, closeTask, reopenTask, ensurePostLessonTaskTables } = require('./lib/post-lesson-tasks');
 const { normalizeEntryClientId, findEntryByClientId, entryExistsByClientId } = require('./lib/entry-submit');
 const { createNotificationService, registerNotificationRoutes } = require('./lib/notifications');
+const {
+  VOICE_MAX_BYTES,
+  VOICE_EXT,
+  VOICE_PUBLIC_BLOCKED,
+  voiceExt,
+  isVoiceExt,
+  voiceMime,
+  parseVoiceFlag,
+  normalizeVoiceDuration,
+  normalizeVoiceWaveform,
+  normalizeVoiceTranscript,
+} = require('./lib/chat-voice');
+const { sttConfigured, transcribeAudio } = require('./lib/speech-to-text');
 
 const https = require('https');
 const path = require('path');
@@ -437,6 +450,7 @@ const CHAT_ALLOWED_EXT = new Set([
   '.pdf', '.doc', '.docx', '.txt', '.md', '.rtf', '.odt', '.ods',
   '.xls', '.xlsx', '.csv', '.ppt', '.pptx',
   '.zip', '.rar', '.7z', '.tar', '.gz',
+  ...VOICE_EXT,
 ]);
 
 function chatUploadFilter(req, file, cb) {
@@ -489,6 +503,10 @@ async function ensureChatTables() {
     created_at TIMESTAMPTZ DEFAULT now()
   )`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_chat_attachments_message ON chat_attachments(message_id)`);
+  await pool.query(`ALTER TABLE chat_attachments ADD COLUMN IF NOT EXISTS kind VARCHAR(16) NOT NULL DEFAULT 'file'`);
+  await pool.query(`ALTER TABLE chat_attachments ADD COLUMN IF NOT EXISTS duration_ms INT`);
+  await pool.query(`ALTER TABLE chat_attachments ADD COLUMN IF NOT EXISTS waveform JSONB`);
+  await pool.query(`ALTER TABLE chat_attachments ADD COLUMN IF NOT EXISTS transcript TEXT`);
   await pool.query(`CREATE TABLE IF NOT EXISTS chat_message_user_delete (
     message_id INT NOT NULL REFERENCES chat_messages(id) ON DELETE CASCADE,
     user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -755,6 +773,7 @@ app.use((req, res, next) => {
 });
 
 app.get('/uploads/*', async (req, res) => {
+  if (VOICE_PUBLIC_BLOCKED.has(voiceExt(req.params[0]))) return res.status(404).end();
   const key = storage.keyFromPath(req.params[0]);
   if (!key) return res.status(400).end();
   try {
@@ -2935,6 +2954,15 @@ const chatLimiter = rateLimit({
   message: { error: 'Слишком много сообщений. Подождите минуту.' },
 });
 
+const sttLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: cache.rateLimitStore('stt', 60 * 1000),
+  message: { error: 'Слишком много запросов на расшифровку. Подождите минуту.' },
+});
+
 const aiLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 30,
@@ -2975,6 +3003,8 @@ async function chatMessageFor(user, threadId, messageId) {
               WHERE a.message_id = chat_messages.reply_to_id ORDER BY a.id LIMIT 1) AS reply_file_name,
             (SELECT a.token FROM chat_attachments a
               WHERE a.message_id = chat_messages.reply_to_id ORDER BY a.id LIMIT 1) AS reply_file_token,
+            (SELECT a.kind FROM chat_attachments a
+              WHERE a.message_id = chat_messages.reply_to_id ORDER BY a.id LIMIT 1) AS reply_file_kind,
             (SELECT ru.name FROM chat_messages rm JOIN users ru ON ru.id = rm.sender_id
               WHERE rm.id = chat_messages.reply_to_id) AS reply_name,
             (SELECT ru.username FROM chat_messages rm JOIN users ru ON ru.id = rm.sender_id
@@ -2990,20 +3020,23 @@ function chatPreviewText(body, files) {
   const text = String(body || '').trim();
   if (text) return text.slice(0, 300);
   const first = (files || [])[0];
-  return first ? `Вложение: ${String(first.name || '').slice(0, 280)}` : null;
+  if (!first) return null;
+  if (first.kind === 'voice') return 'Голосовое сообщение';
+  return `Вложение: ${String(first.name || '').slice(0, 280)}`;
 }
 
 async function refreshChatThreadPreview(threadId) {
   const { rows } = await pool.query(
     `SELECT m.id, m.body, m.created_at, m.deleted_at,
-            (SELECT a.name FROM chat_attachments a WHERE a.message_id = m.id ORDER BY a.id LIMIT 1) AS file_name
+            (SELECT a.name FROM chat_attachments a WHERE a.message_id = m.id ORDER BY a.id LIMIT 1) AS file_name,
+            (SELECT a.kind FROM chat_attachments a WHERE a.message_id = m.id ORDER BY a.id LIMIT 1) AS file_kind
        FROM chat_messages m
       WHERE m.thread_id = $1 AND m.deleted_at IS NULL
       ORDER BY m.id DESC LIMIT 1`,
     [threadId]
   );
   const last = rows[0];
-  const preview = last ? chatPreviewText(last.body, last.file_name ? [{ name: last.file_name }] : []) : null;
+  const preview = last ? chatPreviewText(last.body, last.file_name ? [{ name: last.file_name, kind: last.file_kind }] : []) : null;
   await pool.query(
     'UPDATE chat_threads SET last_message_at = $2, last_message_text = $3 WHERE id = $1',
     [threadId, last ? last.created_at : null, preview]
@@ -3147,7 +3180,8 @@ app.get('/api/chat/threads/:id/messages', requireAuth, chatLimiter, async (req, 
               m.reply_to_id, rm.body AS reply_body, rm.deleted_at AS reply_deleted_at,
               ru.name AS reply_name, ru.username AS reply_username,
               (SELECT a.name FROM chat_attachments a WHERE a.message_id = rm.id ORDER BY a.id LIMIT 1) AS reply_file_name,
-              (SELECT a.token FROM chat_attachments a WHERE a.message_id = rm.id ORDER BY a.id LIMIT 1) AS reply_file_token
+              (SELECT a.token FROM chat_attachments a WHERE a.message_id = rm.id ORDER BY a.id LIMIT 1) AS reply_file_token,
+              (SELECT a.kind FROM chat_attachments a WHERE a.message_id = rm.id ORDER BY a.id LIMIT 1) AS reply_file_kind
          FROM chat_messages m
          JOIN users u ON u.id = m.sender_id
          LEFT JOIN chat_messages rm ON rm.id = m.reply_to_id
@@ -3165,7 +3199,7 @@ app.get('/api/chat/threads/:id/messages', requireAuth, chatLimiter, async (req, 
     const byMessage = new Map();
     if (ids.length) {
       const fr = await pool.query(
-        `SELECT a.id, a.message_id, a.token, a.name, a.size
+        `SELECT a.id, a.message_id, a.token, a.name, a.size, a.kind, a.duration_ms, a.waveform, a.transcript
            FROM chat_attachments a
           WHERE a.message_id = ANY($1::int[])
           ORDER BY a.id`,
@@ -3173,7 +3207,16 @@ app.get('/api/chat/threads/:id/messages', requireAuth, chatLimiter, async (req, 
       );
       for (const f of fr.rows) {
         if (!byMessage.has(f.message_id)) byMessage.set(f.message_id, []);
-        byMessage.get(f.message_id).push({ id: f.id, token: f.token, name: f.name, size: f.size });
+        byMessage.get(f.message_id).push({
+          id: f.id,
+          token: f.token,
+          name: f.name,
+          size: f.size,
+          kind: f.kind || 'file',
+          duration_ms: f.duration_ms || null,
+          waveform: f.waveform || null,
+          transcript: f.transcript || '',
+        });
       }
     }
     const items = rows.reverse().map(m => ({
@@ -3192,6 +3235,7 @@ app.get('/api/chat/threads/:id/messages', requireAuth, chatLimiter, async (req, 
       reply_sender_name: m.reply_deleted_at ? '' : (m.reply_name || m.reply_username || 'Тьютор'),
       reply_file_name: m.reply_deleted_at ? null : (m.reply_file_name || null),
       reply_file_token: m.reply_deleted_at ? null : (m.reply_file_token || null),
+      reply_file_kind: m.reply_deleted_at ? null : (m.reply_file_kind || 'file'),
       files: m.deleted_at ? [] : (byMessage.get(m.id) || []),
     }));
     const unreadCol = (Number(req.user.id) === Number(acc.thread.tutor_id) && req.user.role !== 'admin') ? acc.thread.tutor_unread : acc.thread.admin_unread;
@@ -3288,6 +3332,27 @@ app.post('/api/chat/threads/:id/messages', requireAuth, chatLimiter, (req, res, 
     return res.status(acc.error).json({ error: acc.message });
   }
   const body = String(req.body?.body || '').trim().slice(0, CHAT_BODY_MAX);
+  const voiceOn = parseVoiceFlag(req.body?.voice);
+  if (voiceOn && !files.length) {
+    return res.status(400).json({ error: 'Голосовое сообщение не получено' });
+  }
+  let voiceMeta = null;
+  if (voiceOn) {
+    const vf = files[0];
+    if (!isVoiceExt(vf.originalname)) {
+      files.forEach(removeUpload);
+      return res.status(400).json({ error: 'Недопустимый формат голосового сообщения' });
+    }
+    if ((vf.size || 0) > VOICE_MAX_BYTES) {
+      files.forEach(removeUpload);
+      return res.status(400).json({ error: 'Голосовое сообщение больше 6 МБ' });
+    }
+    voiceMeta = {
+      durationMs: normalizeVoiceDuration(req.body?.voice_duration_ms),
+      waveform: normalizeVoiceWaveform(req.body?.voice_waveform),
+      transcript: normalizeVoiceTranscript(req.body?.voice_transcript),
+    };
+  }
   if (!body && !files.length) {
     files.forEach(removeUpload);
     return res.status(400).json({ error: 'Пустое сообщение' });
@@ -3331,12 +3396,28 @@ app.post('/api/chat/threads/:id/messages', requireAuth, chatLimiter, (req, res, 
       [acc.thread.id, req.user.id, body, replyToId]
     );
     created = mr.rows[0];
-    for (const f of files) {
+    const attached = [];
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
       await convertPhoto(f);
+      const kind = voiceMeta && i === 0 ? 'voice' : 'file';
+      const displayName = kind === 'voice' ? `Голосовое сообщение${path.extname(f.filename)}` : f.originalname;
       await client.query(
-        'INSERT INTO chat_attachments (message_id, token, path, name, size) VALUES ($1, $2, $3, $4, $5)',
-        [created.id, crypto.randomBytes(16).toString('hex'), `/uploads/${f.filename}`, f.originalname, f.size || 0]
+        `INSERT INTO chat_attachments (message_id, token, path, name, size, kind, duration_ms, waveform, transcript)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [
+          created.id,
+          crypto.randomBytes(16).toString('hex'),
+          `/uploads/${f.filename}`,
+          displayName,
+          f.size || 0,
+          kind,
+          kind === 'voice' ? voiceMeta.durationMs : null,
+          kind === 'voice' && voiceMeta.waveform ? JSON.stringify(voiceMeta.waveform) : null,
+          kind === 'voice' ? voiceMeta.transcript : null,
+        ]
       );
+      attached.push({ name: displayName, kind });
     }
     await client.query(
       `UPDATE chat_threads
@@ -3347,7 +3428,7 @@ app.post('/api/chat/threads/:id/messages', requireAuth, chatLimiter, (req, res, 
               deleted_at = CASE WHEN $5::boolean THEN NULL ELSE deleted_at END,
               purge_at = CASE WHEN $5::boolean THEN NULL ELSE purge_at END
         WHERE id = $1`,
-      [acc.thread.id, chatPreviewText(body, files), incA, incB, byTutor]
+      [acc.thread.id, chatPreviewText(body, attached), incA, incB, byTutor]
     );
     await client.query('COMMIT');
   } catch (e) {
@@ -3357,21 +3438,34 @@ app.post('/api/chat/threads/:id/messages', requireAuth, chatLimiter, (req, res, 
   } finally {
     client.release();
   }
+  if (voiceMeta && files.length && storage.isRemote()) {
+    const vpath = path.resolve(files[0].path);
+    if (vpath.startsWith(UPLOADS_DIR + path.sep)) {
+      try {
+        await storage.persist(files[0].filename, vpath);
+      } catch (err) {
+        console.error('Voice persist failed:', files[0].filename, err.message);
+      }
+    }
+  }
   if (byTutor && acc.thread.deleted_at) publishChat({ type: 'thread_update', thread_id: acc.thread.id, tutor_id: acc.thread.tutor_id, peer_id: acc.thread.peer_id, deleted_at: null });
 
   const { rows: frows } = await pool.query(
-    'SELECT id, token, name, size FROM chat_attachments WHERE message_id = $1 ORDER BY id',
+    `SELECT id, token, name, size, kind, duration_ms, waveform, transcript
+       FROM chat_attachments WHERE message_id = $1 ORDER BY id`,
     [created.id]
   );
   let replyBody = '';
   let replySenderName = '';
   let replyFileName = null;
   let replyFileToken = null;
+  let replyFileKind = null;
   if (replyToId) {
     const { rows: rrows } = await pool.query(
       `SELECT m.body, m.deleted_at, u.name, u.username,
               (SELECT a.name FROM chat_attachments a WHERE a.message_id = m.id ORDER BY a.id LIMIT 1) AS file_name,
-              (SELECT a.token FROM chat_attachments a WHERE a.message_id = m.id ORDER BY a.id LIMIT 1) AS file_token
+              (SELECT a.token FROM chat_attachments a WHERE a.message_id = m.id ORDER BY a.id LIMIT 1) AS file_token,
+              (SELECT a.kind FROM chat_attachments a WHERE a.message_id = m.id ORDER BY a.id LIMIT 1) AS file_kind
          FROM chat_messages m JOIN users u ON u.id = m.sender_id
         WHERE m.id = $1`,
       [replyToId]
@@ -3381,6 +3475,7 @@ app.post('/api/chat/threads/:id/messages', requireAuth, chatLimiter, (req, res, 
       replySenderName = rrows[0].name || rrows[0].username || 'Тьютор';
       replyFileName = rrows[0].file_name || null;
       replyFileToken = rrows[0].file_token || null;
+      replyFileKind = rrows[0].file_kind || null;
     }
   }
   const message = {
@@ -3399,7 +3494,17 @@ app.post('/api/chat/threads/:id/messages', requireAuth, chatLimiter, (req, res, 
     reply_sender_name: replySenderName,
     reply_file_name: replyFileName,
     reply_file_token: replyFileToken,
-    files: frows.map(f => ({ id: f.id, token: f.token, name: f.name, size: f.size })),
+    reply_file_kind: replyFileKind,
+    files: frows.map(f => ({
+      id: f.id,
+      token: f.token,
+      name: f.name,
+      size: f.size,
+      kind: f.kind || 'file',
+      duration_ms: f.duration_ms || null,
+      waveform: f.waveform || null,
+      transcript: f.transcript || '',
+    })),
   };
   publishChat({ type: 'message', thread_id: acc.thread.id, tutor_id: acc.thread.tutor_id, peer_id: acc.thread.peer_id, message });
   if (byTutor) {
@@ -3423,24 +3528,42 @@ app.put('/api/chat/threads/:id/messages/:messageId', requireAuth, chatLimiter, a
     const message = acc.message;
     if (message.deleted_at) return res.status(400).json({ error: 'Сообщение удалено' });
     if (Number(message.sender_id) !== Number(req.user.id)) return res.status(403).json({ error: 'Можно редактировать только свои сообщения' });
-    let body;
-    try {
-      body = reqStr(req.body?.body, CHAT_BODY_MAX);
-    } catch {
-      return res.status(400).json({ error: 'Пустое или слишком длинное сообщение' });
+    const { rows: arows } = await pool.query(
+      `SELECT id, kind, duration_ms, waveform, transcript
+         FROM chat_attachments WHERE message_id = $1 ORDER BY id`,
+      [message.id]
+    );
+    const voiceAtt = arows.find(a => a.kind === 'voice') || null;
+    let body = message.body;
+    if (req.body?.body !== undefined) {
+      body = String(req.body.body ?? '').trim().slice(0, CHAT_BODY_MAX);
     }
-    if (body === message.body) return res.json({ message: null, unchanged: true });
+    if (!body && !voiceAtt) return res.status(400).json({ error: 'Пустое или слишком длинное сообщение' });
+    const hasTranscript = req.body?.transcript !== undefined;
+    const transcript = hasTranscript ? normalizeVoiceTranscript(req.body.transcript) : null;
+    if (hasTranscript && !voiceAtt) return res.status(400).json({ error: 'Расшифровка есть только у голосового сообщения' });
+    const bodyChanged = body !== message.body;
+    const transcriptChanged = hasTranscript && transcript !== String(voiceAtt.transcript || '');
+    if (!bodyChanged && !transcriptChanged) return res.json({ message: null, unchanged: true });
 
-    const { rows } = await pool.query(
+    await pool.query(
       `UPDATE chat_messages SET body = $1, edited_at = now()
-        WHERE id = $2 AND deleted_at IS NULL
-        RETURNING id, sender_id, body, edited_at, deleted_at, created_at`,
+        WHERE id = $2 AND deleted_at IS NULL`,
       [body, message.id]
+    );
+    if (transcriptChanged) {
+      await pool.query('UPDATE chat_attachments SET transcript = $1 WHERE id = $2', [transcript, voiceAtt.id]);
+    }
+    const { rows } = await pool.query(
+      `SELECT id, sender_id, body, edited_at, deleted_at, created_at, reply_to_id
+         FROM chat_messages WHERE id = $1 AND deleted_at IS NULL`,
+      [message.id]
     );
     if (!rows.length) return res.status(400).json({ error: 'Сообщение удалено' });
     const updated = rows[0];
     const { rows: frows } = await pool.query(
-      'SELECT id, token, name, size FROM chat_attachments WHERE message_id = $1 ORDER BY id',
+      `SELECT id, token, name, size, kind, duration_ms, waveform, transcript
+         FROM chat_attachments WHERE message_id = $1 ORDER BY id`,
       [message.id]
     );
     const preview = await refreshChatThreadPreview(acc.thread.id);
@@ -3460,7 +3583,17 @@ app.put('/api/chat/threads/:id/messages/:messageId', requireAuth, chatLimiter, a
       reply_sender_name: message.reply_sender_name || '',
       reply_file_name: message.reply_file_name || null,
       reply_file_token: message.reply_file_token || null,
-      files: frows.map(f => ({ id: f.id, token: f.token, name: f.name, size: f.size })),
+      reply_file_kind: message.reply_file_kind || null,
+      files: frows.map(f => ({
+        id: f.id,
+        token: f.token,
+        name: f.name,
+        size: f.size,
+        kind: f.kind || 'file',
+        duration_ms: f.duration_ms || null,
+        waveform: f.waveform || null,
+        transcript: f.transcript || '',
+      })),
     };
     publishChat({
       type: 'message_update',
@@ -3469,15 +3602,16 @@ app.put('/api/chat/threads/:id/messages/:messageId', requireAuth, chatLimiter, a
       message: payload,
       preview,
     });
-    const d = textDiff(message.body, body);
+    const d = bodyChanged ? textDiff(message.body, body) : null;
+    const changes = [];
+    if (d && d.changed) changes.push({ field: 'body', label: 'Текст сообщения', stats: d.stats, diff: d.segments, truncated: d.truncated });
+    if (transcriptChanged) changes.push({ field: 'transcript', label: 'Расшифровка голосового' });
     await logAudit(req, 'chat.message.update', {
       thread_id: acc.thread.id,
       message_id: message.id,
-      changed: d.changed,
-      fields: ['body'],
-      changes: d.changed
-        ? [{ field: 'body', label: 'Текст сообщения', stats: d.stats, diff: d.segments, truncated: d.truncated }]
-        : [],
+      changed: true,
+      fields: changes.map(c => c.field),
+      changes,
     });
     res.json({ message: payload });
   } catch (e) {
@@ -3611,7 +3745,7 @@ app.get('/api/chat/files/:token', fileLimiter, async (req, res) => {
   }
   if (!user || !user.is_active) return res.status(401).json({ error: 'Требуется вход' });
   const { rows } = await pool.query(
-    `SELECT a.token, a.path, a.name, t.tutor_id, t.peer_id
+    `SELECT a.token, a.path, a.name, a.kind, t.tutor_id, t.peer_id
        FROM chat_attachments a
        JOIN chat_messages m ON m.id = a.message_id
        JOIN chat_threads t ON t.id = m.thread_id
@@ -3629,6 +3763,11 @@ app.get('/api/chat/files/:token', fileLimiter, async (req, res) => {
     if (!okImg && !res.headersSent) return res.status(404).json({ error: 'Файл не найден' });
     return;
   }
+  if (r.kind === 'voice' || isVoiceExt(r.name)) {
+    const played = await sendPlayableFile(req, res, key, r.name, voiceMime(r.name));
+    if (!played && !res.headersSent) return res.status(404).json({ error: 'Файл не найден' });
+    return;
+  }
   if (isPlayableVideoName(r.name) && req.query.play) {
     const played = await sendPlayableFile(req, res, key, r.name);
     if (!played && !res.headersSent) return res.status(404).json({ error: 'Файл не найден' });
@@ -3638,6 +3777,34 @@ app.get('/api/chat/files/:token', fileLimiter, async (req, res) => {
     return res.status(404).json({ error: 'Файл не найден' });
   }
 });
+
+app.post('/api/chat/voice/:token/transcribe', requireAuth, sttLimiter, asyncRoute(async (req, res) => {
+  if (!sttConfigured()) return res.status(503).json({ error: 'Расшифровка на сервере не настроена' });
+  const { rows } = await pool.query(
+    `SELECT a.token, a.path, a.name, a.kind, t.tutor_id, t.peer_id
+       FROM chat_attachments a
+       JOIN chat_messages m ON m.id = a.message_id
+       JOIN chat_threads t ON t.id = m.thread_id
+      WHERE a.token = $1 AND m.deleted_at IS NULL`,
+    [req.params.token]
+  );
+  if (!rows.length) return res.status(404).json({ error: 'Файл не найден' });
+  const r = rows[0];
+  if (!chatVisible(req.user, r.tutor_id, r.peer_id)) return res.status(403).json({ error: 'Нет доступа к файлу' });
+  if (r.kind !== 'voice' && !isVoiceExt(r.name)) {
+    return res.status(400).json({ error: 'Расшифровка доступна только голосовым сообщениям' });
+  }
+  const key = storage.keyFromPath(r.path);
+  if (!key) return res.status(404).json({ error: 'Файл не найден' });
+  const buf = await storage.getBuffer(key);
+  if (!buf || !buf.length) return res.status(404).json({ error: 'Файл не найден' });
+  try {
+    const result = await transcribeAudio(buf, { filename: r.name || 'voice.webm', mime: voiceMime(r.name) });
+    res.json({ text: result.text, language: result.language, duration: result.duration });
+  } catch (err) {
+    res.status(err.status || 502).json({ error: err.message || 'Не удалось расшифровать сообщение' });
+  }
+}));
 
 // --- Short messages (admin only) ---
 const SHORTS_PAGE_SIZE = 50;
@@ -8043,8 +8210,8 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
       const ex = await client.query('SELECT 1 FROM chat_messages WHERE id = $1', [x.message_id]);
       if (!ex.rowCount) continue;
       await client.query(
-        'INSERT INTO chat_attachments (id, message_id, token, path, name, size, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-        [x.id, x.message_id, x.token, x.path, x.name, x.size || 0, x.created_at]
+        'INSERT INTO chat_attachments (id, message_id, token, path, name, size, kind, duration_ms, waveform, transcript, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+        [x.id, x.message_id, x.token, x.path, x.name, x.size || 0, x.kind || 'file', x.duration_ms || null, x.waveform ? JSON.stringify(x.waveform) : null, x.transcript || null, x.created_at]
       );
     }
     for (const x of ndata.short_messages) {
@@ -10745,10 +10912,10 @@ function parseByteRange(header, size) {
   return { start, end: Math.min(end, size - 1) };
 }
 
-async function sendPlayableFile(req, res, key, name) {
+async function sendPlayableFile(req, res, key, name, contentTypeOverride) {
   const size = await storage.sizeOf(key);
   if (!size) return false;
-  const contentType = mimeFor(name);
+  const contentType = contentTypeOverride || mimeFor(name);
   const cacheControl = 'private, max-age=3600';
   const range = parseByteRange(req.headers.range, size);
   if (range && range.unsatisfiable) {

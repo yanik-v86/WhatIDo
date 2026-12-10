@@ -49,6 +49,10 @@ const MIME_TYPES = {
   '.mp3': 'audio/mpeg',
   '.m4a': 'audio/mp4',
   '.oga': 'audio/ogg',
+  '.ogg': 'audio/ogg',
+  '.opus': 'audio/ogg',
+  '.weba': 'audio/webm',
+  '.aac': 'audio/aac',
   '.wav': 'audio/wav',
   '.flac': 'audio/flac',
 };

@@ -759,7 +759,7 @@ guards against.
 | `scripts/restore.sh` | Host-level restore script (DB dump + storage import) |
 | `scripts/storage-sync.js` | Export/import all storage objects (used by backup/restore) |
 | `scripts/migrate-to-s3.js` | One-off/idempotent migration `uploads/` -> S3 bucket |
-| `scripts/deploy.sh` | Deploy script (pull master, build image with commit version, restart app) |
+| `scripts/deploy.sh` | Deploy script (pull master, build image with commit version, start `speech-to-text`, restart app) |
 | `scripts/build.sh` | Локальная сборка образа app через buildx bake (`--allow=network.host`) без git pull, затем `up -d --force-recreate app` |
 | `start-tailscale.sh` | Tailscale container entrypoint |
 | `.env.example` | Env var template |

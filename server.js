@@ -171,6 +171,7 @@ const {
 } = require('./lib/calendar');
 const { parseTaskKey, getTaskStates, getClosures, saveStepState, closeTask, reopenTask, ensurePostLessonTaskTables } = require('./lib/post-lesson-tasks');
 const { normalizeEntryClientId, findEntryByClientId, entryExistsByClientId } = require('./lib/entry-submit');
+const { entryCreatedAt, updateEntryDate } = require('./lib/entry-date');
 const { createNotificationService, registerNotificationRoutes } = require('./lib/notifications');
 const {
   VOICE_MAX_BYTES,
@@ -12627,6 +12628,33 @@ async function buildEntryUpdateTarget(req, before, after, extra = {}) {
     photos_added: extra.photos || 0
   };
 }
+
+app.put('/api/entries/:id/date', requireAuth, async (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Изменять дату записи может только администратор' });
+  let id;
+  try {
+    id = reqInt(req.params.id);
+  } catch (e) {
+    return res.status(400).json({ error: 'Некорректная запись' });
+  }
+  try {
+    const before = await entryCreatedAt(pool, id);
+    if (!before) return res.status(404).json({ error: 'Not found' });
+    const row = await updateEntryDate(pool, id, req.body && req.body.created_at);
+    if (!row) return res.status(404).json({ error: 'Not found' });
+    await logAudit(req, 'entry.date.update', {
+      id: row.id,
+      before: before.created_at,
+      after: row.created_at
+    });
+    invalidateEntries();
+    invalidateStats();
+    broadcastEntryChanged();
+    res.json(row);
+  } catch (e) {
+    res.status(400).json({ error: e.message || 'Ошибка' });
+  }
+});
 
 app.put('/api/entries/:id', requireAuth, upload.array('photo', 10), async (req, res) => {
   if (req.user.role !== 'admin') {

@@ -202,6 +202,14 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 .journal-card .foot .edit,.journal-card .foot .del{background:none;border:none;color:var(--muted);cursor:pointer;font-size:1rem;padding:4px}
 .journal-card .foot .edit:hover{color:var(--accent)}
 .journal-card .foot .del:hover{color:#ef4444}
+.journal-card .foot .journal-date[data-entry-date]{cursor:pointer;user-select:none;border-bottom:1px dashed transparent}
+.journal-card .foot .journal-date[data-entry-date]:hover{color:var(--text);border-bottom-color:var(--border)}
+.entry-date-pop{position:fixed;z-index:95;width:240px;background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:0 14px 34px rgba(15,23,42,.18);padding:12px;display:flex;flex-direction:column;gap:10px}
+.entry-date-pop .edp-title{font-size:.72rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.entry-date-pop .edp-input{width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:8px 10px;font-size:.85rem;font-family:inherit}
+.entry-date-pop .edp-input:focus{outline:none;border-color:var(--accent)}
+.entry-date-pop .edp-actions{display:flex;justify-content:flex-end;gap:8px}
+.entry-date-pop .edp-actions .btn-primary{padding:7px 14px;font-size:.82rem;border-radius:8px}
 @media(max-width:1200px){.journal-cards{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:900px){.journal-cards{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:640px){.journal-cards{grid-template-columns:1fr}}

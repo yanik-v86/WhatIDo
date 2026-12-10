@@ -531,7 +531,7 @@ function cardEntryHTML(e) {
         ${filesHTML(e.files)}
       </div>
       <div class="foot">
-        <span>${fmtFull(e.created_at)}</span>
+        <span${isAdmin() ? ` class="journal-date" data-entry-date="${e.id}" title="Двойной клик — изменить дату записи"` : ''}>${fmtFull(e.created_at)}</span>
         <span>
           <button class="edit" data-report="${e.id}" title="Карточка отчёта"><i data-lucide="contact"></i></button>
           <button class="edit" data-edit="${e.id}" title="Редактировать"><i data-lucide="pencil"></i></button>
@@ -545,6 +545,7 @@ ${mp ? `<button class="edit" data-cpuenhance="${e.id}" title="CPU-обработ
 }
 
 function renderGrid() {
+  closeEntryDatePopover();
   const grid = document.getElementById('grid');
   if (!currentEntries.length) {
     const fmt = d => d ? d.split('-').reverse().join('.') : '';
@@ -3145,6 +3146,102 @@ async function downloadReportCardScreenshot() {
 document.getElementById('reportScreenshotBtn').addEventListener('click', downloadReportCardScreenshot);
 document.addEventListener('click', e => {
   if (!reportFieldsRoot.contains(e.target)) setReportFieldsOpen(false);
+});
+
+let entryDatePop = null;
+
+function closeEntryDatePopover() {
+  if (!entryDatePop) return;
+  entryDatePop.remove();
+  entryDatePop = null;
+}
+
+function openEntryDatePopover(id, anchor) {
+  if (!isAdmin()) return;
+  const entry = currentEntries.find(x => x.id === id);
+  if (!entry) return;
+  closeEntryDatePopover();
+  const pop = document.createElement('div');
+  pop.className = 'entry-date-pop';
+  pop.innerHTML = `
+    <div class="edp-title">Дата записи</div>
+    <input type="datetime-local" class="edp-input" step="60">
+    <div class="edp-actions">
+      <button type="button" class="btn-xs" data-edp-cancel>Отмена</button>
+      <button type="button" class="btn-primary" data-edp-save>Сохранить</button>
+    </div>`;
+  const input = pop.querySelector('.edp-input');
+  input.value = dtToLocalInput(entry.created_at);
+  entryDatePop = pop;
+  document.body.appendChild(pop);
+  const rect = anchor.getBoundingClientRect();
+  const size = pop.getBoundingClientRect();
+  let top = rect.top - size.height - 8;
+  if (top < 8) top = rect.bottom + 8;
+  let left = Math.min(rect.left, window.innerWidth - size.width - 8);
+  if (left < 8) left = 8;
+  pop.style.top = `${Math.round(top)}px`;
+  pop.style.left = `${Math.round(left)}px`;
+  input.focus();
+  input.select();
+  pop.addEventListener('click', ev => {
+    if (ev.target.closest('[data-edp-cancel]')) { closeEntryDatePopover(); return; }
+    if (ev.target.closest('[data-edp-save]')) saveEntryDate(id, input.value);
+  });
+  input.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter') { ev.preventDefault(); saveEntryDate(id, input.value); }
+    if (ev.key === 'Escape') { ev.preventDefault(); closeEntryDatePopover(); }
+  });
+}
+
+async function saveEntryDate(id, localValue) {
+  if (!localValue) { showToast('Укажите дату записи', true); return; }
+  const iso = dtInputToIso(localValue);
+  if (!iso) { showToast('Некорректная дата', true); return; }
+  const btn = entryDatePop && entryDatePop.querySelector('[data-edp-save]');
+  if (btn) btn.disabled = true;
+  let res;
+  try {
+    res = await fetch(`${API}/api/entries/${id}/date`, {
+      method: 'PUT',
+      headers: hdrJson(),
+      body: JSON.stringify({ created_at: iso })
+    });
+  } catch (e) {
+    if (btn) btn.disabled = false;
+    showToast('Не удалось изменить дату', true);
+    return;
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (btn) btn.disabled = false;
+    showToast(data.error || 'Не удалось изменить дату', true);
+    return;
+  }
+  closeEntryDatePopover();
+  showToast('Дата записи изменена');
+  loadEntries();
+}
+
+document.addEventListener('click', e => {
+  if (!entryDatePop) return;
+  if (entryDatePop.contains(e.target)) return;
+  if (e.target.closest('[data-entry-date]')) return;
+  closeEntryDatePopover();
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeEntryDatePopover();
+});
+
+window.addEventListener('scroll', closeEntryDatePopover, true);
+
+document.getElementById('grid').addEventListener('dblclick', e => {
+  const dateEl = e.target.closest('[data-entry-date]');
+  if (!dateEl) return;
+  if (!isAdmin()) return;
+  e.preventDefault();
+  openEntryDatePopover(parseInt(dateEl.dataset.entryDate, 10), dateEl);
 });
 
 document.getElementById('grid').addEventListener('click', e => {

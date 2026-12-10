@@ -1071,11 +1071,23 @@ body[data-page=settings] .page-head{align-items:flex-end}
   .notify-panel{left:12px;right:12px;width:auto;bottom:12px}
 }
 
-.lesson-modal{max-width:560px;width:92vw}
+.lesson-modal{max-width:1120px;width:94vw;max-height:92dvh;overflow-y:auto}
+.lesson-modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.lesson-modal-head h3{margin:0}
+.lesson-side-toggle{display:inline-flex;align-items:center;gap:6px;font-size:.8rem;padding:4px 8px;flex-shrink:0}
+.lesson-side-toggle svg{transition:transform .15s ease}
+.lesson-modal:not(.lesson-side-collapsed) .lesson-side-toggle svg{transform:rotate(180deg)}
+.lesson-modal.lesson-side-collapsed{max-width:680px}
+.lesson-modal.lesson-side-collapsed .lesson-form-grid{grid-template-columns:1fr}
+.lesson-modal.lesson-side-collapsed .lesson-col-side{display:none}
 .version-modal{max-width:860px;width:94%;max-height:88dvh;overflow-y:auto}
+.lesson-form-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+.lesson-col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.lesson-col-side{border-left:1px solid var(--border);padding-left:20px}
 .lesson-modal .lesson-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .lesson-modal .hint{font-size:.78rem;color:var(--muted);text-align:right}
 .lesson-modal textarea{min-height:130px}
+.lesson-modal .lesson-comment{min-height:96px}
 .lesson-modal .lesson-ai-toggle{background:var(--bg);border:1px solid var(--border);border-radius:10px}
 .lesson-ai-status{font-size:.78rem;color:var(--muted);line-height:1.45;margin-top:-4px}
 .lesson-ai-status.err{color:#ef4444}
@@ -1090,12 +1102,29 @@ body[data-page=settings] .page-head{align-items:flex-end}
 .lesson-version-label{font-size:.78rem;font-weight:600}
 .lesson-version-time{font-size:.74rem;color:var(--muted);margin-left:auto}
 .lesson-version-changes{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
-.lesson-change{font-size:.7rem;line-height:1.5;padding:1px 8px;border-radius:999px;border:1px solid rgba(37,99,235,.25);background:rgba(37,99,235,.08);color:var(--accent);cursor:help}
+.lesson-versions-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.lesson-versions-head h3{margin:0}
+.lesson-versions-toggle{padding:4px 8px;gap:8px}
+.lesson-versions-legend{font-size:.74rem;color:var(--muted);line-height:1.5;margin:0 0 8px}
+.lesson-versions-legend[hidden]{display:none}
+.lesson-versions-legend .lesson-diff-add,.lesson-versions-legend .lesson-diff-del{padding:0 3px}
+.lesson-change{display:inline-flex;align-items:center;gap:6px;max-width:100%;font-size:.7rem;line-height:1.6;padding:1px 8px;border-radius:999px;border:1px solid rgba(37,99,235,.25);background:rgba(37,99,235,.08);color:var(--accent);cursor:help}
+.lesson-change-label{font-weight:600;flex-shrink:0}
+.lesson-change-from{color:var(--muted);text-decoration:line-through;text-decoration-color:rgba(239,68,68,.7);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:160px}
+.lesson-change-arrow{color:var(--muted)}
+.lesson-change-to{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:160px}
+.lesson-change-num{font-weight:600}
+.lesson-diff-add{background:rgba(16,185,129,.18);color:#047857;border-radius:3px;text-decoration:none;padding:0 1px}
+.lesson-diff-del{background:rgba(239,68,68,.16);color:#b91c1c;border-radius:3px;text-decoration:line-through;padding:0 1px}
 .lesson-version-text{font-size:.82rem;line-height:1.5;white-space:pre-wrap;word-break:break-word;margin-top:6px}
 .lesson-version-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
 .lesson-version-author{font-size:.74rem;color:var(--muted)}
 .lesson-version-foot .btn-link{margin-left:auto;padding:4px 10px;font-size:.75rem}
 .lesson-item .ai-badge{margin-left:0}
+@media(max-width:900px){
+  .lesson-form-grid{grid-template-columns:1fr}
+  .lesson-col-side{border-left:none;padding-left:0;border-top:1px solid var(--border);padding-top:16px}
+}
 @media(max-width:560px){
   .lesson-modal .lesson-row{grid-template-columns:1fr}
 }

@@ -17,6 +17,7 @@ const {
   PHOTO_JOB_ACTIONS,
   LESSON_REPORT_TEXT_MAX,
   LESSON_REPORT_TOPIC_MAX,
+  LESSON_REPORT_COMMENT_MAX,
   SAFE_NAME,
   isSafeUploadPath,
   photoRefKey,
@@ -1960,6 +1961,7 @@ async function ensureLessonReportsTable() {
     lesson_date DATE NOT NULL,
     lesson_time TIME,
     topic TEXT,
+    internal_comment TEXT,
     text TEXT NOT NULL,
     text_original TEXT,
     text_ai TEXT,
@@ -1981,6 +1983,7 @@ async function ensureLessonReportsTable() {
   await pool.query('ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS ai_checked_at TIMESTAMPTZ');
   await pool.query('ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS ai_error TEXT');
   await pool.query('ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS topic TEXT');
+  await pool.query('ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS internal_comment TEXT');
   await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_lesson_reports_group_date ON lesson_reports(group_id, lesson_date)');
   await pool.query('CREATE INDEX IF NOT EXISTS idx_lesson_reports_date ON lesson_reports(lesson_date DESC)');
   await pool.query(`CREATE TABLE IF NOT EXISTS lesson_report_versions (
@@ -7916,8 +7919,8 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
       const ex = await client.query('SELECT 1 FROM groups WHERE id = $1', [x.group_id]);
       if (!ex.rowCount) continue;
       await client.query(
-        'INSERT INTO lesson_reports (id, group_id, lesson_date, lesson_time, topic, text, text_original, text_ai, ai_status, ai_checked_at, ai_error, author_id, branch_id, created_at, updated_at) VALUES ($1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)',
-        [x.id, x.group_id, x.lesson_date, x.lesson_time, x.topic, x.text, x.text_original, x.text_ai, x.ai_status || 'none', x.ai_checked_at, x.ai_error, x.author_id, x.branch_id, x.created_at, x.updated_at]
+        'INSERT INTO lesson_reports (id, group_id, lesson_date, lesson_time, topic, internal_comment, text, text_original, text_ai, ai_status, ai_checked_at, ai_error, author_id, branch_id, created_at, updated_at) VALUES ($1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)',
+        [x.id, x.group_id, x.lesson_date, x.lesson_time, x.topic, x.internal_comment, x.text, x.text_original, x.text_ai, x.ai_status || 'none', x.ai_checked_at, x.ai_error, x.author_id, x.branch_id, x.created_at, x.updated_at]
       );
     }
     for (const x of ndata.lesson_report_versions) {
@@ -9769,7 +9772,7 @@ app.get('/api/lesson-reports', requireAuth, async (req, res) => {
   const key = ['lessons:list:', scopeKey(req.user), date_from || '', date_to || '', group_id || '', search || '', limit || '', offset || ''].join(':');
   const rows = await cacheWrap(key, LESSON_REPORT_LIST_TTL_MS, async () => {
     const qparams = params.slice();
-    let q = `SELECT lr.id, lr.group_id, lr.lesson_date, lr.lesson_time, lr.topic, lr.text, lr.author_id,
+    let q = `SELECT lr.id, lr.group_id, lr.lesson_date, lr.lesson_time, lr.topic, lr.internal_comment, lr.text, lr.author_id,
                     lr.text_original, lr.text_ai, lr.ai_status, lr.ai_checked_at, lr.ai_error,
                     lr.created_at, lr.updated_at, g.name AS group_name,
                     u.name AS author_name, u.username AS author_username
@@ -9884,7 +9887,7 @@ app.get('/api/lesson-reports/:id', requireAuth, async (req, res) => {
 });
 
 app.post('/api/lesson-reports', requireAuth, async (req, res) => {
-  const { group_id, lesson_date, lesson_time, topic, text, ai_check } = req.body || {};
+  const { group_id, lesson_date, lesson_time, topic, internal_comment, text, ai_check } = req.body || {};
   const grp = await lessonReportGroup(req.user, group_id);
   if (grp.error) return res.status(grp.code || 400).json({ error: grp.error });
   const date = parseLessonReportDate(lesson_date);
@@ -9893,6 +9896,8 @@ app.post('/api/lesson-reports', requireAuth, async (req, res) => {
   if (time === undefined) return res.status(400).json({ error: 'Некорректное время занятия' });
   const topicText = typeof topic === 'string' ? topic.trim() : '';
   if (topicText.length > LESSON_REPORT_TOPIC_MAX) return res.status(400).json({ error: `Тема занятия длиннее ${LESSON_REPORT_TOPIC_MAX} символов` });
+  const commentText = typeof internal_comment === 'string' ? internal_comment.trim() : '';
+  if (commentText.length > LESSON_REPORT_COMMENT_MAX) return res.status(400).json({ error: `Комментарий длиннее ${LESSON_REPORT_COMMENT_MAX} символов` });
   const body = typeof text === 'string' ? text.trim() : '';
   if (!body) return res.status(400).json({ error: 'Введите текст отчёта' });
   if (body.length > LESSON_REPORT_TEXT_MAX) return res.status(400).json({ error: `Текст отчёта длиннее ${LESSON_REPORT_TEXT_MAX} символов` });
@@ -9905,10 +9910,10 @@ app.post('/api/lesson-reports', requireAuth, async (req, res) => {
   }
   const aiWanted = ai_check === true && (await getSetting('lesson_ai_enabled', 'true')) !== 'false';
   const { rows } = await pool.query(
-    `INSERT INTO lesson_reports (group_id, lesson_date, lesson_time, topic, text, text_original, text_ai, ai_status, ai_checked_at, ai_error, author_id, branch_id)
-     VALUES ($1, $2::date, $3, $4, $5, $6, NULL, $7::text, CASE WHEN $7::text = 'none' THEN NULL ELSE now() END, NULL, $8, $9) RETURNING *`,
+    `INSERT INTO lesson_reports (group_id, lesson_date, lesson_time, topic, internal_comment, text, text_original, text_ai, ai_status, ai_checked_at, ai_error, author_id, branch_id)
+     VALUES ($1, $2::date, $3, $4, $5, $6, $7, NULL, $8::text, CASE WHEN $8::text = 'none' THEN NULL ELSE now() END, NULL, $9, $10) RETURNING *`,
     [
-      grp.group.id, date, time, topicText || null, body,
+      grp.group.id, date, time, topicText || null, commentText || null, body,
       aiWanted ? body : null,
       aiWanted ? 'pending' : 'none',
       req.user.id || null,
@@ -10054,7 +10059,7 @@ app.put('/api/lesson-reports/:id', requireAuth, async (req, res) => {
   const { report, error, code } = await lessonReportById(req.user, req.params.id);
   if (!report) return res.status(code || 404).json({ error });
   if (lessonReportWriteBlocked(res, report, req.user)) return;
-  const { group_id, lesson_date, lesson_time, topic, text, ai_check } = req.body || {};
+  const { group_id, lesson_date, lesson_time, topic, internal_comment, text, ai_check } = req.body || {};
   let nextGroup = report.group_id;
   let nextBranch = report.branch_id;
   let nextGroupName = report.group_name;
@@ -10084,6 +10089,11 @@ app.put('/api/lesson-reports/:id', requireAuth, async (req, res) => {
     topicText = typeof topic === 'string' ? topic.trim() : '';
     if (topicText.length > LESSON_REPORT_TOPIC_MAX) return res.status(400).json({ error: `Тема занятия длиннее ${LESSON_REPORT_TOPIC_MAX} символов` });
   }
+  let commentText;
+  if (internal_comment !== undefined) {
+    commentText = typeof internal_comment === 'string' ? internal_comment.trim() : '';
+    if (commentText.length > LESSON_REPORT_COMMENT_MAX) return res.status(400).json({ error: `Комментарий длиннее ${LESSON_REPORT_COMMENT_MAX} символов` });
+  }
   if (date !== curDate || nextGroup !== report.group_id) {
     const { rows: clash } = await pool.query(
       'SELECT id FROM lesson_reports WHERE group_id = $1 AND lesson_date = $2 AND id <> $3',
@@ -10100,6 +10110,7 @@ app.put('/api/lesson-reports/:id', requireAuth, async (req, res) => {
        lesson_date = $1::date,
        lesson_time = $2,
        topic = CASE WHEN $6::boolean THEN $3::text ELSE topic END,
+       internal_comment = CASE WHEN $11::boolean THEN $10::text ELSE internal_comment END,
        text = COALESCE($4, text),
        text_original = CASE WHEN $5::boolean THEN $4::text ELSE text_original END,
        text_ai = CASE WHEN $5::boolean THEN NULL ELSE text_ai END,
@@ -10108,7 +10119,7 @@ app.put('/api/lesson-reports/:id', requireAuth, async (req, res) => {
        ai_error = CASE WHEN $5::boolean THEN NULL ELSE ai_error END,
        updated_at = now()
      WHERE id = $7 RETURNING *`,
-    [date, nextTime, topicText === undefined ? null : (topicText || null), body, aiWanted, topic !== undefined, report.id, nextGroup, nextBranch]
+    [date, nextTime, topicText === undefined ? null : (topicText || null), body, aiWanted, topic !== undefined, report.id, nextGroup, nextBranch, commentText === undefined ? null : (commentText || null), internal_comment !== undefined]
   );
   const updated = rows[0];
   const changes = lessonReportChanges({
@@ -14299,7 +14310,7 @@ apiV1.get('/lesson-reports', async (req, res) => {
   const { rows: crows } = await pool.query(`SELECT count(*)::int AS n ${from}`, params);
   const total = crows[0].n;
   const { rows } = await pool.query(
-    `SELECT lr.id, lr.group_id, lr.lesson_date, lr.lesson_time, lr.topic, lr.text,
+    `SELECT lr.id, lr.group_id, lr.lesson_date, lr.lesson_time, lr.topic, lr.internal_comment, lr.text,
             lr.ai_status, lr.author_id, lr.created_at, lr.updated_at, g.name AS group_name
      ${from}
      ORDER BY lr.lesson_date DESC, lr.lesson_time DESC NULLS LAST, lr.id DESC
@@ -14432,6 +14443,8 @@ apiV1.post('/lesson-reports', apiWrite('write'), async (req, res) => {
   if (time === undefined) return res.status(400).json({ error: 'Некорректное время занятия' });
   const topic = typeof req.body?.topic === 'string' ? req.body.topic.trim() : '';
   if (topic.length > LESSON_REPORT_TOPIC_MAX) return res.status(400).json({ error: `Тема занятия длиннее ${LESSON_REPORT_TOPIC_MAX} символов` });
+  const commentText = typeof req.body?.internal_comment === 'string' ? req.body.internal_comment.trim() : '';
+  if (commentText.length > LESSON_REPORT_COMMENT_MAX) return res.status(400).json({ error: `Комментарий длиннее ${LESSON_REPORT_COMMENT_MAX} символов` });
   const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
   if (!text) return res.status(400).json({ error: 'Введите текст отчёта' });
   if (text.length > LESSON_REPORT_TEXT_MAX) return res.status(400).json({ error: `Текст отчёта длиннее ${LESSON_REPORT_TEXT_MAX} символов` });
@@ -14441,9 +14454,9 @@ apiV1.post('/lesson-reports', apiWrite('write'), async (req, res) => {
   }
   const aiWanted = req.body?.ai_check === true && (await getSetting('lesson_ai_enabled', 'true')) !== 'false';
   const { rows } = await pool.query(
-    `INSERT INTO lesson_reports (group_id, lesson_date, lesson_time, topic, text, text_original, text_ai, ai_status, ai_checked_at, ai_error, author_id, branch_id)
-     VALUES ($1, $2::date, $3, $4, $5, $6, NULL, $7::text, CASE WHEN $7::text = 'none' THEN NULL ELSE now() END, NULL, $8, $9) RETURNING *`,
-    [grp.group.id, date, time, topic || null, text, aiWanted ? text : null, aiWanted ? 'pending' : 'none', req.user.id || null, grp.group.branch_id || null]
+    `INSERT INTO lesson_reports (group_id, lesson_date, lesson_time, topic, internal_comment, text, text_original, text_ai, ai_status, ai_checked_at, ai_error, author_id, branch_id)
+     VALUES ($1, $2::date, $3, $4, $5, $6, $7, NULL, $8::text, CASE WHEN $8::text = 'none' THEN NULL ELSE now() END, NULL, $9, $10) RETURNING *`,
+    [grp.group.id, date, time, topic || null, commentText || null, text, aiWanted ? text : null, aiWanted ? 'pending' : 'none', req.user.id || null, grp.group.branch_id || null]
   );
   const created = rows[0];
   await saveLessonReportVersion(pool, created.id, { text, source: 'manual', userId: req.user.id });
@@ -14477,6 +14490,11 @@ apiV1.put('/lesson-reports/:id', apiWrite('write'), async (req, res) => {
     topicText = typeof req.body.topic === 'string' ? req.body.topic.trim() : '';
     if (topicText.length > LESSON_REPORT_TOPIC_MAX) return res.status(400).json({ error: `Тема занятия длиннее ${LESSON_REPORT_TOPIC_MAX} символов` });
   }
+  let commentText;
+  if (req.body?.internal_comment !== undefined) {
+    commentText = typeof req.body.internal_comment === 'string' ? req.body.internal_comment.trim() : '';
+    if (commentText.length > LESSON_REPORT_COMMENT_MAX) return res.status(400).json({ error: `Комментарий длиннее ${LESSON_REPORT_COMMENT_MAX} символов` });
+  }
   if (date !== curDate) {
     const clash = await pool.query('SELECT id FROM lesson_reports WHERE group_id = $1 AND lesson_date = $2 AND id <> $3', [report.group_id, date, report.id]);
     if (clash.rows.length) return res.status(409).json({ error: 'За эту группу и дату уже есть другой отчёт' });
@@ -14488,6 +14506,7 @@ apiV1.put('/lesson-reports/:id', apiWrite('write'), async (req, res) => {
        lesson_date = $1::date,
        lesson_time = $2,
        topic = CASE WHEN $6::boolean THEN $3::text ELSE topic END,
+       internal_comment = CASE WHEN $9::boolean THEN $8::text ELSE internal_comment END,
        text = COALESCE($4, text),
        text_original = CASE WHEN $5::boolean THEN $4::text ELSE text_original END,
        text_ai = CASE WHEN $5::boolean THEN NULL ELSE text_ai END,
@@ -14496,7 +14515,7 @@ apiV1.put('/lesson-reports/:id', apiWrite('write'), async (req, res) => {
        ai_error = CASE WHEN $5::boolean THEN NULL ELSE ai_error END,
        updated_at = now()
      WHERE id = $7 RETURNING *`,
-    [date, nextTime, topicText === undefined ? null : (topicText || null), body, aiWanted, req.body?.topic !== undefined, report.id]
+    [date, nextTime, topicText === undefined ? null : (topicText || null), body, aiWanted, req.body?.topic !== undefined, report.id, commentText === undefined ? null : (commentText || null), req.body?.internal_comment !== undefined]
   );
   const apiChanges = lessonReportChanges({
     lesson_date: curDate,

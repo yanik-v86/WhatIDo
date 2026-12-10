@@ -869,63 +869,80 @@ function ensureLessonModal() {
   modal.id = 'lessonModal';
   modal.innerHTML = `
     <div class="edit-modal lesson-modal">
-      <h3 id="lessonModalTitle">Что прошли на занятии</h3>
+      <div class="lesson-modal-head">
+        <h3 id="lessonModalTitle">Что прошли на занятии</h3>
+        <button type="button" class="btn-link lesson-side-toggle" id="lessonSideToggle" title="Показать комментарий и вложения" aria-expanded="true" aria-controls="lessonSideCol">
+          <i data-lucide="chevron-right"></i><span>Комментарий и вложения</span>
+        </button>
+      </div>
       <form id="lessonForm" class="settings-stack" style="gap:12px" autocomplete="off">
         <input type="hidden" id="lessonId">
-        <div class="settings-field">
-          <label>Группа <span style="color:#ef4444">*</span></label>
-          <select id="lessonGroup" class="settings-input" required></select>
-        </div>
-        <div class="lesson-row">
-          <div class="settings-field">
-            <label>Дата занятия <span style="color:#ef4444">*</span></label>
-            <input type="date" id="lessonDate" class="settings-input" required>
+        <div class="lesson-form-grid">
+          <div class="lesson-col lesson-col-main">
+            <div class="settings-field">
+              <label>Группа <span style="color:#ef4444">*</span></label>
+              <select id="lessonGroup" class="settings-input" required></select>
+            </div>
+            <div class="lesson-row">
+              <div class="settings-field">
+                <label>Дата занятия <span style="color:#ef4444">*</span></label>
+                <input type="date" id="lessonDate" class="settings-input" required>
+              </div>
+              <div class="settings-field">
+                <label>Время</label>
+                <input type="time" id="lessonTime" class="settings-input">
+              </div>
+            </div>
+            <div class="settings-field">
+              <label>Тема занятия</label>
+              <input type="text" id="lessonTopic" class="settings-input" maxlength="300"
+                placeholder="Например: циклы for и while, задачи на списки">
+            </div>
+            <div class="settings-field">
+              <label>Что прошли на занятии <span style="color:#ef4444">*</span></label>
+              <textarea id="lessonText" class="settings-input" rows="6" maxlength="5000" required
+                placeholder="Например: разобрали циклы for и while, решали задачи на списки, домашнее задание — функции"></textarea>
+              <span class="hint" id="lessonHint">0 / 5000</span>
+            </div>
+            <div class="lesson-dup" id="lessonDup" hidden>
+              <span>За эту группу и дату отчёт уже есть — создать второй нельзя.</span>
+              <button type="button" class="btn-link" id="lessonDupGo">Перейти к существующему отчёту</button>
+            </div>
+            <label class="toggle lesson-ai-toggle" id="lessonAiRow">
+              <input type="checkbox" id="lessonAiCheck" checked>
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              <span class="toggle-text"><b>Проверить по шаблону делового сообщения</b><small>ИИ сверит текст с шаблоном из настроек и, если не совпадёт, оформит его как деловое сообщение</small></span>
+            </label>
+            <div class="lesson-ai-status" id="lessonAiStatus" hidden></div>
           </div>
-          <div class="settings-field">
-            <label>Время</label>
-            <input type="time" id="lessonTime" class="settings-input">
+          <div class="lesson-col lesson-col-side" id="lessonSideCol">
+            <div class="settings-field">
+              <label>Внутренний комментарий для тьюторов</label>
+              <textarea id="lessonInternalComment" class="settings-input lesson-comment" rows="4" maxlength="2000"
+                placeholder="Виден всем, кто открывает отчёт. Например: что повторить, на что обратить внимание, договорённости с учеником"></textarea>
+              <span class="hint" id="lessonInternalCommentHint">0 / 2000</span>
+            </div>
+            <div class="lesson-attach" id="lessonAttach">
+              <div class="lesson-attach-header">
+                <span class="lesson-attach-title">Вложения</span>
+                <span class="hint" id="lessonAttachCount"></span>
+              </div>
+              <div class="lesson-attach-actions">
+                <button type="button" class="btn-primary ghost lesson-attach-btn" id="lessonAttachFileBtn"><i data-lucide="paperclip"></i>Файл</button>
+                <button type="button" class="btn-primary ghost lesson-attach-btn" id="lessonAttachLinkBtn"><i data-lucide="link"></i>Ссылка</button>
+                <span class="hint lesson-attach-tip">Можно вставить файл или картинку из буфера (Ctrl+V)</span>
+                <input type="file" id="lessonAttachInput" multiple hidden
+                  accept=".jpg,.jpeg,.png,.gif,.webp,.bmp,.avif,.heic,.heif,.jfif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.rtf,.zip,.rar,.7z,.tar,.gz,.cs,.py,.css,.js">
+              </div>
+              <div class="lesson-attach-linkform" id="lessonAttachLinkForm" hidden>
+                <input type="url" id="lessonAttachLinkUrl" class="settings-input" placeholder="https://…" maxlength="1000">
+                <input type="text" id="lessonAttachLinkName" class="settings-input" placeholder="Название (необязательно)" maxlength="255">
+                <button type="button" class="btn-primary" id="lessonAttachLinkAdd">Добавить</button>
+                <button type="button" class="btn-link" id="lessonAttachLinkCancel">Отмена</button>
+              </div>
+              <div class="lesson-attach-list" id="lessonAttachList"></div>
+            </div>
           </div>
-        </div>
-        <div class="settings-field">
-          <label>Тема занятия</label>
-          <input type="text" id="lessonTopic" class="settings-input" maxlength="300"
-            placeholder="Например: циклы for и while, задачи на списки">
-        </div>
-        <div class="settings-field">
-          <label>Что прошли на занятии <span style="color:#ef4444">*</span></label>
-          <textarea id="lessonText" class="settings-input" rows="6" maxlength="5000" required
-            placeholder="Например: разобрали циклы for и while, решали задачи на списки, домашнее задание — функции"></textarea>
-          <span class="hint" id="lessonHint">0 / 5000</span>
-        </div>
-        <div class="lesson-dup" id="lessonDup" hidden>
-          <span>За эту группу и дату отчёт уже есть — создать второй нельзя.</span>
-          <button type="button" class="btn-link" id="lessonDupGo">Перейти к существующему отчёту</button>
-        </div>
-        <label class="toggle lesson-ai-toggle" id="lessonAiRow">
-          <input type="checkbox" id="lessonAiCheck" checked>
-          <span class="toggle-track"><span class="toggle-thumb"></span></span>
-          <span class="toggle-text"><b>Проверить по шаблону делового сообщения</b><small>ИИ сверит текст с шаблоном из настроек и, если не совпадёт, оформит его как деловое сообщение</small></span>
-        </label>
-        <div class="lesson-ai-status" id="lessonAiStatus" hidden></div>
-        <div class="lesson-attach" id="lessonAttach">
-          <div class="lesson-attach-header">
-            <span class="lesson-attach-title">Вложения</span>
-            <span class="hint" id="lessonAttachCount"></span>
-          </div>
-          <div class="lesson-attach-actions">
-            <button type="button" class="btn-primary ghost lesson-attach-btn" id="lessonAttachFileBtn"><i data-lucide="paperclip"></i>Файл</button>
-            <button type="button" class="btn-primary ghost lesson-attach-btn" id="lessonAttachLinkBtn"><i data-lucide="link"></i>Ссылка</button>
-            <span class="hint lesson-attach-tip">Можно вставить файл или картинку из буфера (Ctrl+V)</span>
-            <input type="file" id="lessonAttachInput" multiple hidden
-              accept=".jpg,.jpeg,.png,.gif,.webp,.bmp,.avif,.heic,.heif,.jfif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.rtf,.zip,.rar,.7z,.tar,.gz,.cs,.py,.css,.js">
-          </div>
-          <div class="lesson-attach-linkform" id="lessonAttachLinkForm" hidden>
-            <input type="url" id="lessonAttachLinkUrl" class="settings-input" placeholder="https://…" maxlength="1000">
-            <input type="text" id="lessonAttachLinkName" class="settings-input" placeholder="Название (необязательно)" maxlength="255">
-            <button type="button" class="btn-primary" id="lessonAttachLinkAdd">Добавить</button>
-            <button type="button" class="btn-link" id="lessonAttachLinkCancel">Отмена</button>
-          </div>
-          <div class="lesson-attach-list" id="lessonAttachList"></div>
         </div>
         <div class="card-foot" style="justify-content:flex-end;gap:8px">
           <button type="button" class="btn-primary ghost" id="lessonVersionsBtn" hidden>История версий</button>
@@ -942,7 +959,14 @@ function ensureLessonModal() {
   const submitBtn = modal.querySelector('#lessonSubmit');
 
   textEl.addEventListener('input', () => { hintEl.textContent = `${textEl.value.length} / 5000`; });
+  const commentEl = modal.querySelector('#lessonInternalComment');
+  const commentHintEl = modal.querySelector('#lessonInternalCommentHint');
+  commentEl.addEventListener('input', () => { commentHintEl.textContent = `${commentEl.value.length} / 2000`; });
   modal.querySelector('#lessonCancel').addEventListener('click', closeLessonModal);
+  modal.querySelector('#lessonSideToggle').addEventListener('click', () => {
+    const box = modal.querySelector('.lesson-modal') || modal;
+    setLessonSideOpen(modal, box.classList.contains('lesson-side-collapsed'));
+  });
   modal.querySelector('#lessonVersionsBtn').addEventListener('click', () => {
     const id = modal.querySelector('#lessonId').value;
     if (id) openLessonVersions(id);
@@ -1049,6 +1073,7 @@ async function submitLessonModal(e) {
   const timeEl = modal.querySelector('#lessonTime');
   const textEl = modal.querySelector('#lessonText');
   const topicEl = modal.querySelector('#lessonTopic');
+  const commentEl = modal.querySelector('#lessonInternalComment');
   const submitBtn = modal.querySelector('#lessonSubmit');
   const aiCheckEl = modal.querySelector('#lessonAiCheck');
   const groupId = groupSel.value;
@@ -1064,7 +1089,7 @@ async function submitLessonModal(e) {
     const res = await fetch(`${API}/api/lesson-reports${id ? '/' + id : ''}`, {
       method: id ? 'PUT' : 'POST',
       headers: hdrJson(),
-      body: JSON.stringify({ group_id: Number(groupId), lesson_date: date, lesson_time: timeEl.value || null, topic: topicEl.value.trim(), text, ai_check: aiCheck }),
+      body: JSON.stringify({ group_id: Number(groupId), lesson_date: date, lesson_time: timeEl.value || null, topic: topicEl.value.trim(), internal_comment: commentEl ? commentEl.value.trim() : '', text, ai_check: aiCheck }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -1131,6 +1156,23 @@ function showLessonDuplicate(modal, existingId) {
   if (!row) return;
   row.dataset.id = existingId ? String(existingId) : '';
   row.hidden = !existingId;
+}
+
+function setLessonSideOpen(modal, open) {
+  if (!modal) return;
+  const box = modal.querySelector('.lesson-modal') || modal;
+  box.classList.toggle('lesson-side-collapsed', !open);
+  const btn = modal.querySelector('#lessonSideToggle');
+  if (!btn) return;
+  btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  btn.title = open ? 'Скрыть комментарий и вложения' : 'Показать комментарий и вложения';
+}
+
+function syncLessonSide(modal) {
+  if (!modal) return;
+  const commentEl = modal.querySelector('#lessonInternalComment');
+  const hasComment = !!(commentEl && commentEl.value.trim());
+  setLessonSideOpen(modal, hasComment || lessonAttachItems.length > 0);
 }
 
 function canManageLessonReport(r) {
@@ -1387,6 +1429,7 @@ function addLessonAttachFiles(modal, fileList) {
   });
   if (files.length > take.length) showToast(`Прикреплено ${take.length} из ${files.length} — лимит вложений`);
   renderLessonAttachments(modal);
+  setLessonSideOpen(modal, true);
 }
 
 function addLessonAttachLink(modal, url, name) {
@@ -1413,6 +1456,7 @@ function addLessonAttachLink(modal, url, name) {
     author_only: false,
   });
   renderLessonAttachments(modal);
+  setLessonSideOpen(modal, true);
   return true;
 }
 
@@ -1507,7 +1551,7 @@ async function flushLessonAttachments(reportId) {
 }
 
 function setLessonModalReadonly(modal, readonly) {
-  modal.querySelectorAll('#lessonGroup, #lessonDate, #lessonTime, #lessonTopic, #lessonText').forEach(el => { el.disabled = readonly; });
+  modal.querySelectorAll('#lessonGroup, #lessonDate, #lessonTime, #lessonTopic, #lessonText, #lessonInternalComment').forEach(el => { el.disabled = readonly; });
   const aiRow = modal.querySelector('#lessonAiRow');
   if (aiRow) aiRow.hidden = readonly;
   const submit = modal.querySelector('#lessonSubmit');
@@ -1531,6 +1575,11 @@ function fillLessonModalFromReport(modal, r) {
   if (!modal.querySelector('#lessonTopic').value) {
     modal.querySelector('#lessonTopic').value = r.topic || '';
   }
+  const commentEl = modal.querySelector('#lessonInternalComment');
+  if (commentEl) {
+    commentEl.value = r.internal_comment || '';
+    commentEl.dispatchEvent(new Event('input'));
+  }
   const aiCheck = modal.querySelector('#lessonAiCheck');
   if (aiCheck) aiCheck.checked = false;
   lessonAttachItems.forEach(it => { if (it.previewUrl) URL.revokeObjectURL(it.previewUrl); });
@@ -1548,6 +1597,7 @@ function fillLessonModalFromReport(modal, r) {
   }));
   updateLessonAiRow(modal, r);
   setLessonModalReadonly(modal, !canManageLessonReport(r));
+  syncLessonSide(modal);
 }
 
 function lessonAiStatusText(r) {
@@ -1588,11 +1638,17 @@ function resetLessonModalFields(modal) {
   const textEl = modal.querySelector('#lessonText');
   textEl.value = '';
   textEl.dispatchEvent(new Event('input'));
+  const commentEl = modal.querySelector('#lessonInternalComment');
+  if (commentEl) {
+    commentEl.value = '';
+    commentEl.dispatchEvent(new Event('input'));
+  }
   const aiCheck = modal.querySelector('#lessonAiCheck');
   if (aiCheck) aiCheck.checked = true;
   updateLessonAiRow(modal, null);
   modal.querySelector('#lessonModalTitle').textContent = 'Что прошли на занятии';
   modal.querySelector('#lessonSubmit').textContent = 'Сохранить';
+  setLessonSideOpen(modal, false);
 }
 
 const LESSON_VERSION_LABELS = {
@@ -1603,6 +1659,9 @@ const LESSON_VERSION_LABELS = {
 
 let currentLessonVersionId = '';
 let currentLessonVersionManaged = false;
+let lessonVersionItems = [];
+let lessonVersionsDiffOn = false;
+let lessonVersionsNotice = 'Загрузка…';
 
 function ensureLessonVersionsModal() {
   let modal = document.getElementById('lessonVersionsModal');
@@ -1612,7 +1671,15 @@ function ensureLessonVersionsModal() {
   modal.id = 'lessonVersionsModal';
   modal.innerHTML = `
     <div class="edit-modal lesson-modal version-modal">
-      <h3>История версий отчёта</h3>
+      <div class="lesson-versions-head">
+        <h3>История версий отчёта</h3>
+        <label class="toggle lesson-versions-toggle">
+          <input type="checkbox" id="lessonVersionsDiffToggle">
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          <span class="toggle-text"><small>Показать изменения</small></span>
+        </label>
+      </div>
+      <div class="lesson-versions-legend" id="lessonVersionsLegend" hidden>Сравнение с предыдущей версией: <ins class="lesson-diff-add">добавлено</ins>, <del class="lesson-diff-del">удалено</del></div>
       <div class="lesson-versions" id="lessonVersionsList"><div class="empty">Загрузка…</div></div>
       <div class="card-foot" style="justify-content:flex-end;gap:8px">
         <button type="button" class="btn-primary ghost" id="lessonVersionsClose">Закрыть</button>
@@ -1621,6 +1688,10 @@ function ensureLessonVersionsModal() {
   document.body.appendChild(modal);
   modal.addEventListener('click', e => { if (e.target === modal) closeLessonVersions(); });
   modal.querySelector('#lessonVersionsClose').addEventListener('click', closeLessonVersions);
+  modal.querySelector('#lessonVersionsDiffToggle').addEventListener('change', e => {
+    lessonVersionsDiffOn = !!e.target.checked;
+    renderLessonVersions();
+  });
   return modal;
 }
 
@@ -1629,16 +1700,94 @@ function closeLessonVersions() {
   if (modal) modal.classList.remove('open');
 }
 
-function lessonVersionChangeTitle(c) {
-  if (c.stats) {
-    const parts = [`символов: ${c.stats.chars_before} → ${c.stats.chars_after}`];
-    if (c.stats.added_words) parts.push(`добавлено слов: ${c.stats.added_words}`);
-    if (c.stats.removed_words) parts.push(`удалено слов: ${c.stats.removed_words}`);
-    return parts.join(', ');
+const LESSON_DIFF_MAX_CELLS = 400000;
+const LESSON_DIFF_MAX_CHARS = 12000;
+
+function lessonDiffTokens(text) {
+  return String(text || '').split(/(\s+)/).filter(Boolean);
+}
+
+function lessonDiffLcs(a, b) {
+  const n = a.length;
+  const m = b.length;
+  const w = m + 1;
+  const dp = new Int32Array((n + 1) * w);
+  for (let i = n - 1; i >= 0; i--) {
+    const rowBase = i * w;
+    const nextBase = (i + 1) * w;
+    for (let j = m - 1; j >= 0; j--) {
+      dp[rowBase + j] = a[i] === b[j]
+        ? dp[nextBase + j + 1] + 1
+        : Math.max(dp[nextBase + j], dp[rowBase + j + 1]);
+    }
   }
-  const before = c.before === null || c.before === undefined || c.before === '' ? 'пусто' : String(c.before);
-  const after = c.after === null || c.after === undefined || c.after === '' ? 'пусто' : String(c.after);
-  return `${before} → ${after}`;
+  const out = [];
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) { out.push({ type: 'eq', text: a[i] }); i++; j++; }
+    else if (dp[(i + 1) * w + j] >= dp[i * w + j + 1]) { out.push({ type: 'del', text: a[i] }); i++; }
+    else { out.push({ type: 'add', text: b[j] }); j++; }
+  }
+  while (i < n) { out.push({ type: 'del', text: a[i] }); i++; }
+  while (j < m) { out.push({ type: 'add', text: b[j] }); j++; }
+  return out;
+}
+
+function lessonDiffSegments(before, after) {
+  const a = lessonDiffTokens(before);
+  const b = lessonDiffTokens(after);
+  if (!a.length || !b.length) return [];
+  let head = 0;
+  while (head < a.length && head < b.length && a[head] === b[head]) head++;
+  let tailA = a.length;
+  let tailB = b.length;
+  while (tailA > head && tailB > head && a[tailA - 1] === b[tailB - 1]) { tailA--; tailB--; }
+  const out = [];
+  if (head) out.push({ type: 'eq', text: a.slice(0, head).join('') });
+  const midA = a.slice(head, tailA);
+  const midB = b.slice(head, tailB);
+  if (midA.length * midB.length <= LESSON_DIFF_MAX_CELLS) out.push(...lessonDiffLcs(midA, midB));
+  else {
+    if (midA.length) out.push({ type: 'del', text: midA.join('') });
+    if (midB.length) out.push({ type: 'add', text: midB.join('') });
+  }
+  if (tailA < a.length) out.push({ type: 'eq', text: a.slice(tailA).join('') });
+  const compact = [];
+  for (const seg of out) {
+    if (!seg.text) continue;
+    const last = compact[compact.length - 1];
+    if (last && last.type === seg.type) last.text += seg.text;
+    else compact.push({ type: seg.type, text: seg.text });
+  }
+  return compact;
+}
+
+function lessonDiffHtml(before, after) {
+  const segments = lessonDiffSegments(before, after);
+  if (!segments.length) return esc(after);
+  let html = '';
+  let chars = 0;
+  for (const seg of segments) {
+    if (chars >= LESSON_DIFF_MAX_CHARS) { html += '…'; break; }
+    const text = seg.text.slice(0, LESSON_DIFF_MAX_CHARS - chars);
+    chars += text.length;
+    if (seg.type === 'add') html += `<ins class="lesson-diff-add">${esc(text)}</ins>`;
+    else if (seg.type === 'del') html += `<del class="lesson-diff-del">${esc(text)}</del>`;
+    else html += esc(text);
+  }
+  return html;
+}
+
+function lessonVersionTextHtml(text, prevText) {
+  const after = String(text || '');
+  if (prevText === null || prevText === undefined) return esc(after);
+  return lessonDiffHtml(String(prevText), after);
+}
+
+function lessonChangeValueText(value) {
+  const v = value === null || value === undefined ? '' : String(value).trim();
+  return v || 'пусто';
 }
 
 function lessonVersionChangesHtml(v) {
@@ -1646,13 +1795,31 @@ function lessonVersionChangesHtml(v) {
   if (!changes.length) return '';
   const chips = changes.map(c => {
     const label = c.label || c.field || '';
-    const title = `${label}: ${lessonVersionChangeTitle(c)}`.replace(/\s+/g, ' ').slice(0, 300);
-    return `<span class="lesson-change" title="${esc(title).replace(/"/g, '&quot;')}">${esc(label)}</span>`;
+    if (c.stats) {
+      const words = [];
+      if (c.stats.added_words) words.push(`+${c.stats.added_words}`);
+      if (c.stats.removed_words) words.push(`−${c.stats.removed_words}`);
+      const hint = words.length ? `${words.join(' / ')} слов` : 'правки';
+      const title = `${label}: символов ${c.stats.chars_before} → ${c.stats.chars_after}`.replace(/\s+/g, ' ');
+      return `<span class="lesson-change" title="${esc(title).replace(/"/g, '&quot;')}">`
+        + `<span class="lesson-change-label">${esc(label)}</span>`
+        + `<span class="lesson-change-num">${esc(hint)}</span>`
+        + '</span>';
+    }
+    const before = lessonChangeValueText(c.before);
+    const after = lessonChangeValueText(c.after);
+    const title = `${label}: ${before} → ${after}`.replace(/\s+/g, ' ').slice(0, 300);
+    return `<span class="lesson-change" title="${esc(title).replace(/"/g, '&quot;')}">`
+      + `<span class="lesson-change-label">${esc(label)}</span>`
+      + `<span class="lesson-change-from">${esc(before)}</span>`
+      + '<span class="lesson-change-arrow">→</span>'
+      + `<span class="lesson-change-to">${esc(after)}</span>`
+      + '</span>';
   }).join('');
   return `<div class="lesson-version-changes">${chips}</div>`;
 }
 
-function lessonVersionItemHtml(v, index) {
+function lessonVersionItemHtml(v, index, prevText) {
   const label = LESSON_VERSION_LABELS[v.source] || v.source || 'Версия';
   const who = v.author_name || v.author_username || '';
   return `
@@ -1662,7 +1829,7 @@ function lessonVersionItemHtml(v, index) {
         <span class="lesson-version-time">${esc(notifyTime(v.created_at))}</span>
       </div>
       ${lessonVersionChangesHtml(v)}
-      <div class="lesson-version-text">${esc(v.text || '')}</div>
+      <div class="lesson-version-text">${lessonVersionTextHtml(v.text, prevText)}</div>
       <div class="lesson-version-foot">
         ${who ? `<span class="lesson-version-author">${esc(who)}</span>` : ''}
         ${index === 0 ? '<span class="lesson-badge">текущая</span>' : ''}
@@ -1671,25 +1838,51 @@ function lessonVersionItemHtml(v, index) {
     </div>`;
 }
 
+function renderLessonVersions() {
+  const modal = document.getElementById('lessonVersionsModal');
+  if (!modal) return;
+  const list = modal.querySelector('#lessonVersionsList');
+  const toggle = modal.querySelector('#lessonVersionsDiffToggle');
+  const legend = modal.querySelector('#lessonVersionsLegend');
+  if (toggle) toggle.checked = lessonVersionsDiffOn;
+  if (legend) legend.hidden = !lessonVersionsDiffOn;
+  const items = lessonVersionItems;
+  if (!items.length) {
+    list.innerHTML = `<div class="empty">${esc(lessonVersionsNotice)}</div>`;
+    return;
+  }
+  list.innerHTML = items.map((v, i) => lessonVersionItemHtml(
+    v,
+    i,
+    lessonVersionsDiffOn && i + 1 < items.length ? items[i + 1].text : null
+  )).join('');
+  renderIcons();
+}
+
 async function openLessonVersions(id) {
   currentLessonVersionId = String(id || '');
   currentLessonVersionManaged = false;
+  lessonVersionsDiffOn = false;
+  lessonVersionItems = [];
+  lessonVersionsNotice = 'Загрузка…';
   const modal = ensureLessonVersionsModal();
-  const list = modal.querySelector('#lessonVersionsList');
-  list.innerHTML = '<div class="empty">Загрузка…</div>';
   modal.classList.add('open');
-  renderIcons();
+  renderLessonVersions();
   try {
     const res = await fetch(`${API}/api/lesson-reports/${id}/versions`, { headers: hdr() });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) { list.innerHTML = `<div class="empty">${esc(data.error || 'Не удалось загрузить историю')}</div>`; return; }
+    if (!res.ok) {
+      lessonVersionsNotice = data.error || 'Не удалось загрузить историю';
+      renderLessonVersions();
+      return;
+    }
     currentLessonVersionManaged = canManageLessonReport({ author_id: data.author_id });
-    const items = data.items || [];
-    if (!items.length) { list.innerHTML = '<div class="empty">Версий пока нет</div>'; return; }
-    list.innerHTML = items.map(lessonVersionItemHtml).join('');
-    renderIcons();
+    lessonVersionItems = data.items || [];
+    lessonVersionsNotice = 'Версий пока нет';
+    renderLessonVersions();
   } catch {
-    list.innerHTML = '<div class="empty">Ошибка сети</div>';
+    lessonVersionsNotice = 'Ошибка сети';
+    renderLessonVersions();
   }
 }
 

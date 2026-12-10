@@ -546,6 +546,7 @@ ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS ai_status VARCHAR(20) NOT NU
 ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS ai_checked_at TIMESTAMPTZ;
 ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS ai_error TEXT;
 ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS topic TEXT;
+ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS internal_comment TEXT;
 
 CREATE TABLE IF NOT EXISTS lesson_report_versions (
   id SERIAL PRIMARY KEY,

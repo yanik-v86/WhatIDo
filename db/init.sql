@@ -364,6 +364,7 @@ CREATE TABLE IF NOT EXISTS lesson_reports (
   lesson_date DATE NOT NULL,
   lesson_time TIME,
   topic TEXT,
+  internal_comment TEXT,
   text TEXT NOT NULL,
   text_original TEXT,
   text_ai TEXT,

@@ -74,7 +74,7 @@ function lessonItemHtml(r) {
         <div class="lesson-actions">
           <button type="button" class="btn-link" data-versions="${r.id}">История</button>
           ${canRevert && canManage ? `<button type="button" class="btn-link" data-revert="${r.id}" title="Вернуть исходный текст тьютора">↩ Оригинал</button>` : ''}
-          ${canManage ? `<button type="button" class="btn-link" data-edit="${r.id}">Редактировать</button>` : ''}
+          ${canManage ? `<button type="button" class="btn-link" data-edit="${r.id}">Редактировать</button>` : `<button type="button" class="btn-link" data-edit="${r.id}">Открыть</button>`}
           ${canManage ? `<button type="button" class="btn-link danger" data-del="${r.id}">Удалить</button>` : ''}
         </div>
       </div>

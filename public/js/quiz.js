@@ -22,6 +22,8 @@
     statsData: null,
     statsOpenQuestions: new Set(),
     statsExport: null,
+    statsMatrixCols: null,
+    _statsMatrixTouched: false,
   };
 
   function at(s) {
@@ -532,6 +534,8 @@
 
   function statsRespondentLabel(resp, data, identityIds) {
     if (resp && resp.student_name) return resp.student_name;
+    if (resp && resp.user_name) return resp.user_name;
+    if (resp && resp.guest_name) return resp.guest_name;
     if (resp && resp.group_name) return resp.group_name;
     const answers = (resp && resp.answers) || {};
     for (const qid of identityIds || []) {
@@ -571,6 +575,55 @@
         <thead><tr><th>Участник</th><th>Ответ</th></tr></thead>
         <tbody>${rows || empty}</tbody>
       </table>
+    </div>`;
+  }
+
+  function statsMatrixSelected(data) {
+    const qs = (data && data.questions) || [];
+    const ids = qs.map(q => Number(q.id));
+    const valid = new Set(ids);
+    let cur = state.statsMatrixCols;
+    if (!(cur instanceof Set)) cur = new Set(ids);
+    const next = new Set([...cur].filter(id => valid.has(id)));
+    if (!next.size && !(cur instanceof Set && cur.size === 0 && state._statsMatrixTouched)) ids.forEach(id => next.add(id));
+    state.statsMatrixCols = next;
+    return next;
+  }
+
+  function statsMatrixTable(data) {
+    const questions = (data && data.questions) || [];
+    const responses = (data && data.responses) || [];
+    if (!questions.length) return '';
+    const selected = statsMatrixSelected(data);
+    const identityIds = statsIdentityQuestionIds(data);
+    const toggles = questions.map((q, i) => {
+      const id = Number(q.id);
+      const on = selected.has(id);
+      return `<label class="qz-mx-item" title="${at(q.text || '')}"><input type="checkbox" data-matrix-col="${id}"${on ? ' checked' : ''}><span>${i + 1}. ${esc(q.text || '')}</span></label>`;
+    }).join('');
+    const shown = questions.filter(q => selected.has(Number(q.id)));
+    const head = `<tr><th>Участник</th>${shown.map((q) => `<th title="${at(q.text || '')}"><span class="qz-mx-th">${esc(q.text || '')}</span></th>`).join('')}</tr>`;
+    const rows = responses.map(resp => {
+      const name = statsRespondentLabel(resp, data, identityIds);
+      const cells = shown.map(q => `<td>${esc(statsAnswerText(q, resp))}</td>`).join('');
+      return `<tr><td class="qz-mx-name">${esc(name)}</td>${cells}</tr>`;
+    }).join('');
+    const empty = `<tr><td colspan="${shown.length + 1}" class="qz-hint">Нет попыток</td></tr>`;
+    return `<div class="qz-panel qz-matrix-panel">
+      <div class="qz-q-head" style="margin-bottom:8px">
+        <span class="qz-q-text">Ответы участников</span>
+        <span style="flex:1"></span>
+        <button type="button" class="btn-link" data-act="matrix-all">Все столбцы</button>
+        <button type="button" class="btn-link" data-act="matrix-none">Снять все</button>
+      </div>
+      <div class="qz-hint" style="margin-bottom:8px">Отметьте вопросы, которые нужны в таблице. Строки — участники, столбцы — ответы на выбранные вопросы.</div>
+      <div class="qz-matrix-cols">${toggles}</div>
+      <div class="qz-matrix-wrap">
+        <table class="qz-table qz-matrix-table">
+          <thead>${head}</thead>
+          <tbody>${rows || empty}</tbody>
+        </table>
+      </div>
     </div>`;
   }
 
@@ -820,7 +873,8 @@
         ${table}
       </section>`;
     }).join('');
-    body.innerHTML = head + filtersHtml + blocks + (questions || '<div class="qz-empty">Вопросов нет</div>');
+    const matrix = statsMatrixTable(data);
+    body.innerHTML = head + filtersHtml + blocks + matrix + (questions || '<div class="qz-empty">Вопросов нет</div>');
     renderIcons();
   }
 
@@ -973,6 +1027,18 @@
         } else if (el.checked) set.add(oid);
         else set.delete(oid);
         updateProgress();
+        return;
+      }
+      if (el.dataset.matrixCol) {
+        const qid = Number(el.dataset.matrixCol);
+        if (!qid) return;
+        const data = state.statsData;
+        const cur = statsMatrixSelected(data);
+        state._statsMatrixTouched = true;
+        if (el.checked) cur.add(qid);
+        else cur.delete(qid);
+        state.statsMatrixCols = cur;
+        renderStats();
       }
     });
     document.addEventListener('input', e => {
@@ -1028,6 +1094,23 @@
       if (statsReset) { e.preventDefault(); statsResetFilters(); return; }
       const statsExport = e.target.closest('[data-act="stats-export"]');
       if (statsExport) { e.preventDefault(); openStatsExport(); return; }
+      const matrixAll = e.target.closest('[data-act="matrix-all"]');
+      if (matrixAll) {
+        e.preventDefault();
+        const data = state.statsData;
+        state._statsMatrixTouched = true;
+        state.statsMatrixCols = new Set(((data && data.questions) || []).map(q => Number(q.id)));
+        renderStats();
+        return;
+      }
+      const matrixNone = e.target.closest('[data-act="matrix-none"]');
+      if (matrixNone) {
+        e.preventDefault();
+        state._statsMatrixTouched = true;
+        state.statsMatrixCols = new Set();
+        renderStats();
+        return;
+      }
       const toggleResp = e.target.closest('[data-act="toggle-responses"]');
       if (toggleResp) {
         e.preventDefault();

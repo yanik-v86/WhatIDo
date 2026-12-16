@@ -78,6 +78,17 @@
     .qz-export-item { display: flex; gap: 8px; align-items: flex-start; font-size: .84rem; padding: 5px 0; cursor: pointer; }
     .qz-export-item input { margin-top: 2px; accent-color: var(--accent); }
     .qz-export-qs { max-height: 46dvh; overflow: auto; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; background: var(--bg); }
+    .qz-matrix-cols { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 10px; max-height: 180px; overflow: auto; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+    .qz-mx-item { display: inline-flex; gap: 8px; align-items: flex-start; font-size: .8rem; cursor: pointer; max-width: 100%; }
+    .qz-mx-item input { margin-top: 2px; accent-color: var(--accent); flex: 0 0 auto; }
+    .qz-mx-item span { line-height: 1.4; overflow-wrap: anywhere; }
+    .qz-matrix-wrap { overflow-x: auto; overflow-y: hidden; border: 1px solid var(--border); border-radius: 10px; }
+    .qz-matrix-table { min-width: 100%; width: max-content; margin: 0; }
+    .qz-matrix-table th, .qz-matrix-table td { white-space: nowrap; min-width: 140px; vertical-align: top; }
+    .qz-matrix-table th:first-child, .qz-matrix-table td:first-child { position: sticky; left: 0; background: var(--card); z-index: 1; min-width: 180px; max-width: 280px; white-space: normal; }
+    .qz-matrix-table th:first-child { z-index: 2; }
+    .qz-mx-name { font-weight: 600; }
+    .qz-mx-th { display: inline-block; max-width: 260px; white-space: normal; line-height: 1.35; }
     @media (max-width: 720px) { .qz-export-grid { grid-template-columns: 1fr; } }
   </style>
 </head>

@@ -19,6 +19,9 @@
     revealed: false,
     tab: params.get('tab') === 'stats' ? 'stats' : params.get('tab') === 'attempts' ? 'attempts' : 'take',
     statsFilters: { date_from: '', date_to: '', student_id: '', group_id: '', branch_id: '', module_id: '' },
+    statsData: null,
+    statsOpenQuestions: new Set(),
+    statsExport: null,
   };
 
   function at(s) {
@@ -494,7 +497,7 @@
 
   function statsResetFilters() {
     Object.keys(state.statsFilters).forEach(k => { state.statsFilters[k] = ''; });
-    renderStats();
+    loadStats();
   }
 
   function statsBlock(title, rows, nameLabel) {
@@ -514,7 +517,219 @@
     </div>`;
   }
 
-  async function renderStats() {
+  function statsQuestionKind(kind) {
+    return kind === 'single' || kind === 'multiple' || kind === 'select';
+  }
+
+  function statsIdentityQuestionIds(data) {
+    const qs = (data && data.questions) || [];
+    const ids = [];
+    for (const q of qs) {
+      if (q.kind === 'line' || q.kind === 'text') ids.push(Number(q.id));
+    }
+    return ids;
+  }
+
+  function statsRespondentLabel(resp, data, identityIds) {
+    if (resp && resp.student_name) return resp.student_name;
+    if (resp && resp.group_name) return resp.group_name;
+    const answers = (resp && resp.answers) || {};
+    for (const qid of identityIds || []) {
+      const a = answers[String(qid)] || answers[qid];
+      const t = a && String(a.text || '').trim();
+      if (t) return t;
+    }
+    if (resp && resp.anonymous) return `Аноним #${resp.n || resp.attempt_id || ''}`;
+    return `Участник #${(resp && (resp.n || resp.attempt_id)) || ''}`;
+  }
+
+  function statsAnswerText(q, resp) {
+    const a = ((resp && resp.answers) || {})[String(q.id)] || ((resp && resp.answers) || {})[q.id] || {};
+    if (statsQuestionKind(q.kind)) {
+      const ids = new Set((a.option_ids || []).map(Number));
+      const labels = (q.options || []).filter(o => ids.has(Number(o.id))).map(o => o.text || '');
+      if (labels.length) return labels.join(', ');
+      const t = String(a.text || '').trim();
+      return t || '—';
+    }
+    const t = String(a.text || '').trim();
+    return t || '—';
+  }
+
+  function statsQuestionResponsesTable(q, data) {
+    const responses = (data && data.responses) || [];
+    const identityIds = statsIdentityQuestionIds(data);
+    const rows = responses.map(resp => {
+      const name = statsRespondentLabel(resp, data, identityIds);
+      const answer = statsAnswerText(q, resp);
+      return `<tr><td>${esc(name)}</td><td>${esc(answer)}</td></tr>`;
+    }).join('');
+    const empty = '<tr><td colspan="2" class="qz-hint">Нет попыток</td></tr>';
+    return `<div class="qz-resp-wrap" data-resp-wrap="${q.id}">
+      <div class="qz-hint" style="margin:8px 0 6px">Ответы по участникам (${responses.length})</div>
+      <table class="qz-table qz-resp-table">
+        <thead><tr><th>Участник</th><th>Ответ</th></tr></thead>
+        <tbody>${rows || empty}</tbody>
+      </table>
+    </div>`;
+  }
+
+  function statsDefaultExport() {
+    const data = state.statsData;
+    const qids = ((data && data.questions) || []).map(q => Number(q.id));
+    const aids = ((data && data.responses) || []).map(r => Number(r.attempt_id));
+    return {
+      questionIds: new Set(qids),
+      attemptIds: new Set(aids),
+      cols: { participant: true, question: true, answer: true },
+      format: 'csv',
+    };
+  }
+
+  function ensureStatsExport(data) {
+    const qids = ((data && data.questions) || []).map(q => Number(q.id));
+    const aids = ((data && data.responses) || []).map(r => Number(r.attempt_id));
+    if (!state.statsExport) state.statsExport = statsDefaultExport();
+    const cur = state.statsExport;
+    const validQ = new Set(qids);
+    const nextQ = new Set([...cur.questionIds].filter(id => validQ.has(id)));
+    if (!nextQ.size) qids.forEach(id => nextQ.add(id));
+    cur.questionIds = nextQ;
+    const validA = new Set(aids);
+    const nextA = new Set([...(cur.attemptIds || [])].filter(id => validA.has(id)));
+    if (!nextA.size) aids.forEach(id => nextA.add(id));
+    cur.attemptIds = nextA;
+    if (!cur.format) cur.format = 'csv';
+    if (!cur.cols) cur.cols = { participant: true, question: true, answer: true };
+    return cur;
+  }
+
+  function openStatsExport() {
+    const data = state.statsData;
+    if (!data) { showToast('Сначала загрузите статистику', true); return; }
+    const ex = ensureStatsExport(data);
+    const identityIds = statsIdentityQuestionIds(data);
+    const qRows = (data.questions || []).map((q, i) => {
+      const checked = ex.questionIds.has(Number(q.id)) ? ' checked' : '';
+      return `<label class="qz-export-item"><input type="checkbox" data-export-q="${q.id}"${checked}><span>${i + 1}. ${esc(q.text || '')}</span></label>`;
+    }).join('');
+    const pRows = (data.responses || []).map(resp => {
+      const checked = ex.attemptIds.has(Number(resp.attempt_id)) ? ' checked' : '';
+      const name = statsRespondentLabel(resp, data, identityIds);
+      return `<label class="qz-export-item"><input type="checkbox" data-export-a="${resp.attempt_id}"${checked}><span>${esc(name)}</span></label>`;
+    }).join('');
+    const modal = document.getElementById('qzExportModal');
+    if (!modal) return;
+    modal.innerHTML = `<div class="edit-modal qz-export-modal" onclick="event.stopPropagation()">
+      <h2 style="margin:0">Экспорт статистики</h2>
+      <div class="qz-export-grid">
+        <div class="qz-export-col">
+          <div class="qz-export-title">Столбцы</div>
+          <label class="qz-export-item"><input type="checkbox" data-export-col="participant"${ex.cols.participant ? ' checked' : ''}><span>Участник</span></label>
+          <label class="qz-export-item"><input type="checkbox" data-export-col="question"${ex.cols.question ? ' checked' : ''}><span>Вопрос</span></label>
+          <label class="qz-export-item"><input type="checkbox" data-export-col="answer"${ex.cols.answer ? ' checked' : ''}><span>Ответ</span></label>
+          <div class="qz-export-title" style="margin-top:12px">Формат</div>
+          <label class="qz-export-item"><input type="radio" name="qzExportFmt" value="csv"${ex.format !== 'html' ? ' checked' : ''}><span>CSV (Excel)</span></label>
+          <label class="qz-export-item"><input type="radio" name="qzExportFmt" value="html"${ex.format === 'html' ? ' checked' : ''}><span>HTML (таблица)</span></label>
+          <div class="qz-hint" style="margin-top:12px">Экспортируются данные из текущей статистики${Object.values(state.statsFilters || {}).some(v => v) ? ' (с учётом фильтров)' : ''}.</div>
+        </div>
+        <div class="qz-export-col">
+          <div class="qz-export-title-row"><span class="qz-export-title">Строки: вопросы</span>
+            <span><button type="button" class="btn-link" data-act="export-q-all">Все</button> · <button type="button" class="btn-link" data-act="export-q-none">Ни одного</button></span>
+          </div>
+          <div class="qz-export-qs" style="max-height:24dvh">${qRows || '<div class="qz-hint">Вопросов нет</div>'}</div>
+          <div class="qz-export-title-row" style="margin-top:12px"><span class="qz-export-title">Строки: участники</span>
+            <span><button type="button" class="btn-link" data-act="export-a-all">Все</button> · <button type="button" class="btn-link" data-act="export-a-none">Ни одного</button></span>
+          </div>
+          <div class="qz-export-qs" style="max-height:24dvh">${pRows || '<div class="qz-hint">Участников нет</div>'}</div>
+        </div>
+      </div>
+      <div class="qz-actions" style="justify-content:flex-end;margin-top:14px">
+        <button type="button" class="btn-primary ghost" data-act="export-cancel">Отмена</button>
+        <button type="button" class="btn-primary" data-act="export-run">Скачать</button>
+      </div>
+    </div>`;
+    modal.classList.add('open');
+  }
+
+  function closeStatsExport() {
+    const modal = document.getElementById('qzExportModal');
+    if (modal) modal.classList.remove('open');
+  }
+
+  function readStatsExportForm() {
+    const modal = document.getElementById('qzExportModal');
+    if (!modal) return null;
+    const qids = new Set([...modal.querySelectorAll('[data-export-q]')].filter(i => i.checked).map(i => Number(i.dataset.exportQ)));
+    const aids = new Set([...modal.querySelectorAll('[data-export-a]')].filter(i => i.checked).map(i => Number(i.dataset.exportA)));
+    const cols = {
+      participant: !!modal.querySelector('[data-export-col="participant"]')?.checked,
+      question: !!modal.querySelector('[data-export-col="question"]')?.checked,
+      answer: !!modal.querySelector('[data-export-col="answer"]')?.checked,
+    };
+    const format = modal.querySelector('input[name="qzExportFmt"]:checked')?.value || 'csv';
+    return { questionIds: qids, attemptIds: aids, cols, format };
+  }
+
+  function downloadBlob(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function csvCell(v) {
+    return `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+  }
+
+  function runStatsExport() {
+    const data = state.statsData;
+    if (!data) { showToast('Нет данных для экспорта', true); return; }
+    const ex = readStatsExportForm();
+    if (!ex) return;
+    if (!ex.cols.participant && !ex.cols.question && !ex.cols.answer) { showToast('Выберите хотя бы один столбец', true); return; }
+    const questions = (data.questions || []).filter(q => ex.questionIds.has(Number(q.id)));
+    if (!questions.length) { showToast('Выберите хотя бы один вопрос', true); return; }
+    const responses = (data.responses || []).filter(r => ex.attemptIds.has(Number(r.attempt_id)));
+    if (!responses.length) { showToast('Выберите хотя бы одного участника', true); return; }
+    state.statsExport = ex;
+    const identityIds = statsIdentityQuestionIds(data);
+    const header = [];
+    if (ex.cols.participant) header.push('Участник');
+    if (ex.cols.question) header.push('Вопрос');
+    if (ex.cols.answer) header.push('Ответ');
+    const rows = [];
+    for (const resp of responses) {
+      const participant = statsRespondentLabel(resp, data, identityIds);
+      for (const q of questions) {
+        const row = [];
+        if (ex.cols.participant) row.push(participant);
+        if (ex.cols.question) row.push(q.text || '');
+        if (ex.cols.answer) row.push(statsAnswerText(q, resp));
+        rows.push(row);
+      }
+    }
+    if (!rows.length) { showToast('Нет данных для экспорта', true); return; }
+    const stamp = fmtDateOnlyIso(todayIso()) || todayIso();
+    const base = `quiz_${quizId}_stats_${stamp}`;
+    if (ex.format === 'html') {
+      const thead = `<tr>${header.map(h => `<th>${esc(h)}</th>`).join('')}</tr>`;
+      const tbody = rows.map(r => `<tr>${r.map(c => `<td>${esc(String(c))}</td>`).join('')}</tr>`).join('');
+      const html = `<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8"><title>${esc(state.quiz?.title || 'Статистика')}</title>
+<style>body{font-family:Arial,sans-serif;padding:20px;color:#111}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:8px 10px;text-align:left;vertical-align:top}th{background:#f3f4f6}</style></head>
+<body><h2>${esc(state.quiz?.title || 'Статистика теста')}</h2><table><thead>${thead}</thead><tbody>${tbody}</tbody></table></body></html>`;
+      downloadBlob(new Blob([html], { type: 'text/html;charset=utf-8' }), base + '.html');
+    } else {
+      const csv = [header, ...rows].map(r => r.map(csvCell).join(';')).join('\n');
+      downloadBlob(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }), base + '.csv');
+    }
+    closeStatsExport();
+    showToast('Файл выгружен');
+  }
+
+  async function loadStats() {
     const body = document.getElementById('qzBody');
     body.innerHTML = '<div class="qz-panel"><p class="qz-hint" style="margin:0">Загрузка...</p></div>';
     try {
@@ -526,74 +741,93 @@
       const res = await fetch(API + '/api/quizzes/' + quizId + '/stats' + (qs.toString() ? '?' + qs.toString() : ''), { headers: hdr() });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Не удалось загрузить статистику');
-      const t = data.totals || {};
-      const isTest = state.quiz.kind === 'test';
-      const totalAttempts = Number(t.attempts || 0);
-      const allAttempts = Number(data.all_attempts || 0);
-      const filtered = Object.keys(f).some(k => f[k]);
-      const stats = [
-        `<span>Попыток: <b>${totalAttempts}</b>${filtered ? ` из <b>${allAttempts}</b>` : ''}</span>`,
-        `<span>Участников: <b>${Number(t.users || 0)}</b></span>`,
-      ];
-      if (Number(t.anonymous || 0) > 0) stats.push(`<span>Анонимных: <b>${Number(t.anonymous)}</b></span>`);
-      if (isTest) {
-        stats.push(`<span>Средний результат: <b>${Number(t.avg_percent || 0).toFixed(1)}%</b></span>`);
-        stats.push(`<span>Сдали: <b>${Number(t.passed || 0)}</b> (${Number(t.pass_rate || 0).toFixed(1)}%)</span>`);
-      }
-      const available = data.available || {};
-      const filtersHtml = `<div class="qz-panel">
-        <div class="qz-filter-row">
-          <label class="qz-filter"><span>С даты</span><input type="date" data-stat-filter="date_from" value="${at(f.date_from)}"></label>
-          <label class="qz-filter"><span>По дату</span><input type="date" data-stat-filter="date_to" value="${at(f.date_to)}"></label>
-          ${statsFilterSelect('group_id', 'Группа', available.groups)}
-          ${statsFilterSelect('student_id', 'Ученик', available.students)}
-          ${statsFilterSelect('branch_id', 'Филиал', available.branches)}
-          ${statsFilterSelect('module_id', 'Тема модуля', available.modules)}
-          ${filtered ? '<button type="button" class="btn-link" data-act="stats-reset">Сбросить</button>' : ''}
-        </div>
-        <div class="qz-hint" style="margin-top:8px">Разрезы строятся по ответам на системные поля «Ученик», «Группа», «Филиал», «Тема модуля» и по дате завершения попытки.</div>
-      </div>`;
-      const head = `<div class="qz-panel"><div class="qz-sub" style="margin:0">${stats.join('')}</div></div>`;
-      const dates = (data.dates || []).map(d => ({ ...d, name: fmtDateOnlyIso(d.date) }));
-      const blocks = [
-        statsBlock('По дням', dates, 'Дата'),
-        statsBlock('По группам', data.groups || [], 'Группа'),
-        statsBlock('По ученикам', data.students || [], 'Ученик'),
-        statsBlock('По филиалам', data.branches || [], 'Филиал'),
-        statsBlock('По темам модулей', data.modules || [], 'Тема'),
-      ].join('');
-      const questions = (data.questions || []).map((q, i) => {
-        const answered = Number(q.answered || 0);
-        const denom = answered || totalAttempts;
-        const opts = (q.options || []).map(o => {
-          const share = denom ? (o.count / denom) * 100 : 0;
-          return `<div style="margin-top:8px">
-            <div class="qz-stat-row"><span>${esc(o.text)}${o.is_correct ? ' <span class="qz-check ok">✓</span>' : ''}</span><span>${o.count} · ${share.toFixed(0)}%</span></div>
-            <div class="qz-bar${o.is_correct ? ' ok' : ''}"><span style="width:${Math.max(0, Math.min(100, share))}%"></span></div>
-          </div>`;
-        }).join('');
-        const texts = (q.texts || []).length
-          ? `<div class="qz-hint" style="margin-top:8px">Текстовые ответы (${q.texts.length}): ${q.texts.slice(0, 20).map(x => `«${esc(x)}»`).join(', ')}${q.texts.length > 20 ? ' …' : ''}</div>`
-          : '';
-        const meta = [`Ответов: ${answered}`];
-        if (q.correct != null) meta.push(`Верно: ${q.correct}`);
-        return `<section class="qz-q">
-          <div class="qz-q-head"><span class="qz-q-num">${i + 1}</span><span class="qz-q-text">${esc(q.text)}</span>
-            <span style="flex:1"></span><span class="qz-hint">${meta.join(' · ')}</span></div>
-          ${opts}${texts}
-        </section>`;
-      }).join('');
-      body.innerHTML = head + filtersHtml + blocks + (questions || '<div class="qz-empty">Вопросов нет</div>');
-      renderIcons();
+      state.statsData = data;
+      renderStats();
     } catch (e) {
       body.innerHTML = `<div class="qz-error">${esc(e.message)}</div>`;
     }
   }
 
+  function renderStats() {
+    const data = state.statsData;
+    if (!data) { loadStats(); return; }
+    const body = document.getElementById('qzBody');
+    const f = state.statsFilters;
+    const t = data.totals || {};
+    const isTest = state.quiz.kind === 'test';
+    const totalAttempts = Number(t.attempts || 0);
+    const allAttempts = Number(data.all_attempts || 0);
+    const filtered = Object.keys(f).some(k => f[k]);
+    const stats = [
+      `<span>Попыток: <b>${totalAttempts}</b>${filtered ? ` из <b>${allAttempts}</b>` : ''}</span>`,
+      `<span>Участников: <b>${Number(t.users || 0)}</b></span>`,
+    ];
+    if (Number(t.anonymous || 0) > 0) stats.push(`<span>Анонимных: <b>${Number(t.anonymous)}</b></span>`);
+    if (isTest) {
+      stats.push(`<span>Средний результат: <b>${Number(t.avg_percent || 0).toFixed(1)}%</b></span>`);
+      stats.push(`<span>Сдали: <b>${Number(t.passed || 0)}</b> (${Number(t.pass_rate || 0).toFixed(1)}%)</span>`);
+    }
+    const available = data.available || {};
+    const filtersHtml = `<div class="qz-panel">
+      <div class="qz-filter-row">
+        <label class="qz-filter"><span>С даты</span><input type="date" data-stat-filter="date_from" value="${at(f.date_from)}"></label>
+        <label class="qz-filter"><span>По дату</span><input type="date" data-stat-filter="date_to" value="${at(f.date_to)}"></label>
+        ${statsFilterSelect('group_id', 'Группа', available.groups)}
+        ${statsFilterSelect('student_id', 'Ученик', available.students)}
+        ${statsFilterSelect('branch_id', 'Филиал', available.branches)}
+        ${statsFilterSelect('module_id', 'Тема модуля', available.modules)}
+        ${filtered ? '<button type="button" class="btn-link" data-act="stats-reset">Сбросить</button>' : ''}
+        <span style="flex:1"></span>
+        <button type="button" class="btn-primary ghost" data-act="stats-export">Экспорт</button>
+      </div>
+      <div class="qz-hint" style="margin-top:8px">Разрезы строятся по ответам на системные поля «Ученик», «Группа», «Филиал», «Тема модуля» и по дате завершения попытки.</div>
+    </div>`;
+    const head = `<div class="qz-panel"><div class="qz-sub" style="margin:0">${stats.join('')}</div></div>`;
+    const dates = (data.dates || []).map(d => ({ ...d, name: fmtDateOnlyIso(d.date) }));
+    const blocks = [
+      statsBlock('По дням', dates, 'Дата'),
+      statsBlock('По группам', data.groups || [], 'Группа'),
+      statsBlock('По ученикам', data.students || [], 'Ученик'),
+      statsBlock('По филиалам', data.branches || [], 'Филиал'),
+      statsBlock('По темам модулей', data.modules || [], 'Тема'),
+    ].join('');
+    const questions = (data.questions || []).map((q, i) => {
+      const answered = Number(q.answered || 0);
+      const denom = answered || totalAttempts;
+      const opts = (q.options || []).map(o => {
+        const share = denom ? (o.count / denom) * 100 : 0;
+        return `<div style="margin-top:8px">
+          <div class="qz-stat-row"><span>${esc(o.text)}${o.is_correct ? ' <span class="qz-check ok">✓</span>' : ''}</span><span>${o.count} · ${share.toFixed(0)}%</span></div>
+          <div class="qz-bar${o.is_correct ? ' ok' : ''}"><span style="width:${Math.max(0, Math.min(100, share))}%"></span></div>
+        </div>`;
+      }).join('');
+      const texts = (q.texts || []).length
+        ? `<div class="qz-hint" style="margin-top:8px">Текстовые ответы (${q.texts.length}): ${q.texts.slice(0, 20).map(x => `«${esc(x)}»`).join(', ')}${q.texts.length > 20 ? ' …' : ''}</div>`
+        : '';
+      const meta = [`Ответов: ${answered}`];
+      if (q.correct != null) meta.push(`Верно: ${q.correct}`);
+      const canTable = statsQuestionKind(q.kind);
+      const open = state.statsOpenQuestions.has(Number(q.id));
+      const toggle = canTable
+        ? `<button type="button" class="btn-link qz-resp-toggle" data-act="toggle-responses" data-qid="${q.id}" aria-expanded="${open ? 'true' : 'false'}">${open ? 'Скрыть ответы' : 'Ответы по участникам'}</button>`
+        : '';
+      const table = canTable && open ? statsQuestionResponsesTable(q, data) : '';
+      return `<section class="qz-q">
+        <div class="qz-q-head"><span class="qz-q-num">${i + 1}</span><span class="qz-q-text">${esc(q.text)}</span>
+          <span style="flex:1"></span><span class="qz-hint">${meta.join(' · ')}</span></div>
+        ${opts}${texts}
+        ${toggle ? `<div class="qz-resp-actions">${toggle}</div>` : ''}
+        ${table}
+      </section>`;
+    }).join('');
+    body.innerHTML = head + filtersHtml + blocks + (questions || '<div class="qz-empty">Вопросов нет</div>');
+    renderIcons();
+  }
+
   function renderTab() {
     renderTabs();
     if (state.tab === 'attempts') { renderAttempts(); return; }
-    if (state.tab === 'stats') { renderStats(); return; }
+    if (state.tab === 'stats') { loadStats(); return; }
     if (state.attemptDetail) { renderAttemptDetail(); return; }
     if (state.result) { renderResult(); return; }
     renderTake();
@@ -756,6 +990,7 @@
       }
     });
     document.addEventListener('click', e => {
+    if (e.target && e.target.id === 'qzExportModal') { closeStatsExport(); return; }
       const sug = e.target.closest('[data-sug-id]');
       if (sug) {
         e.preventDefault();
@@ -791,6 +1026,51 @@
       if (open) { e.preventDefault(); openAttempt(open.dataset.attempt); return; }
       const statsReset = e.target.closest('[data-act="stats-reset"]');
       if (statsReset) { e.preventDefault(); statsResetFilters(); return; }
+      const statsExport = e.target.closest('[data-act="stats-export"]');
+      if (statsExport) { e.preventDefault(); openStatsExport(); return; }
+      const toggleResp = e.target.closest('[data-act="toggle-responses"]');
+      if (toggleResp) {
+        e.preventDefault();
+        const qid = Number(toggleResp.dataset.qid);
+        if (qid) {
+          if (state.statsOpenQuestions.has(qid)) state.statsOpenQuestions.delete(qid);
+          else state.statsOpenQuestions.add(qid);
+          renderStats();
+        }
+        return;
+      }
+      const exportCancel = e.target.closest('[data-act="export-cancel"]');
+      if (exportCancel) { e.preventDefault(); closeStatsExport(); return; }
+      const exportRun = e.target.closest('[data-act="export-run"]');
+      if (exportRun) { e.preventDefault(); runStatsExport(); return; }
+      const exportAll = e.target.closest('[data-act="export-q-all"]');
+      if (exportAll) {
+        e.preventDefault();
+        const modal = document.getElementById('qzExportModal');
+        if (modal) modal.querySelectorAll('[data-export-q]').forEach(i => { i.checked = true; });
+        return;
+      }
+      const exportNone = e.target.closest('[data-act="export-q-none"]');
+      if (exportNone) {
+        e.preventDefault();
+        const modal = document.getElementById('qzExportModal');
+        if (modal) modal.querySelectorAll('[data-export-q]').forEach(i => { i.checked = false; });
+        return;
+      }
+      const exportAAll = e.target.closest('[data-act="export-a-all"]');
+      if (exportAAll) {
+        e.preventDefault();
+        const modal = document.getElementById('qzExportModal');
+        if (modal) modal.querySelectorAll('[data-export-a]').forEach(i => { i.checked = true; });
+        return;
+      }
+      const exportANone = e.target.closest('[data-act="export-a-none"]');
+      if (exportANone) {
+        e.preventDefault();
+        const modal = document.getElementById('qzExportModal');
+        if (modal) modal.querySelectorAll('[data-export-a]').forEach(i => { i.checked = false; });
+        return;
+      }
       const tab = e.target.closest('.qz-tab');
       if (tab) {
         state.tab = tab.dataset.tab;
@@ -802,7 +1082,7 @@
       const el = e.target.closest('[data-stat-filter]');
       if (!el) return;
       state.statsFilters[el.dataset.statFilter] = el.value || '';
-      renderStats();
+      loadStats();
     });
     window.addEventListener('beforeunload', e => {
       if (!state.attempt || state.result) return;

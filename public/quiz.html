@@ -66,6 +66,19 @@
     .qz-filter-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
     .qz-filter { display: flex; flex-direction: column; gap: 4px; font-size: .76rem; color: var(--muted); }
     .qz-filter select, .qz-filter input { height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); font-size: .84rem; min-width: 150px; }
+    .qz-resp-actions { margin-top: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .qz-resp-toggle { font-size: .8rem; padding: 0; }
+    .qz-resp-wrap { margin-top: 6px; overflow-x: auto; }
+    .qz-resp-table th, .qz-resp-table td { vertical-align: top; }
+    .qz-export-modal { max-width: 860px; width: min(96vw, 860px); max-height: 88dvh; overflow-y: auto; gap: 12px; }
+    .qz-export-grid { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 16px; align-items: start; }
+    .qz-export-col { min-width: 0; }
+    .qz-export-title { font-size: .76rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 8px; }
+    .qz-export-title-row { display: flex; justify-content: space-between; gap: 10px; align-items: center; margin-bottom: 8px; }
+    .qz-export-item { display: flex; gap: 8px; align-items: flex-start; font-size: .84rem; padding: 5px 0; cursor: pointer; }
+    .qz-export-item input { margin-top: 2px; accent-color: var(--accent); }
+    .qz-export-qs { max-height: 46dvh; overflow: auto; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; background: var(--bg); }
+    @media (max-width: 720px) { .qz-export-grid { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body data-page="quizzes">
@@ -86,6 +99,7 @@
   </div>
 
   <div class="modal-overlay" id="imgModal"><img id="imgModalSrc" alt=""></div>
+  <div class="modal-overlay" id="qzExportModal"></div>
   <div class="toast" id="toast"></div>
 
   <script src="vendor/lucide.min.js"></script>

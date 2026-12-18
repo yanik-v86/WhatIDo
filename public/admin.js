@@ -931,8 +931,7 @@ function ensureLessonModal() {
                 <button type="button" class="btn-primary ghost lesson-attach-btn" id="lessonAttachFileBtn"><i data-lucide="paperclip"></i>Файл</button>
                 <button type="button" class="btn-primary ghost lesson-attach-btn" id="lessonAttachLinkBtn"><i data-lucide="link"></i>Ссылка</button>
                 <span class="hint lesson-attach-tip">Можно вставить файл или картинку из буфера (Ctrl+V)</span>
-                <input type="file" id="lessonAttachInput" multiple hidden
-                  accept=".jpg,.jpeg,.png,.gif,.webp,.bmp,.avif,.heic,.heif,.jfif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.rtf,.zip,.rar,.7z,.tar,.gz,.cs,.py,.css,.js">
+                <input type="file" id="lessonAttachInput" multiple hidden>
               </div>
               <div class="lesson-attach-linkform" id="lessonAttachLinkForm" hidden>
                 <input type="url" id="lessonAttachLinkUrl" class="settings-input" placeholder="https://…" maxlength="1000">

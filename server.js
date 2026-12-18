@@ -70,7 +70,6 @@ const { lessonReportWriteBlocked, findCurrentLessonTopic } = require('./lib/less
 const {
   LESSON_ATTACH_MAX_FILES,
   LESSON_ATTACH_TOTAL_MAX,
-  LESSON_ATTACH_ALLOWED_EXT,
   LESSON_ATTACH_VIEW_MAX,
   attachmentViewable,
   decodeAttachmentText,
@@ -9853,8 +9852,6 @@ const LESSON_AI_DEFAULT_PROMPT = [
 
 function lessonAttachFilter(req, file, cb) {
   file.originalname = fixFilename(file.originalname);
-  const ext = path.extname(file.originalname).toLowerCase();
-  if (!LESSON_ATTACH_ALLOWED_EXT.has(ext)) return cb(new Error('Not allowed extension'));
   cb(null, true);
 }
 
@@ -10123,7 +10120,6 @@ app.post('/api/lesson-reports/:id/attachments', requireAuth, async (req, res) =>
       cleanupLessonUploads(files);
       const msg = uploadErr.code === 'LIMIT_FILE_SIZE' ? 'Файл слишком большой'
         : (uploadErr.code === 'LIMIT_FILE_COUNT' || uploadErr.code === 'LIMIT_UNEXPECTED_FILE') ? `Можно прикрепить не больше ${LESSON_ATTACH_MAX_FILES} файлов`
-        : uploadErr.message === 'Not allowed extension' ? 'Недопустимый тип файла'
         : 'Не удалось загрузить файл';
       return res.status(400).json({ error: msg });
     }

@@ -1,6 +1,7 @@
 (function () {
   const SYSTEM_KINDS = ['student', 'group', 'branch', 'module'];
   const FREE_KINDS = ['line', 'text', 'number', 'date', ...SYSTEM_KINDS];
+  const PAIR_KINDS = ['matching'];
   const SYSTEM_LABELS = { student: 'ученика', group: 'группы', branch: 'филиала', module: 'темы модуля' };
   const params = new URLSearchParams(location.search);
   const quizId = parseInt(params.get('id'), 10);
@@ -11,6 +12,7 @@
     attempt: null,
     selection: new Map(),
     texts: new Map(),
+    pairs: new Map(),
     systemIds: new Map(),
     sugTimers: new Map(),
     timer: null,
@@ -212,6 +214,70 @@
     return FREE_KINDS.includes(kind);
   }
 
+  function isPair(kind) {
+    return PAIR_KINDS.includes(kind);
+  }
+
+  function rowOrderFor(q, doShuffle) {
+    const count = (q.pairs || []).length;
+    const order = Array.from({ length: count }, (_, i) => i);
+    return doShuffle && !q.no_shuffle ? shuffle(order) : order;
+  }
+
+  function pairAnswered(q) {
+    const pairs = q.pairs || [];
+    if (!pairs.length) return false;
+    const picked = state.pairs.get(q.id) || new Map();
+    for (let i = 0; i < pairs.length; i++) {
+      if (picked.get(i) == null) return false;
+    }
+    return true;
+  }
+
+  function pairAnswerHtml(q) {
+    const pairs = q.pairs || [];
+    const opts = q.options || [];
+    const order = Array.isArray(q.row_order) && q.row_order.length === pairs.length
+      ? q.row_order
+      : pairs.map((_, i) => i);
+    const picked = state.pairs.get(q.id) || new Map();
+    const rows = order.map(idx => {
+      const pair = pairs[idx] || {};
+      const selected = picked.get(idx);
+      const optionsHtml = opts.map(o => `<option value="${o.id}"${Number(selected) === Number(o.id) ? ' selected' : ''}>${esc(o.text)}</option>`).join('');
+      return `<div class="qz-pair-row">
+        <div class="qz-pair-label">${esc(pair.text || '')}</div>
+        <select class="settings-input qz-pair-select" data-q="${q.id}" data-row-index="${idx}">
+          <option value="">—</option>
+          ${optionsHtml}
+        </select>
+      </div>`;
+    }).join('');
+    return `<div class="qz-pairs">${rows}</div>`;
+  }
+
+  function pairRowsHtml(rows) {
+    const body = rows.map(row => {
+      const mark = row.is_correct === null || row.is_correct === undefined
+        ? ''
+        : row.is_correct
+          ? '<span class="qz-check ok">верно</span>'
+          : '<span class="qz-check bad">неверно</span>';
+      const correct = row.is_correct === false && row.correct_text
+        ? `<div class="qz-hint">Верно: ${esc(row.correct_text)}</div>`
+        : '';
+      const picked = row.option_id == null
+        ? '<span class="qz-hint">Без ответа</span>'
+        : esc(row.option_text || '—');
+      return `<tr>
+        <td>${esc(row.text || '')}</td>
+        <td>${picked}${correct}</td>
+        <td>${mark}</td>
+      </tr>`;
+    }).join('');
+    return `<table class="qz-table qz-pairs-table"><tbody>${body}</tbody></table>`;
+  }
+
   function isQuizMode() {
     return !!(state.quiz && state.quiz.kind === 'quiz');
   }
@@ -281,6 +347,8 @@
     let body;
     if (isFree(q.kind)) {
       body = freeAnswerHtml(q);
+    } else if (isPair(q.kind)) {
+      body = pairAnswerHtml(q);
     } else if (q.kind === 'select') {
       body = `<select class="settings-input qz-answer" data-q="${q.id}">
         <option value="">— выберите —</option>
@@ -314,6 +382,7 @@
   function questionAnswered(q) {
     if (!q) return false;
     if (isFree(q.kind)) return !!String(state.texts.get(q.id) || '').trim();
+    if (isPair(q.kind)) return pairAnswered(q);
     return !!(state.selection.get(q.id) || new Set()).size;
   }
 
@@ -409,6 +478,8 @@
     for (const q of state.questions) {
       if (isFree(q.kind)) {
         if (String(state.texts.get(q.id) || '').trim()) done++;
+      } else if (isPair(q.kind)) {
+        if (pairAnswered(q)) done++;
       } else if ((state.selection.get(q.id) || new Set()).size) {
         done++;
       }
@@ -474,17 +545,20 @@
           ? '<span class="qz-check ok">верно</span>'
           : '<span class="qz-check bad">неверно</span>';
         const local = state.questions.find(q => Number(q.id) === Number(r.question_id));
-        const picked = (r.option_ids || [])
+        const hasRows = Array.isArray(r.rows) && r.rows.length;
+        const picked = hasRows ? [] : (r.option_ids || [])
           .map(id => (local && local.options || []).find(o => Number(o.id) === Number(id)))
           .filter(Boolean)
           .map(o => o.text);
         const pickedHtml = picked.length ? `<div class="qz-hint">Ответ: ${esc(picked.join(', '))}</div>` : '';
+        const rowsHtml = hasRows ? pairRowsHtml(r.rows) : '';
         return `<section class="qz-q">
           <div class="qz-q-head"><span class="qz-q-num">${i + 1}</span><span class="qz-q-text">${esc(r.text || '')}</span>
             <span style="flex:1"></span>${mark}
             ${state.quiz.kind === 'test' && r.max_score ? `<span class="qz-hint">${Number(r.score).toFixed(2)} / ${Number(r.max_score).toFixed(2)}</span>` : ''}
           </div>
           ${pickedHtml}
+          ${rowsHtml}
           ${r.text_answer ? `<div class="qz-hint">Ответ: ${esc(r.text_answer)}</div>` : ''}
         </section>`;
       }).join('');
@@ -511,14 +585,16 @@
     </div>`;
     const rows = (data.answers || []).map((row, i) => {
       const q = row.question;
+      const hasRows = Array.isArray(row.rows) && row.rows.length;
       const selected = new Set((row.option_ids || []).map(Number));
-      const opts = q && q.options
+      const opts = !hasRows && q && q.options
         ? q.options.map(o => {
           const okClass = data.revealed ? (o.is_correct ? ' ok' : selected.has(Number(o.id)) ? ' bad' : '') : (selected.has(Number(o.id)) ? ' ok' : '');
           const tag = data.revealed && o.is_correct ? ' ✓' : '';
           return `<div class="qz-opt${okClass}"><span class="qz-opt-text">${esc(o.text)}${tag}</span>${data.revealed && o.weight ? `<span class="qz-opt-weight">балл ${o.weight}</span>` : ''}</div>`;
         }).join('')
         : '';
+      const rowsHtml = hasRows ? pairRowsHtml(row.rows) : '';
       return `<section class="qz-q">
         <div class="qz-q-head"><span class="qz-q-num">${i + 1}</span><span class="qz-q-text">${esc(row.question_text || '')}</span>
           <span style="flex:1"></span>
@@ -527,6 +603,7 @@
         </div>
         ${row.text_answer ? `<div class="qz-hint">Ответ: ${esc(row.text_answer)}</div>` : ''}
         ${opts}
+        ${rowsHtml}
       </section>`;
     }).join('');
     body.innerHTML = head + (rows || '<div class="qz-panel"><p class="qz-hint" style="margin:0">Ответов нет.</p></div>')
@@ -596,7 +673,7 @@
   }
 
   function statsQuestionKind(kind) {
-    return kind === 'single' || kind === 'multiple' || kind === 'select';
+    return kind === 'single' || kind === 'multiple' || kind === 'select' || isPair(kind);
   }
 
   function statsIdentityQuestionIds(data) {
@@ -977,6 +1054,7 @@
       }
       state.selection = new Map();
       state.texts = new Map();
+      state.pairs = new Map();
       state.systemIds = new Map();
       state.sugTimers = new Map();
       state.result = null;
@@ -1007,7 +1085,9 @@
         if (!q || q.required === false) continue;
         const answered = isFree(q.kind)
           ? !!String(state.texts.get(q.id) || '').trim()
-          : !!(state.selection.get(q.id) || new Set()).size;
+          : isPair(q.kind)
+            ? pairAnswered(q)
+            : !!(state.selection.get(q.id) || new Set()).size;
         if (!answered) {
           if (isQuizMode()) { state.qIndex = i; renderTake(); }
           showToast(`Вопрос ${i + 1}: ответ обязателен`, true);
@@ -1029,12 +1109,19 @@
     }
     const btn = document.querySelector('[data-act="submit"]') || document.querySelector('[data-act="finish"]');
     if (btn) btn.disabled = true;
-    const answers = state.questions.map(q => ({
-      question_id: q.id,
-      option_ids: isFree(q.kind) ? [] : [...(state.selection.get(q.id) || new Set())],
-      text: isFree(q.kind) ? (state.texts.get(q.id) || '') : '',
-      answer_id: isSystemKind(q.kind) ? (state.systemIds.get(q.id) || null) : null,
-    }));
+    const answers = state.questions.map(q => {
+      if (isPair(q.kind)) {
+        const picked = state.pairs.get(q.id) || new Map();
+        const rows = (q.pairs || []).map((_, i) => ({ index: i, option_id: picked.get(i) || null }));
+        return { question_id: q.id, option_ids: [], text: '', answer_id: null, rows };
+      }
+      return {
+        question_id: q.id,
+        option_ids: isFree(q.kind) ? [] : [...(state.selection.get(q.id) || new Set())],
+        text: isFree(q.kind) ? (state.texts.get(q.id) || '') : '',
+        answer_id: isSystemKind(q.kind) ? (state.systemIds.get(q.id) || null) : null,
+      };
+    });
     try {
       const res = await fetch(API + '/api/quizzes/' + quizId + '/attempts/' + state.attempt.id, {
         method: 'PUT',
@@ -1075,6 +1162,7 @@
       state.attemptDetail = null;
       state.selection = new Map();
       state.texts = new Map();
+      state.pairs = new Map();
       state.systemIds = new Map();
       state.sugTimers = new Map();
       renderTake();
@@ -1099,6 +1187,17 @@
   function bind() {
     document.addEventListener('change', e => {
       const el = e.target;
+      if (el.dataset.q && el.dataset.rowIndex != null) {
+        const qid = Number(el.dataset.q);
+        const idx = Number(el.dataset.rowIndex);
+        const oid = Number(el.value);
+        let picked = state.pairs.get(qid);
+        if (!picked) { picked = new Map(); state.pairs.set(qid, picked); }
+        if (oid) picked.set(idx, oid);
+        else picked.delete(idx);
+        updateProgress();
+        return;
+      }
       if (el.tagName === 'SELECT' && el.dataset.q) {
         const qid = Number(el.dataset.q);
         const oid = Number(el.value);
@@ -1307,12 +1406,16 @@
     if (state.quiz.shuffle_options) {
       state.questions = state.questions.map(q => ({ ...q, options: shuffle(q.options || []) }));
     }
+    state.questions = state.questions.map(q => isPair(q.kind)
+      ? { ...q, row_order: rowOrderFor(q, state.quiz.shuffle_questions && !prevAttempt) }
+      : q);
     if (!keepResult) {
       state.attempt = data.current_attempt || null;
       state.result = null;
       state.revealed = false;
       state.selection = new Map();
       state.texts = new Map();
+      state.pairs = new Map();
       state.systemIds = new Map();
       state.sugTimers = new Map();
     } else {

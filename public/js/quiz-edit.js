@@ -8,6 +8,7 @@
   const SYSTEM_KINDS = ['student', 'group', 'branch', 'module'];
   const FREE_KINDS = ['line', 'text', 'number', 'date', ...SYSTEM_KINDS];
   const OPTION_KINDS = ['single', 'multiple', 'select'];
+  const PAIR_KINDS = ['matching'];
 
   function isFree(kind) {
     return FREE_KINDS.includes(kind);
@@ -21,12 +22,16 @@
     return OPTION_KINDS.includes(kind);
   }
 
+  function isPair(kind) {
+    return PAIR_KINDS.includes(kind);
+  }
+
   function isQuiz() {
     return !!(state.quiz && state.quiz.kind === 'quiz');
   }
 
   function normalizeKind(kind) {
-    return isFree(kind) || isOptionKind(kind) ? kind : 'single';
+    return isFree(kind) || isOptionKind(kind) || isPair(kind) ? kind : 'single';
   }
 
   function at(s) {
@@ -45,7 +50,29 @@
     if (!state.quiz || state.quiz.kind !== 'test') return 0;
     if (isSystemKind(q.kind)) return 0;
     if (isFree(q.kind)) return round2(Math.max(0, Number(q.weight) || 0));
+    if (isPair(q.kind)) {
+      return round2((q.pairs || []).reduce((sum, p) => {
+        const o = Number.isInteger(p.correct_index) ? q.options[p.correct_index] : null;
+        return sum + (o ? Math.max(0, Number(o.weight) || 0) : 0);
+      }, 0));
+    }
     return round2((q.options || []).reduce((sum, o) => sum + (o.is_correct ? Math.max(0, Number(o.weight) || 0) : 0), 0));
+  }
+
+  function shiftPairIndexes(q, from, to) {
+    if (!isPair(q.kind) || !Array.isArray(q.pairs)) return;
+    q.pairs.forEach(p => {
+      const ci = p.correct_index;
+      if (ci == null) return;
+      if (to == null) {
+        if (ci === from) p.correct_index = null;
+        else if (ci > from) p.correct_index = ci - 1;
+        return;
+      }
+      if (ci === from) p.correct_index = to;
+      else if (from < to && ci > from && ci <= to) p.correct_index = ci - 1;
+      else if (from > to && ci >= to && ci < from) p.correct_index = ci + 1;
+    });
   }
 
   function updatePoints() {
@@ -118,21 +145,9 @@
       cover_path: quiz.cover_path || null,
     };
     state.assets = Array.isArray(data.quiz_assets) ? data.quiz_assets.slice() : [];
-    state.questions = (data.questions || []).map(q => ({
-      id: q.id,
-      kind: normalizeKind(q.kind),
-      text: q.text || '',
-      description: q.description || '',
-      weight: q.weight == null ? 0 : Number(q.weight),
-      partial_credit: q.partial_credit === true,
-      required: q.required !== false,
-      min_length: Number(q.min_length) || 0,
-      options_inline: q.options_inline === true,
-      no_shuffle: q.no_shuffle === true,
-      text_match: q.text_match === 'contains' ? 'contains' : 'exact',
-      accepted_answers: Array.isArray(q.accepted_answers) ? q.accepted_answers.slice() : [],
-      assets: Array.isArray(q.assets) ? q.assets.slice() : [],
-      options: (q.options || []).map(o => ({
+    state.questions = (data.questions || []).map(q => {
+      const kind = normalizeKind(q.kind);
+      const options = (q.options || []).map(o => ({
         id: o.id,
         text: o.text || '',
         description: o.description || '',
@@ -140,8 +155,32 @@
         weight: o.weight == null ? 0 : Number(o.weight),
         next_question_id: o.next_question_id == null ? null : Number(o.next_question_id),
         assets: Array.isArray(o.assets) ? o.assets.slice() : [],
-      })),
-    }));
+      }));
+      const pairs = isPair(kind) && Array.isArray(q.pairs)
+        ? q.pairs.map(p => {
+          const correct = p && p.correct != null ? Number(p.correct) : null;
+          const idx = correct == null ? -1 : options.findIndex(o => o.id != null && Number(o.id) === correct);
+          return { text: (p && p.text) || '', correct_index: idx >= 0 ? idx : null };
+        })
+        : [];
+      return {
+        id: q.id,
+        kind,
+        text: q.text || '',
+        description: q.description || '',
+        weight: q.weight == null ? 0 : Number(q.weight),
+        partial_credit: q.partial_credit === true,
+        required: q.required !== false,
+        min_length: Number(q.min_length) || 0,
+        options_inline: q.options_inline === true,
+        no_shuffle: q.no_shuffle === true,
+        text_match: q.text_match === 'contains' ? 'contains' : 'exact',
+        accepted_answers: Array.isArray(q.accepted_answers) ? q.accepted_answers.slice() : [],
+        pairs,
+        assets: Array.isArray(q.assets) ? q.assets.slice() : [],
+        options,
+      };
+    });
   }
 
   function payload() {
@@ -178,6 +217,7 @@
         no_shuffle: qq.no_shuffle,
         text_match: qq.text_match,
         accepted_answers: qq.accepted_answers,
+        pairs: isPair(qq.kind) ? (qq.pairs || []).map(p => ({ text: p.text, correct_index: p.correct_index })) : [],
         asset_ids: qq.assets.map(a => a.id),
         options: qq.options.map(o => {
           const raw = o.next_question_id;
@@ -230,19 +270,19 @@
     return `<label class="qe-jump" title="Куда перейти после этого ответа"><span>Переход</span><select class="settings-input" data-oi="${oi}" data-field="next_question_id">${opts.join('')}</select></label>`;
   }
 
-  function optionHtml(o, qi, oi, isTest) {
+  function optionHtml(o, qi, oi, isTest, noCorrect) {
     const owner = `o:${qi}:${oi}`;
     const jump = isQuiz() && isOptionKind(state.questions[qi] && state.questions[qi].kind) ? jumpSelectHtml(qi, oi, o.next_question_id) : '';
     return `<div class="qe-opt" data-oi="${oi}">
       <div class="qe-opt-row">
         <span class="qe-opt-drag" draggable="true" title="Перетащить вариант">⠿</span>
         <input type="text" class="settings-input qe-opt-text" data-oi="${oi}" data-field="text" value="${at(o.text)}" placeholder="Текст варианта">
-        ${isTest ? `<label class="toggle qe-correct" title="Отметить вариант как правильный">
+        ${isTest && !noCorrect ? `<label class="toggle qe-correct" title="Отметить вариант как правильный">
           <input type="checkbox" data-oi="${oi}" data-field="is_correct"${o.is_correct ? ' checked' : ''}>
           <span class="toggle-track"><span class="toggle-thumb"></span></span>
           <span class="toggle-text"><small>Верный</small></span>
-        </label>
-        <label class="qe-weight" title="Баллы за вариант"><span>балл</span>
+        </label>` : ''}
+        ${isTest ? `<label class="qe-weight" title="Баллы за вариант"><span>балл</span>
           <input type="number" class="settings-input qe-opt-weight" data-oi="${oi}" data-field="weight" min="0" max="100" step="0.5" value="${at(o.weight)}">
         </label>` : ''}
         <button type="button" class="icon-btn" data-act="del-option" data-oi="${oi}" title="Удалить вариант"><i data-lucide="trash-2"></i></button>
@@ -253,6 +293,27 @@
         <button type="button" class="btn-link qe-mini" data-act="upload" data-owner="${owner}">Файл</button>
       </div>
       <div class="qe-assets" data-assets="${owner}">${assetsHtml(o.assets, owner)}</div>
+    </div>`;
+  }
+
+  function pairRowHtml(q, qi, p, pi, isTest) {
+    const opts = ['<option value="">— выберите —</option>'];
+    (q.options || []).forEach((o, oi) => {
+      const label = String(o.text || '').trim() ? o.text : ('Вариант ' + (oi + 1));
+      opts.push(`<option value="${oi}"${p.correct_index === oi ? ' selected' : ''}>${esc(label)}</option>`);
+    });
+    return `<div class="qe-row" data-pair="${pi}">
+      <input type="text" class="settings-input qe-row-text" data-qi="${qi}" data-pair="${pi}" data-field="text" value="${at(p.text)}" placeholder="Строка ${pi + 1}" maxlength="500">
+      <select class="settings-input qe-row-select" data-qi="${qi}" data-pair="${pi}" data-field="correct_index"${isTest ? '' : ' disabled'}${isTest ? '' : ' title="Для опроса правильные ответы не задаются"'}>${opts.join('')}</select>
+      ${(q.pairs || []).length > 2 ? `<button type="button" class="icon-btn qe-row-del" data-act="del-pair" data-qi="${qi}" data-pair="${pi}" title="Удалить строку"><i data-lucide="trash-2"></i></button>` : '<span class="qe-row-del qe-row-del-off"></span>'}
+    </div>`;
+  }
+
+  function pairsHtml(q, qi, isTest) {
+    const rows = q.pairs || [];
+    return `<div class="qe-rows" data-pairs="${qi}">
+      ${rows.map((p, pi) => pairRowHtml(q, qi, p, pi, isTest)).join('')}
+      ${rows.length < 20 ? `<button type="button" class="btn-link qe-mini" data-act="add-pair" data-qi="${qi}"><i data-lucide="plus"></i> Добавить строку</button>` : ''}
     </div>`;
   }
 
@@ -291,6 +352,7 @@
       ['single', 'Один ответ (радиокнопки)'],
       ['multiple', 'Несколько ответов (флажки)'],
       ['select', 'Выпадающий список'],
+      ['matching', 'Соответствие (выбор из списка)'],
       ['line', 'Строка'],
       ['text', 'Многострочный текст'],
       ['number', 'Число'],
@@ -300,9 +362,12 @@
       ['branch', 'Филиал — поиск по названию'],
       ['module', 'Тема модуля — поиск по названию'],
     ].map(([value, label]) => `<option value="${value}"${q.kind === value ? ' selected' : ''}>${label}</option>`).join('');
-    const options = isOptionKind(q.kind) ? `
-      <div data-options="${qi}">${q.options.map((o, oi) => optionHtml(o, qi, oi, isTest)).join('')}</div>
+    const isPairKind = isPair(q.kind);
+    const hasOptions = isOptionKind(q.kind) || isPairKind;
+    const options = hasOptions ? `
+      <div data-options="${qi}">${q.options.map((o, oi) => optionHtml(o, qi, oi, isTest, isPairKind)).join('')}</div>
       <button type="button" class="btn-link qe-mini" data-act="add-option" data-qi="${qi}"><i data-lucide="plus"></i> Добавить вариант</button>` : '';
+    const pairs = isPairKind ? pairsHtml(q, qi, isTest) : '';
     return `<section class="qe-q" data-qi="${qi}">
       <div class="qe-q-head">
         <span class="qe-drag" draggable="true" title="Перетащить вопрос">⠿</span>
@@ -315,6 +380,7 @@
         <button type="button" class="icon-btn" data-act="down" data-qi="${qi}" title="Ниже"><i data-lucide="arrow-down"></i></button>
         <button type="button" class="icon-btn" data-act="del-question" data-qi="${qi}" title="Удалить вопрос"><i data-lucide="trash-2"></i></button>
       </div>
+      ${isPairKind ? `<div class="qe-hint" style="margin:-4px 0 8px">${isTest ? 'Строки и общий список вариантов; для каждой строки выберите правильный вариант.' : 'Строки и общий список вариантов.'}</div>` : ''}
       <div class="settings-field">
         <textarea class="settings-input" rows="2" data-qi="${qi}" data-field="text" placeholder="Текст вопроса" maxlength="5000">${esc(q.text)}</textarea>
       </div>
@@ -323,7 +389,7 @@
       </div>
       <div class="qe-row-btns" style="margin-bottom:8px">
         <button type="button" class="btn-link qe-mini" data-act="upload" data-owner="${owner}">Прикрепить файл</button>
-        ${isTest && q.kind === 'multiple' ? `<label class="toggle" style="padding:2px 6px"><input type="checkbox" data-qi="${qi}" data-field="partial_credit"${q.partial_credit ? ' checked' : ''}><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text"><small>Частичный зачёт</small></span></label>` : ''}
+        ${isTest && (q.kind === 'multiple' || isPairKind) ? `<label class="toggle" style="padding:2px 6px"><input type="checkbox" data-qi="${qi}" data-field="partial_credit"${q.partial_credit ? ' checked' : ''}><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text"><small>Частичный зачёт</small></span></label>` : ''}
         ${isOptionKind(q.kind) && q.kind !== 'select' ? `<label class="toggle" style="padding:2px 6px"><input type="checkbox" data-qi="${qi}" data-field="options_inline"${q.options_inline ? ' checked' : ''}><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text"><small>Ответы в строку</small></span></label>` : ''}
         <label class="toggle" style="padding:2px 6px"><input type="checkbox" data-qi="${qi}" data-field="required"${q.required ? ' checked' : ''}><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text"><small>Обязательный</small></span></label>
         <label class="toggle" style="padding:2px 6px" title="Вопрос останется в начале списка и не будет перемешиваться"><input type="checkbox" data-qi="${qi}" data-field="no_shuffle"${q.no_shuffle ? ' checked' : ''}><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text"><small>Не перемешивать</small></span></label>
@@ -332,6 +398,7 @@
       <div class="qe-assets" data-assets="${owner}">${assetsHtml(q.assets, owner)}</div>
       ${acceptedHtml(q, qi, isTest)}
       ${options}
+      ${pairs}
     </section>`;
   }
 
@@ -519,6 +586,13 @@
       if (isFree(item.kind)) continue;
       if (item.options.length < 2) { showToast('Вопрос ' + (i + 1) + ': нужно минимум два варианта', true); return; }
       if (item.options.some(o => !String(o.text || '').trim())) { showToast('Вопрос ' + (i + 1) + ': заполните все варианты', true); return; }
+      if (isPair(item.kind)) {
+        const rows = item.pairs || [];
+        if (rows.length < 2) { showToast('Вопрос ' + (i + 1) + ': нужно минимум две строки', true); return; }
+        if (rows.some(p => !String(p.text || '').trim())) { showToast('Вопрос ' + (i + 1) + ': заполните все строки', true); return; }
+        if (q.kind === 'test' && rows.some(p => p.correct_index == null)) { showToast('Вопрос ' + (i + 1) + ': для каждой строки выберите правильный вариант', true); return; }
+        continue;
+      }
       if (q.kind === 'test') {
         const correct = item.options.filter(o => o.is_correct).length;
         if ((item.kind === 'single' || item.kind === 'select') && correct !== 1) {
@@ -669,11 +743,25 @@
       q.kind = normalizeKind(el.value);
       if (isFree(q.kind)) {
         q.options = [];
-      } else if (q.options.length < 2) {
-        q.options = [
-          { id: null, text: '', description: '', is_correct: q.kind !== 'multiple', weight: 0, assets: [] },
-          { id: null, text: '', description: '', is_correct: false, weight: 0, assets: [] },
-        ];
+        q.pairs = [];
+      } else {
+        if (q.options.length < 2) {
+          q.options = [
+            { id: null, text: '', description: '', is_correct: !isPair(q.kind) && q.kind !== 'multiple', weight: 0, assets: [] },
+            { id: null, text: '', description: '', is_correct: false, weight: 0, assets: [] },
+          ];
+        }
+        if (isPair(q.kind)) {
+          q.options.forEach(o => { o.is_correct = false; });
+          if (!Array.isArray(q.pairs) || q.pairs.length < 2) {
+            q.pairs = [
+              { text: '', correct_index: null },
+              { text: '', correct_index: null },
+            ];
+          }
+        } else {
+          q.pairs = [];
+        }
       }
       markDirty();
       renderQuestions();
@@ -682,6 +770,17 @@
     }
     const field = el.dataset.field;
     if (!field) return;
+    if (el.dataset.pair !== undefined) {
+      const qi = Number(el.dataset.qi);
+      const pi = Number(el.dataset.pair);
+      const p = (state.questions[qi].pairs || [])[pi];
+      if (!p) return;
+      if (field === 'correct_index') p.correct_index = el.value === '' ? null : Number(el.value);
+      else p.text = el.value;
+      markDirty();
+      updatePoints();
+      return;
+    }
     if (el.dataset.oi !== undefined) {
       const qi = Number(el.closest('[data-qi]').dataset.qi);
       const oi = Number(el.dataset.oi);
@@ -794,7 +893,10 @@
       if (!opt || Number(card.dataset.qi) !== dragState.qi) { clearDragMarks(); dragState = null; return; }
       const target = Number(opt.dataset.oi);
       const opts = state.questions[dragState.qi].options;
-      if (target !== dragState.oi) moveItem(opts, dragState.oi, target);
+      if (target !== dragState.oi) {
+        moveItem(opts, dragState.oi, target);
+        shiftPairIndexes(state.questions[dragState.qi], dragState.oi, target);
+      }
     }
     dragState = null;
     clearDragMarks();
@@ -817,6 +919,27 @@
       const qi = Number(btn.closest('[data-qi]').dataset.qi);
       const oi = Number(btn.dataset.oi);
       state.questions[qi].options.splice(oi, 1);
+      shiftPairIndexes(state.questions[qi], oi, null);
+      markDirty();
+      renderAll();
+      return;
+    }
+    if (act === 'add-pair') {
+      const qi = Number(btn.dataset.qi);
+      const q = state.questions[qi];
+      if (!Array.isArray(q.pairs)) q.pairs = [];
+      if (q.pairs.length >= 20) return;
+      q.pairs.push({ text: '', correct_index: null });
+      markDirty();
+      renderAll();
+      return;
+    }
+    if (act === 'del-pair') {
+      const qi = Number(btn.dataset.qi);
+      const pi = Number(btn.dataset.pair);
+      const q = state.questions[qi];
+      if (!Array.isArray(q.pairs) || q.pairs.length <= 2) return;
+      q.pairs.splice(pi, 1);
       markDirty();
       renderAll();
       return;
@@ -947,6 +1070,7 @@
         no_shuffle: false,
         text_match: 'exact',
         accepted_answers: [],
+        pairs: [],
         assets: [],
         options: [
           { id: null, text: '', description: '', is_correct: true, weight: 0, assets: [] },

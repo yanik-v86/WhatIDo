@@ -60,6 +60,12 @@
     .qe-q.qe-dragging, .qe-opt.qe-dragging { opacity: .45; }
     .qe-q.qe-drag-over { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(37,99,235,.18); }
     .qe-opt.qe-drag-over { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(37,99,235,.14); }
+    .qe-rows { margin-top: 4px; display: grid; gap: 8px; }
+    .qe-row { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr) 30px; align-items: center; gap: 10px; }
+    .qe-row-text, .qe-row-select { width: 100%; }
+    .qe-row-select { padding: 6px 8px; font-size: .82rem; }
+    .qe-row-del { justify-self: start; }
+    .qe-row-del-off { visibility: hidden; }
     .qe-md-preview { border: 1px dashed var(--border); border-radius: 10px; padding: 10px 12px; margin-top: 8px; font-size: .88rem; line-height: 1.6; max-height: 280px; overflow: auto; }
     .qe-md-preview img { max-width: 100%; height: auto; border-radius: 8px; }
     .qe-asset-cap { border: 0; border-top: 1px solid var(--border); width: 100%; font-size: .72rem; padding: 5px 8px; background: var(--card); color: var(--text); }

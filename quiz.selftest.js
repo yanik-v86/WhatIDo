@@ -94,7 +94,7 @@ ok('QUIZ_MEDIA_EXT содержит картинки, аудио и видео',
   QUIZ_MEDIA_EXT.includes('jpg') && QUIZ_MEDIA_EXT.includes('mp3') && QUIZ_MEDIA_EXT.includes('mp4') && QUIZ_MEDIA_EXT.includes('pdf'));
 
 ok('QUESTION_KINDS содержит строку, список, число и дату',
-  ['single', 'multiple', 'select', 'line', 'text', 'number', 'date'].every(k => QUESTION_KINDS.has(k)),
+  ['single', 'multiple', 'select', 'matching', 'line', 'text', 'number', 'date'].every(k => QUESTION_KINDS.has(k)),
   [...QUESTION_KINDS]);
 
 ok('QUESTION_KINDS содержит системные поля',
@@ -116,6 +116,48 @@ const selectQ = {
 };
 ok('select оценивается как один ответ', scoreQuestion(selectQ, [2]).score === 1 && scoreQuestion(selectQ, [1]).score === 0,
   { right: scoreQuestion(selectQ, [2]), wrong: scoreQuestion(selectQ, [1]) });
+
+const matchingQ = {
+  kind: 'matching',
+  partial_credit: true,
+  options: [
+    { id: 1, text: 'Футбол', weight: 1 },
+    { id: 2, text: 'Хоккей', weight: 2 },
+    { id: 3, text: 'Лыжи', weight: 3 },
+  ],
+  pairs: [
+    { text: 'Маша', correct: 3 },
+    { text: 'Даша', correct: 2 },
+    { text: 'Ника', correct: 1 },
+  ],
+};
+const pairRows = (...ids) => ids.map((id, index) => ({ index, option_id: id }));
+
+const matchAll = scoreQuestion(matchingQ, [3, 2, 1], '', pairRows(3, 2, 1));
+ok('matching: все строки верны — сумма весов вариантов',
+  matchAll.score === 6 && matchAll.max_score === 6 && matchAll.is_correct === true, matchAll);
+
+const matchPart = scoreQuestion(matchingQ, [3, 1, 1], '', pairRows(3, 1, 1));
+ok('matching: частичный зачёт — балл за каждую угаданную строку',
+  matchPart.score === 4 && matchPart.max_score === 6 && matchPart.is_correct === false, matchPart);
+
+const matchStrict = { ...matchingQ, partial_credit: false };
+ok('matching: без частичного зачёта нужны все строки',
+  scoreQuestion(matchStrict, [], '', pairRows(3, 2, 1)).score === 6 &&
+  scoreQuestion(matchStrict, [], '', pairRows(3, 2, 2)).score === 0 &&
+  scoreQuestion(matchStrict, [], '', pairRows(3, 2, 2)).is_correct === false,
+  scoreQuestion(matchStrict, [], '', pairRows(3, 2, 2)));
+
+ok('matching: пропущенная строка — неверно',
+  scoreQuestion(matchingQ, [], '', pairRows(3, null, null)).score === 3 &&
+  scoreQuestion(matchingQ, [], '', pairRows(3, null, null)).is_correct === false);
+
+ok('matching: два варианта верны для одной строки не мешают (проверка по id)',
+  scoreQuestion(matchingQ, [], '', pairRows(1, 1, 1)).score === 1 && scoreQuestion(matchingQ, [], '', pairRows(1, 1, 1)).max_score === 6);
+
+ok('matching: строка без правильного ответа не даёт баллов',
+  scoreQuestion({ kind: 'matching', partial_credit: true, options: matchingQ.options, pairs: [{ text: 'A', correct: null }] }, [], '', pairRows(1)).max_score === 0 &&
+  scoreQuestion({ kind: 'matching', partial_credit: true, options: matchingQ.options, pairs: [] }, [], '', []).max_score === 0);
 
 const lineQ = { kind: 'line', weight: 1.5, text_match: 'exact', accepted_answers: ['Москва'] };
 ok('line оценивается по принимаемым ответам', scoreQuestion(lineQ, [], ' москва ').score === 1.5 && scoreQuestion(lineQ, [], 'Казань').score === 0);

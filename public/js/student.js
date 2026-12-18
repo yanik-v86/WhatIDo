@@ -246,7 +246,8 @@
     if (!answers.length) return '';
     const graded = it.kind === 'test' && it.revealed;
     const rows = answers.map(a => {
-      const opts = (a.selected || []).map(o => {
+      const hasRows = Array.isArray(a.rows) && a.rows.length;
+      const opts = hasRows ? '' : (a.selected || []).map(o => {
         let cls = '';
         let mark = '';
         if (graded) {
@@ -256,9 +257,18 @@
         }
         return `<span class="sp-quiz-opt${cls}">${mark}<span>${esc(o.text || '—')}</span></span>`;
       }).join('');
-      const free = a.text_answer
+      const pairs = hasRows ? `<table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:.8rem">${a.rows.map(row => {
+        const ok = row.is_correct === true;
+        const bad = row.is_correct === false;
+        const mark = ok || bad ? `<i data-lucide="${ok ? 'check' : 'x'}"></i>` : '';
+        const cls = ok ? ' ok' : bad ? ' bad' : '';
+        const chosen = row.option_id == null ? 'Без ответа' : (row.option_text || '—');
+        const correct = bad && row.correct_text ? `<div class="sp-quiz-correct">Верно: ${esc(row.correct_text)}</div>` : '';
+        return `<tr><td style="padding:5px 10px 5px 0;border-bottom:1px solid var(--border);font-weight:600;vertical-align:top">${esc(row.text || '')}</td><td style="padding:5px 0;border-bottom:1px solid var(--border);vertical-align:top"><span class="sp-quiz-opt${cls}">${mark}<span>${esc(chosen)}</span></span>${correct}</td></tr>`;
+      }).join('')}</table>` : '';
+      const free = hasRows ? '' : (a.text_answer
         ? `<div class="sp-quiz-free">${esc(a.text_answer)}</div>`
-        : (a.selected && a.selected.length ? '' : '<div class="sp-quiz-free muted">Без ответа</div>');
+        : (a.selected && a.selected.length ? '' : '<div class="sp-quiz-free muted">Без ответа</div>'));
       const correct = graded && a.correct && a.correct.length && a.is_correct !== true
         ? `<div class="sp-quiz-correct">Верно: ${a.correct.map(o => esc(o.text)).join(', ')}</div>`
         : '';
@@ -268,6 +278,7 @@
       return `<div class="sp-quiz-q">
         <div class="sp-quiz-q-head"><span class="sp-quiz-q-text">${esc(a.text || 'Вопрос удалён')}</span>${pts}</div>
         ${opts ? `<div class="sp-quiz-opts">${opts}</div>` : ''}
+        ${pairs}
         ${free}${correct}
       </div>`;
     }).join('');

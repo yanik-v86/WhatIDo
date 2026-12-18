@@ -24,7 +24,7 @@
 Новая предметная область «Тесты и опросы» — конструктор проверочных работ и опросов внутри WhatIDo:
 
 - **Два вида:** `test` (есть правильные ответы, считается балл) и `survey` (правильных ответов нет, собирается статистика ответов).
-- **Типы вопросов:** `single` (радиокнопки), `multiple` (флажки), `select` (выпадающий список), `line` (строка), `text` (многострочный текст), `number` (число), `date` (дата). Свободные ответы (`line`/`text`/`number`/`date`) в тестах проверяются автоматически по списку принимаемых ответов; для `number` сравнение числовое, для `date` — по дате, для `line`/`text` — по строке (`exact`/`contains`).
+- **Типы вопросов:** `single` (радиокнопки), `multiple` (флажки), `select` (выпадающий список), `matching` (соответствие: строки + общий список вариантов, по выпадающему списку на строку), `line` (строка), `text` (многострочный текст), `number` (число), `date` (дата). Свободные ответы (`line`/`text`/`number`/`date`) в тестах проверяются автоматически по списку принимаемых ответов; для `number` сравнение числовое, для `date` — по дате, для `line`/`text` — по строке (`exact`/`contains`).
 - **Медиа в вопросе и в ответе:** картинка, аудио, видео, произвольный документ. У вопроса и у варианта ответа — свой набор медиа с подписью и порядком. Плюс текст и описание у вопроса и у варианта.
 - **Правильные ответы и веса:** у варианта — `is_correct` и вес `weight` (0..100, 2 знака). У вопроса — множитель `weight` и режим `partial_credit`. У теста — `pass_percent`.
 - **Текстовые ответы в тестах проверяются автоматически** по списку принимаемых ответов (`exact` / `contains`); если список пуст — вопрос проверяется вручную.
@@ -83,7 +83,7 @@ quiz_questions
   id            SERIAL PK
   quiz_id       INT NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE
   sort_order    INT NOT NULL DEFAULT 0
-  kind          VARCHAR(16) NOT NULL DEFAULT 'single'  -- single | multiple | select | line | text | number | date
+  kind          VARCHAR(16) NOT NULL DEFAULT 'single'  -- single | multiple | select | matching | line | text | number | date
   text          TEXT NOT NULL DEFAULT ''
   description   TEXT
   weight        NUMERIC(6,2) NOT NULL DEFAULT 1
@@ -356,6 +356,7 @@ E2E по новым полям (`e2e-quiz-length`): `min_length`/`options_inline
 | 2026-12-01 | типы ответов | `select`/`line`/`number`/`date` + автопроверка свободных ответов; миграция не требовалась (kind уже VARCHAR(16)) |
 | 2026-12-01 | мин. длина и раскладка | `min_length` (line/text, required) и `options_inline` (single/multiple), проверка на сервере и клиенте, `ALTER ... IF NOT EXISTS`, E2E |
 | 2026-12-01 | документация | этот файл, раздел 3t и File Map в `AGENTS.md` |
+| 2026-12-18 | тип «соответствие» | `matching`: строки `pairs JSONB` на вопросе (текст + id правильного варианта), общий список вариантов, балл за каждую верную строку (`partial_credit`), разбор построчно; `pairs` вырезается `stripAnswers` у не-авторов; `ALTER ... IF NOT EXISTS` в обоих SQL и `ensureQuizTables`, бэкап/restore, `quiz.selftest.js`, API-E2E |
 
 ---
 

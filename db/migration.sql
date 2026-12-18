@@ -1313,6 +1313,7 @@ CREATE TABLE IF NOT EXISTS quiz_questions (
   no_shuffle BOOLEAN NOT NULL DEFAULT false,
   text_match VARCHAR(16) NOT NULL DEFAULT 'exact',
   accepted_answers TEXT[] NOT NULL DEFAULT '{}',
+  pairs JSONB NOT NULL DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -1393,6 +1394,7 @@ ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS accepted_answers TEXT[] NOT 
 ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS min_length INT NOT NULL DEFAULT 0;
 ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS options_inline BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS no_shuffle BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS pairs JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE quiz_attempts ADD COLUMN IF NOT EXISTS anon_token TEXT;
 ALTER TABLE quiz_attempts ADD COLUMN IF NOT EXISTS guest_name TEXT;
 ALTER TABLE quiz_attempt_answers ADD COLUMN IF NOT EXISTS answer_id INT;

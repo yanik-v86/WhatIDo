@@ -1009,6 +1009,7 @@ CREATE TABLE IF NOT EXISTS quiz_questions (
   no_shuffle BOOLEAN NOT NULL DEFAULT false,
   text_match VARCHAR(16) NOT NULL DEFAULT 'exact',
   accepted_answers TEXT[] NOT NULL DEFAULT '{}',
+  pairs JSONB NOT NULL DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );

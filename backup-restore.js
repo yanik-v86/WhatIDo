@@ -904,7 +904,7 @@ function normalizeRestoreData(data) {
     updated_at: optTs(x.updated_at),
   })).filter(x => x.source_id && x.photo_path);
   const quizKinds = ['test', 'survey', 'quiz'];
-  const quizQuestionKinds = ['single', 'multiple', 'select', 'line', 'text', 'number', 'date', 'student', 'group', 'branch', 'module'];
+  const quizQuestionKinds = ['single', 'multiple', 'select', 'matching', 'line', 'text', 'number', 'date', 'student', 'group', 'branch', 'module'];
   const quizWeight = v => Math.min(100, Math.max(0, Math.round((Number(v) || 0) * 100) / 100));
   const quizAssetKinds = ['image', 'audio', 'video', 'file'];
   const quizInt = (v, lo, hi, def = null) => {
@@ -991,6 +991,18 @@ function normalizeRestoreData(data) {
         seen.add(key);
         out.push(value);
         if (out.length >= 50) break;
+      }
+      return out;
+    })(),
+    pairs: (() => {
+      if (!Array.isArray(x.pairs)) return [];
+      const out = [];
+      for (const raw of x.pairs.slice(0, 20)) {
+        if (!raw || typeof raw !== 'object') continue;
+        const text = optText(raw.text, 500) || '';
+        if (!text) continue;
+        const correct = raw.correct == null ? null : reqInt(raw.correct);
+        out.push({ text, correct: Number.isInteger(correct) && correct > 0 ? correct : null });
       }
       return out;
     })(),

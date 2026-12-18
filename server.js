@@ -7978,11 +7978,12 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
     for (const x of (ndata.quiz_questions || [])) {
       if (!restoredQuizIds.has(x.quiz_id)) continue;
       await client.query(
-        'INSERT INTO quiz_questions (id, quiz_id, sort_order, kind, text, description, weight, partial_credit, required, text_match, accepted_answers, min_length, options_inline, no_shuffle, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::text[],$12,$13,$14,$15,$16)',
+        'INSERT INTO quiz_questions (id, quiz_id, sort_order, kind, text, description, weight, partial_credit, required, text_match, accepted_answers, min_length, options_inline, no_shuffle, pairs, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::text[],$12,$13,$14,$15::jsonb,$16,$17)',
         [x.id, x.quiz_id, x.sort_order, x.kind, x.text, x.description, x.weight,
           x.partial_credit === true, x.required !== false, x.text_match,
           Array.isArray(x.accepted_answers) ? x.accepted_answers : [],
           x.min_length || 0, x.options_inline === true, x.no_shuffle === true,
+          JSON.stringify(Array.isArray(x.pairs) ? x.pairs : []),
           x.created_at || null, x.updated_at || null]
       );
     }

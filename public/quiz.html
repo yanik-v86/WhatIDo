@@ -63,6 +63,14 @@
     .qz-check { font-size: .76rem; font-weight: 700; }
     .qz-check.ok { color: #15803d; }
     .qz-check.bad { color: #b91c1c; }
+    .qz-pairs { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+    .qz-pair-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; background: var(--bg); }
+    .qz-pair-label { flex: 1 1 160px; font-size: .88rem; font-weight: 600; overflow-wrap: anywhere; }
+    .qz-pair-select { flex: 0 1 220px; width: auto; min-width: 150px; padding: 8px 10px; }
+    .qz-pairs-table { margin-top: 8px; }
+    .qz-pairs-table td { vertical-align: top; }
+    .qz-pairs-table td:first-child { font-weight: 600; }
+    .qz-pairs-table td:last-child { white-space: nowrap; width: 1%; }
     .qz-filter-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
     .qz-filter { display: flex; flex-direction: column; gap: 4px; font-size: .76rem; color: var(--muted); }
     .qz-filter select, .qz-filter input { height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); font-size: .84rem; min-width: 150px; }

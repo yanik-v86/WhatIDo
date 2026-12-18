@@ -37,6 +37,20 @@ function closeLessonGallery() {
   if (nav) nav.hidden = true;
 }
 
+function lessonGalleryItemKey(el) {
+  return el.closest('.lesson-attach-item') || el.closest('.lesson-attach-image') || el;
+}
+
+function collectLessonGalleryShots(wrap) {
+  const seen = new Set();
+  return [...wrap.querySelectorAll('[data-img]')].filter(el => {
+    const key = lessonGalleryItemKey(el);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 function bindLessonGallery() {
   const prev = document.getElementById('imgModalPrev');
   const next = document.getElementById('imgModalNext');
@@ -46,8 +60,8 @@ function bindLessonGallery() {
     if (!imgEl) return;
     const wrap = imgEl.closest('.lesson-attach-list');
     if (!wrap) return;
-    const shots = [...wrap.querySelectorAll('[data-img]')];
-    const idx = shots.indexOf(imgEl);
+    const shots = collectLessonGalleryShots(wrap);
+    const idx = shots.findIndex(el => lessonGalleryItemKey(el) === lessonGalleryItemKey(imgEl));
     if (idx < 0 || shots.length < 2) return;
     e.preventDefault();
     e.stopPropagation();

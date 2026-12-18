@@ -155,6 +155,25 @@ ok('matching: пропущенная строка — неверно',
 ok('matching: два варианта верны для одной строки не мешают (проверка по id)',
   scoreQuestion(matchingQ, [], '', pairRows(1, 1, 1)).score === 1 && scoreQuestion(matchingQ, [], '', pairRows(1, 1, 1)).max_score === 6);
 
+const matchShared = {
+  kind: 'matching',
+  partial_credit: true,
+  options: [
+    { id: 1, text: 'Футбол', weight: 2 },
+    { id: 2, text: 'Лыжи', weight: 3 },
+  ],
+  pairs: [
+    { text: 'Маша', correct: 2 },
+    { text: 'Даша', correct: 2 },
+  ],
+};
+ok('matching: общий ответ у двух строк — вес считается по каждой строке',
+  scoreQuestion(matchShared, [], '', pairRows(2, 2)).score === 6 &&
+  scoreQuestion(matchShared, [], '', pairRows(2, 2)).max_score === 6 &&
+  scoreQuestion(matchShared, [], '', pairRows(2, 1)).score === 3 &&
+  scoreQuestion(matchShared, [], '', pairRows(2, 1)).is_correct === false,
+  { all: scoreQuestion(matchShared, [], '', pairRows(2, 2)), half: scoreQuestion(matchShared, [], '', pairRows(2, 1)) });
+
 ok('matching: строка без правильного ответа не даёт баллов',
   scoreQuestion({ kind: 'matching', partial_credit: true, options: matchingQ.options, pairs: [{ text: 'A', correct: null }] }, [], '', pairRows(1)).max_score === 0 &&
   scoreQuestion({ kind: 'matching', partial_credit: true, options: matchingQ.options, pairs: [] }, [], '', []).max_score === 0);

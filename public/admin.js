@@ -1238,14 +1238,16 @@ function lessonAttachItemHtml(it, idx) {
   } else {
     ico = '<span class="lesson-attach-ico"><i data-lucide="file"></i></span>';
   }
+  const isImage = it.kind === 'file' && (it.previewUrl || (!it.staged && lessonAttachIsImage(it.name)));
+  const fullImg = isImage ? (it.previewUrl || lessonAttachFileUrl(it)) : '';
   const href = it.kind === 'link' ? it.url : (!it.staged ? lessonAttachFileUrl(it, { play: true }) : '');
   const viewable = it.kind === 'file' && !it.staged && lessonAttachmentViewable(it.name);
   const viewAttrs = viewable
     ? ` data-view-file="${lessonAttachAttr(it.token)}" data-view-name="${lessonAttachAttr(it.name)}" title="Открыть для просмотра"`
-    : '';
+    : (isImage ? ` data-img="${lessonAttachAttr(fullImg)}" title="Открыть изображение"` : '');
   const nameHtml = href
     ? `<a class="lesson-attach-name" href="${lessonAttachAttr(href)}"${viewAttrs} target="_blank" rel="noopener noreferrer">${esc(it.name)}</a>`
-    : `<span class="lesson-attach-name">${esc(it.name)}</span>`;
+    : `<span class="lesson-attach-name"${isImage ? ` data-img="${lessonAttachAttr(fullImg)}"` : ''}>${esc(it.name)}</span>`;
   const meta = [lessonAttachSizeText(it.size), it.staged ? 'не сохранено' : ''].filter(Boolean).join(' · ');
   return `<div class="lesson-attach-item${it.author_only ? ' is-private' : ''}" data-attach-idx="${idx}">
     ${ico}

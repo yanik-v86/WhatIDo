@@ -359,7 +359,7 @@
       <span></span>
       <textarea id="qeAccepted${qi}" class="settings-input" rows="2" data-qi="${qi}" data-field="accepted_raw" placeholder="${placeholder}" maxlength="4000">${esc((q.accepted_answers || []).join('\n'))}</textarea>
       ${matchSelect}
-      <span class="qe-hint">${hints[q.kind] || ''} Балл за вопрос задаётся полем «балл» у вопроса.</span>
+      <span class="qe-hint qe-accepted-note">${hints[q.kind] || ''} Балл за вопрос задаётся полем «балл» у вопроса.</span>
     </div>`;
   }
 

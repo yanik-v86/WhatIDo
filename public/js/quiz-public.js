@@ -333,9 +333,9 @@
         </div>
         <div id="qpQuestions">${q ? questionHtml(q, idx) : '<div class="qz-empty">Вопросов нет</div>'}</div>
         <div class="qp-actions">
-          <button type="button" class="small" data-act="prev-q"${state.qHistory.length ? '' : ' disabled'}>Назад</button>
+          <button type="button" class="btn-secondary" data-act="prev-q"${state.qHistory.length ? '' : ' disabled'}>Назад</button>
           <span style="flex:1"></span>
-          ${nextQuestionIndex(idx) === -2 ? '' : '<button type="button" class="small" data-act="next-q">Вперёд</button>'}
+          ${nextQuestionIndex(idx) === -2 ? '' : '<button type="button" class="btn-secondary" data-act="next-q">Вперёд</button>'}
           <button type="button" class="btn-primary" data-act="finish">Завершить</button>
         </div>
       </div>`;

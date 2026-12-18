@@ -377,9 +377,9 @@
         </div>
         <div id="qzQuestions">${list}</div>
         <div class="qz-actions">
-          <button type="button" class="small" data-act="prev-q"${canBack ? '' : ' disabled'}>Назад</button>
+          <button type="button" class="btn-secondary" data-act="prev-q"${canBack ? '' : ' disabled'}>Назад</button>
           <span style="flex:1"></span>
-          ${isEnd ? '' : '<button type="button" class="small" data-act="next-q">Вперёд</button>'}
+          ${isEnd ? '' : '<button type="button" class="btn-secondary" data-act="next-q">Вперёд</button>'}
           <button type="button" class="btn-primary" data-act="finish">Завершить</button>
         </div>`;
       renderIcons();

@@ -1325,6 +1325,7 @@ CREATE TABLE IF NOT EXISTS quiz_options (
   description TEXT,
   is_correct BOOLEAN NOT NULL DEFAULT false,
   weight NUMERIC(6,2) NOT NULL DEFAULT 0,
+  next_question_id INT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -1377,6 +1378,7 @@ CREATE TABLE IF NOT EXISTS quiz_attempt_answers (
 ALTER TABLE quiz_grade_scales ADD COLUMN IF NOT EXISTS is_shared BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE quiz_questions ALTER COLUMN weight SET DEFAULT 0;
 ALTER TABLE quiz_options ALTER COLUMN weight SET DEFAULT 0;
+ALTER TABLE quiz_options ADD COLUMN IF NOT EXISTS next_question_id INT;
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS allow_anonymous BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS stats_public BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS access_code VARCHAR(64);

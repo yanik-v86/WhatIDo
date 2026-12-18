@@ -7990,10 +7990,12 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
       .filter(x => restoredQuizIds.has(x.quiz_id)).map(x => x.id));
     for (const x of (ndata.quiz_options || [])) {
       if (!restoredQuestionIds.has(x.question_id)) continue;
+      const nextQ = (x.next_question_id === 0) ? 0 : (x.next_question_id == null ? null : Number(x.next_question_id));
+      const nextOk = nextQ === 0 || nextQ == null || restoredQuestionIds.has(nextQ);
       await client.query(
-        'INSERT INTO quiz_options (id, question_id, sort_order, text, description, is_correct, weight, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+        'INSERT INTO quiz_options (id, question_id, sort_order, text, description, is_correct, weight, next_question_id, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
         [x.id, x.question_id, x.sort_order, x.text, x.description, x.is_correct === true, x.weight,
-          x.created_at || null, x.updated_at || null]
+          nextOk ? nextQ : null, x.created_at || null, x.updated_at || null]
       );
     }
     const restoredOptionIds = new Set((ndata.quiz_options || [])

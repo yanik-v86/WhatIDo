@@ -21,6 +21,10 @@
     return OPTION_KINDS.includes(kind);
   }
 
+  function isQuiz() {
+    return !!(state.quiz && state.quiz.kind === 'quiz');
+  }
+
   function normalizeKind(kind) {
     return isFree(kind) || isOptionKind(kind) ? kind : 'single';
   }
@@ -97,7 +101,7 @@
       id: quiz.id,
       title: quiz.title || '',
       description: quiz.description || '',
-      kind: quiz.kind === 'survey' ? 'survey' : 'test',
+      kind: (quiz.kind === 'survey' || quiz.kind === 'quiz') ? quiz.kind : 'test',
       is_published: quiz.is_published === true,
       shuffle_questions: quiz.shuffle_questions === true,
       shuffle_options: quiz.shuffle_options === true,
@@ -134,6 +138,7 @@
         description: o.description || '',
         is_correct: o.is_correct === true,
         weight: o.weight == null ? 0 : Number(o.weight),
+        next_question_id: o.next_question_id == null ? null : Number(o.next_question_id),
         assets: Array.isArray(o.assets) ? o.assets.slice() : [],
       })),
     }));
@@ -174,14 +179,20 @@
         text_match: qq.text_match,
         accepted_answers: qq.accepted_answers,
         asset_ids: qq.assets.map(a => a.id),
-        options: qq.options.map(o => ({
-          id: o.id || null,
-          text: o.text,
-          description: o.description,
-          is_correct: o.is_correct,
-          weight: o.weight,
-          asset_ids: o.assets.map(a => a.id),
-        })),
+        options: qq.options.map(o => {
+          const raw = o.next_question_id;
+          const isIdx = typeof raw === 'string' && raw.startsWith('idx:');
+          return {
+            id: o.id || null,
+            text: o.text,
+            description: o.description,
+            is_correct: o.is_correct,
+            weight: o.weight,
+            next_question_id: (raw === '' || raw === undefined || raw === null) ? null : (isIdx ? null : Number(raw)),
+            next_question_index: isIdx ? Number(raw.slice(4)) : null,
+            asset_ids: o.assets.map(a => a.id),
+          };
+        }),
       })),
     };
   }
@@ -206,8 +217,22 @@
     return cards.join('');
   }
 
+  function jumpSelectHtml(qi, oi, value) {
+    const cur = value == null ? '' : String(value);
+    const opts = ['<option value="">Следующий вопрос</option>'];
+    state.questions.forEach((q, i) => {
+      if (i === qi) return;
+      const label = `Вопрос ${i + 1}${q.text ? ': ' + q.text.slice(0, 60) : ''}`;
+      const val = q.id != null ? String(q.id) : `idx:${i}`;
+      opts.push(`<option value="${at(val)}"${cur === val ? ' selected' : ''}>${esc(label)}</option>`);
+    });
+    opts.push(`<option value="0"${cur === '0' ? ' selected' : ''}>Завершить квиз</option>`);
+    return `<label class="qe-jump" title="Куда перейти после этого ответа"><span>Переход</span><select class="settings-input" data-oi="${oi}" data-field="next_question_id">${opts.join('')}</select></label>`;
+  }
+
   function optionHtml(o, qi, oi, isTest) {
     const owner = `o:${qi}:${oi}`;
+    const jump = isQuiz() && isOptionKind(state.questions[qi] && state.questions[qi].kind) ? jumpSelectHtml(qi, oi, o.next_question_id) : '';
     return `<div class="qe-opt" data-oi="${oi}">
       <div class="qe-opt-row">
         <span class="qe-opt-drag" draggable="true" title="Перетащить вариант">⠿</span>
@@ -224,6 +249,7 @@
       </div>
       <div class="qe-opt-row" style="margin-top:8px">
         <input type="text" class="settings-input qe-opt-text" data-oi="${oi}" data-field="description" value="${at(o.description)}" placeholder="Пояснение (необязательно)">
+        ${jump}
         <button type="button" class="btn-link qe-mini" data-act="upload" data-owner="${owner}">Файл</button>
       </div>
       <div class="qe-assets" data-assets="${owner}">${assetsHtml(o.assets, owner)}</div>
@@ -441,6 +467,8 @@
     document.getElementById('qeAccessCode').value = q.access_code || '';
     document.getElementById('qeShowAnswersWrap').hidden = q.kind !== 'test';
     document.getElementById('qeGradeWrap').hidden = q.kind !== 'test';
+    const kindHint = document.getElementById('qeKindHint');
+    if (kindHint) kindHint.hidden = q.kind !== 'quiz';
     renderGradeSelect();
     document.querySelectorAll('#qeKindSeg .qe-seg-btn').forEach(b => {
       b.classList.toggle('on', b.dataset.kind === q.kind);
@@ -667,6 +695,12 @@
         }
       } else if (field === 'weight') {
         opt.weight = el.value === '' ? 0 : Number(el.value);
+      } else if (field === 'next_question_id') {
+        const v = el.value;
+        if (v === '') opt.next_question_id = null;
+        else if (v === '0') opt.next_question_id = 0;
+        else if (v.startsWith('idx:')) opt.next_question_id = v;
+        else opt.next_question_id = Number(v);
       } else {
         opt[field] = el.value;
       }

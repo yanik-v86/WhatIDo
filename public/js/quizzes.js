@@ -54,7 +54,9 @@
   }
 
   function kindLabel(kind) {
-    return kind === 'survey' ? 'Опрос' : 'Тест';
+    if (kind === 'survey') return 'Опрос';
+    if (kind === 'quiz') return 'Квиз';
+    return 'Тест';
   }
 
   function cardHtml(q) {
@@ -86,7 +88,7 @@
     const pinBtn = q.deleted_at ? '' : `<button type="button" class="quiz-pin${pinned ? ' on' : ''}" data-pin="${q.id}" aria-pressed="${pinned ? 'true' : 'false'}" title="${pinned ? 'Открепить' : 'Закрепить сверху'}"><i data-lucide="pin"></i></button>`;
     return `<article class="quiz-card${pinned ? ' is-pinned' : ''}" data-open="${q.deleted_at ? '' : q.id}">
       ${pinBtn}
-      <div class="quiz-cover">${cover}<span class="quiz-kind-badge${q.kind === 'survey' ? ' survey' : ''}">${kindLabel(q.kind)}</span></div>
+      <div class="quiz-cover">${cover}<span class="quiz-kind-badge${q.kind === 'survey' ? ' survey' : (q.kind === 'quiz' ? ' quiz' : '')}">${kindLabel(q.kind)}</span></div>
       <div class="quiz-body">
         <div class="quiz-title">${esc(q.title || 'Без названия')}</div>
         ${q.description ? `<div class="quiz-desc">${esc(mdPlain(q.description))}</div>` : ''}
@@ -613,7 +615,7 @@
         headers: hdrJson(),
         body: JSON.stringify({
           prompt: promptText,
-          kind: document.getElementById('quizAiKind').value === 'survey' ? 'survey' : 'test',
+          kind: (() => { const k = document.getElementById('quizAiKind').value; return (k === 'survey' || k === 'quiz') ? k : 'test'; })(),
           count,
           difficulty: document.getElementById('quizAiDifficulty').value,
           profile: document.getElementById('quizAiModel').value || 'native',

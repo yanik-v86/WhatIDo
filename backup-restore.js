@@ -903,8 +903,8 @@ function normalizeRestoreData(data) {
     created_at: optTs(x.created_at),
     updated_at: optTs(x.updated_at),
   })).filter(x => x.source_id && x.photo_path);
-  const quizKinds = ['test', 'survey'];
-  const quizQuestionKinds = ['single', 'multiple', 'select', 'line', 'text', 'number', 'date', 'student', 'group', 'branch'];
+  const quizKinds = ['test', 'survey', 'quiz'];
+  const quizQuestionKinds = ['single', 'multiple', 'select', 'line', 'text', 'number', 'date', 'student', 'group', 'branch', 'module'];
   const quizWeight = v => Math.min(100, Math.max(0, Math.round((Number(v) || 0) * 100) / 100));
   const quizAssetKinds = ['image', 'audio', 'video', 'file'];
   const quizInt = (v, lo, hi, def = null) => {
@@ -1005,6 +1005,7 @@ function normalizeRestoreData(data) {
     description: optText(x.description, 5000) || null,
     is_correct: x.is_correct === true,
     weight: quizWeight(x.weight),
+    next_question_id: x.next_question_id === 0 ? 0 : (x.next_question_id == null ? null : reqInt(x.next_question_id)),
     created_at: optTs(x.created_at),
     updated_at: optTs(x.updated_at),
   })).filter(x => x.question_id);

@@ -16,6 +16,9 @@
     code: '',
     timer: null,
     done: false,
+    qIndex: 0,
+    qHistory: [],
+    visited: new Set([0]),
   };
   const RETRY_KEY = 'whatido_quiz_retry_' + quizToken;
   let retryTimer = null;
@@ -160,6 +163,46 @@
     return FREE_KINDS.includes(kind);
   }
 
+  function isQuizMode() {
+    return !!(state.quiz && state.quiz.kind === 'quiz');
+  }
+
+  function currentQuestionIndex() {
+    const max = Math.max(0, state.questions.length - 1);
+    return Math.min(Math.max(0, Number(state.qIndex) || 0), max);
+  }
+
+  function questionAnswered(q) {
+    if (!q) return false;
+    if (isFree(q.kind)) return !!String(state.texts.get(q.id) || '').trim();
+    return !!(state.selection.get(q.id) || new Set()).size;
+  }
+
+  function findQuestionIndexById(id) {
+    const n = Number(id);
+    if (!Number.isInteger(n)) return -1;
+    return state.questions.findIndex(q => Number(q.id) === n);
+  }
+
+  function nextQuestionIndex(fromIndex) {
+    const q = state.questions[fromIndex];
+    if (!q) return -1;
+    if (q.kind === 'single' || q.kind === 'select') {
+      const sel = [...(state.selection.get(q.id) || new Set())][0];
+      if (sel != null) {
+        const opt = (q.options || []).find(o => Number(o.id) === Number(sel));
+        if (opt && opt.next_question_id != null) {
+          const target = Number(opt.next_question_id);
+          if (target === 0) return -2;
+          const idx = findQuestionIndexById(target);
+          if (idx >= 0) return idx;
+        }
+      }
+    }
+    const next = fromIndex + 1;
+    return next < state.questions.length ? next : -2;
+  }
+
   function isSystemKind(kind) {
     return SYSTEM_KINDS.includes(kind);
   }
@@ -273,14 +316,38 @@
   }
 
   function renderQuestions() {
+    const deadline = state.quiz.time_limit_min > 0
+      ? new Date(state.attempt.started_at).getTime() + state.quiz.time_limit_min * 60000
+      : 0;
+    if (isQuizMode()) {
+      const idx = currentQuestionIndex();
+      const q = state.questions[idx];
+      const total = state.questions.length;
+      const answeredCount = state.questions.filter(questionAnswered).length;
+      return `<div class="qp-card">
+        <div class="qp-title">${esc2(state.quiz.title || 'Квиз')}</div>
+        <div class="qp-sub"><span>Вопрос ${Math.min(idx+1,total)} из ${total}</span></div>
+        <div class="qp-actions">
+          <span class="qz-timer" id="qzTimer"${deadline ? '' : ' hidden'}>—</span>
+          <span class="qp-hint">Отвечено: <b id="qpProgress">${answeredCount}</b> из ${total}</span>
+        </div>
+        <div id="qpQuestions">${q ? questionHtml(q, idx) : '<div class="qz-empty">Вопросов нет</div>'}</div>
+        <div class="qp-actions">
+          <button type="button" class="small" data-act="prev-q"${state.qHistory.length ? '' : ' disabled'}>Назад</button>
+          <span style="flex:1"></span>
+          ${nextQuestionIndex(idx) === -2 ? '' : '<button type="button" class="small" data-act="next-q">Вперёд</button>'}
+          <button type="button" class="btn-primary" data-act="finish">Завершить</button>
+        </div>
+      </div>`;
+    }
     return `<div class="qp-card">
       <div class="qp-title">${esc2(state.quiz.title || 'Опрос')}</div>
       <div class="qp-sub"><span>Вопросов: ${state.questions.length}</span></div>
       <div class="qp-actions">
-        <span class="qz-timer" id="qzTimer" hidden>—</span>
+        <span class="qz-timer" id="qzTimer"${deadline ? '' : ' hidden'}>—</span>
         <span class="qp-hint">Отвечено: <b id="qpProgress">0</b> из ${state.questions.length}</span>
       </div>
-      ${state.questions.map(questionHtml).join('')}
+      <div id="qpQuestions">${state.questions.map(questionHtml).join('')}</div>
       <div class="qp-actions">
         <button type="button" class="btn-primary" data-act="submit">Отправить ответы</button>
       </div>
@@ -293,7 +360,7 @@
     body.innerHTML = state.attempt ? renderQuestions() : introHtml();
     if (state.attempt) {
       stopRetryTimer();
-      updateProgress();
+      if (!isQuizMode()) updateProgress();
       const deadline = state.quiz.time_limit_min > 0
         ? new Date(state.attempt.started_at).getTime() + state.quiz.time_limit_min * 60000
         : 0;
@@ -371,6 +438,12 @@
         state.questions = Array.isArray(fresh) && fresh.length ? prepareQuestions(fresh) : state.questions;
         state.quizAssets = data.quiz.quiz_assets || state.quizAssets;
       }
+      state.selection = new Map();
+      state.texts = new Map();
+      state.systemIds = new Map();
+      state.qIndex = 0;
+      state.qHistory = [];
+      state.visited = new Set([0]);
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e) {
@@ -491,33 +564,42 @@
     </div>`;
   }
 
+  function finishQuiz() {
+    if (!state.attempt || state.done) return;
+    if (!confirm('Завершить квиз и отправить ответы?')) return;
+    submit(false);
+  }
+
   async function submit(auto) {
     if (!state.attempt) return;
     if (!auto) {
-      for (let i = 0; i < state.questions.length; i++) {
+      const indices = isQuizMode() ? [...(state.visited || new Set([currentQuestionIndex()]))].sort((a,b)=>a-b) : state.questions.map((_,i)=>i);
+      for (const i of indices) {
         const q = state.questions[i];
-        if (q.required === false) continue;
+        if (!q || q.required === false) continue;
         const answered = isFree(q.kind)
           ? !!String(state.texts.get(q.id) || '').trim()
           : !!(state.selection.get(q.id) || new Set()).size;
         if (!answered) {
+          if (isQuizMode()) { state.qIndex = i; render(); }
           toast(`Вопрос ${i + 1}: ответ обязателен`, true);
-          const qEl = document.querySelectorAll('.qz-q')[i];
+          const qEl = document.querySelectorAll('.qz-q')[isQuizMode() ? 0 : i];
           if (qEl) qEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
           return;
         }
       }
-      for (let i = 0; i < state.questions.length; i++) {
+      for (const i of indices) {
         const q = state.questions[i];
-        if (!isFree(q.kind) || q.required === false || !(q.min_length > 0)) continue;
+        if (!q || !isFree(q.kind) || q.required === false || !(q.min_length > 0)) continue;
         const value = String(state.texts.get(q.id) || '').trim();
         if (value.length < q.min_length) {
+          if (isQuizMode()) { state.qIndex = i; render(); }
           toast(`Вопрос ${i + 1}: минимум ${q.min_length} символов`, true);
           return;
         }
       }
     }
-    const btn = document.querySelector('[data-act="submit"]');
+    const btn = document.querySelector('[data-act="submit"]') || document.querySelector('[data-act="finish"]');
     if (btn) btn.disabled = true;
     const answers = state.questions.map(q => ({
       question_id: q.id,
@@ -602,6 +684,17 @@
       if (act) {
         if (act.dataset.act === 'start') { e.preventDefault(); start(); return; }
         if (act.dataset.act === 'submit') { e.preventDefault(); submit(false); return; }
+        if (act.dataset.act === 'prev-q') { e.preventDefault(); if (state.qHistory.length) { state.qIndex = state.qHistory.pop(); render(); } return; }
+        if (act.dataset.act === 'next-q') {
+          e.preventDefault();
+          const idx = currentQuestionIndex();
+          const next = nextQuestionIndex(idx);
+          if (next === -2) { finishQuiz(); return; }
+          if (next >= 0) { state.qHistory.push(idx); state.qIndex = next; state.visited.add(next); render(); }
+          else { finishQuiz(); }
+          return;
+        }
+        if (act.dataset.act === 'finish') { e.preventDefault(); finishQuiz(); return; }
         if (act.dataset.act === 'again') { e.preventDefault(); location.reload(); return; }
       }
       const themeBtn = e.target.closest('[data-theme-toggle]');
@@ -637,7 +730,7 @@
       state.quiz = data.quiz;
       state.questions = prepareQuestions(data.questions || []);
       state.quizAssets = data.quiz_assets || [];
-      const kindLabel = state.quiz.kind === 'survey' ? 'Опрос' : 'Тест';
+      const kindLabel = state.quiz.kind === 'survey' ? 'Опрос' : (state.quiz.kind === 'quiz' ? 'Квиз' : 'Тест');
       document.title = (state.quiz.title || kindLabel) + ' — ' + kindLabel.toLowerCase();
       const brand = document.getElementById('qpBrand');
       if (brand) brand.textContent = kindLabel;

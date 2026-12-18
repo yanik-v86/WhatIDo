@@ -25,6 +25,7 @@
     .quiz-cover .quiz-cover-ic svg { width: 34px; height: 34px; }
     .quiz-kind-badge { position: absolute; top: 10px; left: 10px; font-size: .7rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: rgba(255,255,255,.92); color: var(--accent); border: 1px solid rgba(37,99,235,.25); }
     .quiz-kind-badge.survey { color: #0f766e; border-color: rgba(13,148,136,.3); }
+    .quiz-kind-badge.quiz { color: #6d28d9; border-color: rgba(124,58,237,.3); }
     .quiz-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
     .quiz-title { font-size: .98rem; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
     .quiz-desc { font-size: .82rem; color: var(--muted); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -127,6 +128,7 @@
             <option value="">Все</option>
             <option value="test">Тесты</option>
             <option value="survey">Опросы</option>
+            <option value="quiz">Квизы</option>
           </select>
         </div>
         <div class="settings-field">
@@ -170,6 +172,7 @@
           <select id="quizAiKind" class="settings-input">
             <option value="test">Тест с ответами</option>
             <option value="survey">Опрос</option>
+            <option value="quiz">Квиз</option>
           </select>
         </div>
         <div class="settings-field">

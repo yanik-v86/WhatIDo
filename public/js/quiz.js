@@ -24,6 +24,9 @@
     statsExport: null,
     statsMatrixCols: null,
     _statsMatrixTouched: false,
+    qIndex: 0,
+    qHistory: [],
+    visited: new Set([0]),
   };
 
   function at(s) {
@@ -118,7 +121,9 @@
   }
 
   function kindLabel(kind) {
-    return kind === 'survey' ? 'Опрос' : 'Тест';
+    if (kind === 'survey') return 'Опрос';
+    if (kind === 'quiz') return 'Квиз';
+    return 'Тест';
   }
 
   function renderMd(text) {
@@ -205,6 +210,10 @@
 
   function isFree(kind) {
     return FREE_KINDS.includes(kind);
+  }
+
+  function isQuizMode() {
+    return !!(state.quiz && state.quiz.kind === 'quiz');
   }
 
   function isSystemKind(kind) {
@@ -297,6 +306,46 @@
     </section>`;
   }
 
+  function currentQuestionIndex() {
+    const max = Math.max(0, state.questions.length - 1);
+    return Math.min(Math.max(0, Number(state.qIndex) || 0), max);
+  }
+
+  function questionAnswered(q) {
+    if (!q) return false;
+    if (isFree(q.kind)) return !!String(state.texts.get(q.id) || '').trim();
+    return !!(state.selection.get(q.id) || new Set()).size;
+  }
+
+  function findQuestionIndexById(id) {
+    const n = Number(id);
+    if (!Number.isInteger(n)) return -1;
+    return state.questions.findIndex(q => Number(q.id) === n);
+  }
+
+  function nextQuestionIndex(fromIndex) {
+    const q = state.questions[fromIndex];
+    if (!q) return -1;
+    // branching: if single/select and selected option has next_question_id
+    if (q.kind === 'single' || q.kind === 'select') {
+      const sel = [...(state.selection.get(q.id) || new Set())][0];
+      if (sel != null) {
+        const opt = (q.options || []).find(o => Number(o.id) === Number(sel));
+        if (opt && opt.next_question_id != null) {
+          const target = Number(opt.next_question_id);
+          if (target === 0) return -2; // finish
+          const idx = findQuestionIndexById(target);
+          if (idx >= 0) return idx;
+        }
+      }
+    }
+    if (q.kind === 'multiple') {
+      // no deterministic branch for multiple; use default next
+    }
+    const next = fromIndex + 1;
+    return next < state.questions.length ? next : -2;
+  }
+
   function renderTake() {
     const body = document.getElementById('qzBody');
     if (!state.attempt) {
@@ -308,10 +357,37 @@
       return;
     }
     stopRetryTimer();
-    const list = state.questions.map(questionTakeHtml).join('');
     const deadline = state.quiz.time_limit_min > 0
       ? new Date(state.attempt.started_at).getTime() + state.quiz.time_limit_min * 60000
       : 0;
+
+    if (isQuizMode()) {
+      const idx = currentQuestionIndex();
+      const q = state.questions[idx];
+      const total = state.questions.length;
+      const answeredCount = state.questions.filter(questionAnswered).length;
+      const list = q ? questionTakeHtml(q, idx) : '<div class="qz-empty">Вопросов нет</div>';
+      const canBack = state.qHistory.length > 0;
+      const isEnd = nextQuestionIndex(idx) === -2;
+      body.innerHTML = `<div class="qz-actions" style="margin-bottom:12px">
+          <span class="qz-timer" id="qzTimer"${deadline ? '' : ' hidden'}>—</span>
+          <span class="qz-hint" style="margin:0">Вопрос <b>${Math.min(idx + 1, total)}</b> из ${total} · Отвечено: <b id="qzProgress">${answeredCount}</b></span>
+          <span style="flex:1"></span>
+          <button type="button" class="btn-link" data-act="restart">Начать заново</button>
+        </div>
+        <div id="qzQuestions">${list}</div>
+        <div class="qz-actions">
+          <button type="button" class="small" data-act="prev-q"${canBack ? '' : ' disabled'}>Назад</button>
+          <span style="flex:1"></span>
+          ${isEnd ? '' : '<button type="button" class="small" data-act="next-q">Вперёд</button>'}
+          <button type="button" class="btn-primary" data-act="finish">Завершить</button>
+        </div>`;
+      renderIcons();
+      startTimer(deadline);
+      return;
+    }
+
+    const list = state.questions.map(questionTakeHtml).join('');
     body.innerHTML = `<div class="qz-actions" style="margin-bottom:12px">
         <span class="qz-timer" id="qzTimer"${deadline ? '' : ' hidden'}>—</span>
         <span class="qz-hint" style="margin:0">Отвечено: <b id="qzProgress">0</b> из ${state.questions.length}</span>
@@ -905,39 +981,53 @@
       state.sugTimers = new Map();
       state.result = null;
       state.attemptDetail = null;
+      state.qIndex = 0;
+      state.qHistory = [];
+      state.visited = new Set([0]);
       renderTake();
     } catch (e) {
       showToast(e.message, true);
     }
   }
 
+  function finishQuiz() {
+    if (!state.attempt) return;
+    if (!confirm('Завершить квиз и отправить ответы?')) return;
+    submit(false);
+  }
+
   async function submit(auto) {
     if (!state.attempt) return;
     if (!auto) {
-      for (let i = 0; i < state.questions.length; i++) {
+      const indices = isQuizMode()
+        ? [...(state.visited || new Set([currentQuestionIndex()]))].sort((a,b) => a-b)
+        : state.questions.map((_, i) => i);
+      for (const i of indices) {
         const q = state.questions[i];
-        if (q.required === false) continue;
+        if (!q || q.required === false) continue;
         const answered = isFree(q.kind)
           ? !!String(state.texts.get(q.id) || '').trim()
           : !!(state.selection.get(q.id) || new Set()).size;
         if (!answered) {
+          if (isQuizMode()) { state.qIndex = i; renderTake(); }
           showToast(`Вопрос ${i + 1}: ответ обязателен`, true);
-          const qEl = document.querySelectorAll('#qzQuestions .qz-q')[i];
+          const qEl = document.querySelectorAll('#qzQuestions .qz-q')[isQuizMode() ? 0 : i];
           if (qEl) qEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
           return;
         }
       }
-      for (let i = 0; i < state.questions.length; i++) {
+      for (const i of indices) {
         const q = state.questions[i];
-        if (!isFree(q.kind) || q.required === false || !(q.min_length > 0)) continue;
+        if (!q || !isFree(q.kind) || q.required === false || !(q.min_length > 0)) continue;
         const value = String(state.texts.get(q.id) || '').trim();
         if (value.length < q.min_length) {
+          if (isQuizMode()) { state.qIndex = i; renderTake(); }
           showToast(`Вопрос ${i + 1}: минимум ${q.min_length} символов`, true);
           return;
         }
       }
     }
-    const btn = document.querySelector('[data-act="submit"]');
+    const btn = document.querySelector('[data-act="submit"]') || document.querySelector('[data-act="finish"]');
     if (btn) btn.disabled = true;
     const answers = state.questions.map(q => ({
       question_id: q.id,
@@ -1086,6 +1176,27 @@
       if (startBtn) { e.preventDefault(); start(); return; }
       const subBtn = e.target.closest('[data-act="submit"]');
       if (subBtn) { e.preventDefault(); submit(false); return; }
+      const prevBtn = e.target.closest('[data-act="prev-q"]');
+      if (prevBtn) { e.preventDefault(); if (state.qHistory.length) { state.qIndex = state.qHistory.pop(); renderTake(); } return; }
+      const nextBtn = e.target.closest('[data-act="next-q"]');
+      if (nextBtn) {
+        e.preventDefault();
+        const idx = currentQuestionIndex();
+        const next = nextQuestionIndex(idx);
+        if (next === -2) { finishQuiz(); return; }
+        if (next >= 0) {
+          state.qHistory.push(idx);
+          state.qIndex = next;
+          state.visited.add(next);
+          renderTake();
+        } else {
+          // no explicit next (end of list) - stay/go to finish
+          finishQuiz();
+        }
+        return;
+      }
+      const finishBtn = e.target.closest('[data-act="finish"]');
+      if (finishBtn) { e.preventDefault(); finishQuiz(); return; }
       const restartBtn = e.target.closest('[data-act="restart"]');
       if (restartBtn) { e.preventDefault(); restart(); return; }
       const open = e.target.closest('[data-act="open-attempt"]');

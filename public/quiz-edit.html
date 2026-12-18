@@ -34,6 +34,8 @@
     .qe-opt-row .qe-opt-text { flex: 1; min-width: 160px; }
     .qe-weight { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
     .qe-weight input.settings-input { width: 78px; padding: 6px 8px; font-size: .82rem; }
+    .qe-jump { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 600; color: var(--muted); white-space: nowrap; max-width: 100%; }
+    .qe-jump select.settings-input { width: min(320px, 100%); padding: 6px 8px; font-size: .82rem; }
     .qe-correct { padding: 3px 8px; gap: 8px; background: transparent; border-color: transparent; }
     .qe-correct:hover { background: var(--card); border-color: var(--border); }
     .qe-correct .toggle-track { width: 34px; height: 20px; }
@@ -113,7 +115,9 @@
               <div class="qe-seg" id="qeKindSeg">
                 <button type="button" class="qe-seg-btn" data-kind="test">Тест</button>
                 <button type="button" class="qe-seg-btn" data-kind="survey">Опрос</button>
+                <button type="button" class="qe-seg-btn" data-kind="quiz">Квиз</button>
               </div>
+              <p class="settings-hint" id="qeKindHint" style="margin:8px 0 0" hidden>Квиз: вопросы показываются по одному, а ответы могут вести на выбранный вопрос.</p>
             </div>
             <div class="qe-adv">
               <div class="settings-field" id="qePassWrap">

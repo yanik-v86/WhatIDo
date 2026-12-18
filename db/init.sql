@@ -1021,6 +1021,7 @@ CREATE TABLE IF NOT EXISTS quiz_options (
   description TEXT,
   is_correct BOOLEAN NOT NULL DEFAULT false,
   weight NUMERIC(6,2) NOT NULL DEFAULT 0,
+  next_question_id INT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );

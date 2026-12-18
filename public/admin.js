@@ -707,7 +707,12 @@ async function quarantineBrokenPhoto(sourceKey, sourceId) {
 function showImg(src) {
   const img = document.getElementById('imgModalSrc');
   const m = document.getElementById('imgModal');
-  if (img && m) { img.src = src; m.classList.add('open'); }
+  if (img && m) {
+    const nav = document.getElementById('imgModalNav');
+    if (nav) nav.hidden = true;
+    img.src = src;
+    m.classList.add('open');
+  }
 }
 
 const imgModalEl = document.getElementById('imgModal');
@@ -717,6 +722,8 @@ if (imgModalEl) {
       imgModalEl.classList.remove('open');
       const srcEl = document.getElementById('imgModalSrc');
       if (srcEl) srcEl.removeAttribute('src');
+      const nav = document.getElementById('imgModalNav');
+      if (nav) nav.hidden = true;
     }
   });
 }

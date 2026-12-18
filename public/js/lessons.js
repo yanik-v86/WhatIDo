@@ -4,6 +4,72 @@ let total = 0;
 let searchTimer = null;
 let groupsLoaded = false;
 
+let lessonGalleryList = [];
+let lessonGalleryIndex = -1;
+
+function syncLessonGalleryNav() {
+  const nav = document.getElementById('imgModalNav');
+  const count = document.getElementById('imgModalCount');
+  if (!nav || !count) return;
+  const multi = lessonGalleryList.length > 1 && lessonGalleryIndex >= 0;
+  nav.hidden = !multi;
+  if (multi) count.textContent = `${lessonGalleryIndex + 1} / ${lessonGalleryList.length}`;
+}
+
+function showLessonGalleryImage(i) {
+  if (!lessonGalleryList.length) return;
+  const n = lessonGalleryList.length;
+  lessonGalleryIndex = ((i % n) + n) % n;
+  showImg(lessonGalleryList[lessonGalleryIndex]);
+  syncLessonGalleryNav();
+}
+
+function openLessonGallery(images, index) {
+  lessonGalleryList = Array.isArray(images) ? images.filter(Boolean) : [];
+  if (!lessonGalleryList.length) return;
+  showLessonGalleryImage(index || 0);
+}
+
+function closeLessonGallery() {
+  lessonGalleryList = [];
+  lessonGalleryIndex = -1;
+  const nav = document.getElementById('imgModalNav');
+  if (nav) nav.hidden = true;
+}
+
+function bindLessonGallery() {
+  const prev = document.getElementById('imgModalPrev');
+  const next = document.getElementById('imgModalNext');
+  const modal = document.getElementById('imgModal');
+  document.addEventListener('click', e => {
+    const imgEl = e.target.closest('[data-img]');
+    if (!imgEl) return;
+    const wrap = imgEl.closest('.lesson-attach-list');
+    if (!wrap) return;
+    const shots = [...wrap.querySelectorAll('[data-img]')];
+    const idx = shots.indexOf(imgEl);
+    if (idx < 0 || shots.length < 2) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openLessonGallery(shots.map(el => el.dataset.img), idx);
+  }, true);
+  if (prev) prev.addEventListener('click', e => { e.stopPropagation(); showLessonGalleryImage(lessonGalleryIndex - 1); });
+  if (next) next.addEventListener('click', e => { e.stopPropagation(); showLessonGalleryImage(lessonGalleryIndex + 1); });
+  if (modal) {
+    modal.addEventListener('click', e => {
+      if (e.target.closest('.img-modal-nav')) return;
+      if (e.target === modal) closeLessonGallery();
+    });
+  }
+  document.addEventListener('keydown', e => {
+    if (lessonGalleryIndex < 0 || lessonGalleryList.length < 2) return;
+    const modalOpen = modal && modal.classList.contains('open');
+    if (!modalOpen) return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); showLessonGalleryImage(lessonGalleryIndex - 1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); showLessonGalleryImage(lessonGalleryIndex + 1); }
+  });
+}
+
 function lessonDateText(iso) {
   const s = String(iso || '').slice(0, 10);
   if (!s) return '';
@@ -217,6 +283,7 @@ connectLessonLive();
 (async () => {
   if (!(await checkAuth())) return;
   buildSidebar(document.body.dataset.page);
+  bindLessonGallery();
   await loadGroupFilter();
   loadLessons();
 })();

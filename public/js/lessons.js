@@ -122,7 +122,45 @@ function lessonAiBadgeHtml(r) {
 
 function lessonCommentBadgeHtml(r) {
   if (!r.internal_comment || !String(r.internal_comment).trim()) return '';
-  return '<span class="lesson-comment-badge" title="Есть внутренний комментарий для тьюторов"><i data-lucide="message-square-text"></i></span>';
+  return `<button type="button" class="lesson-comment-badge" data-comment="${esc(String(r.id))}" title="Есть внутренний комментарий для тьюторов — нажмите, чтобы прочитать" aria-label="Внутренний комментарий для тьюторов"><i data-lucide="message-square-text"></i></button>`;
+}
+
+function ensureLessonCommentModal() {
+  let modal = document.getElementById('lessonCommentModal');
+  if (modal) return modal;
+  modal = document.createElement('div');
+  modal.className = 'modal-overlay';
+  modal.id = 'lessonCommentModal';
+  modal.innerHTML = `<div class="lesson-file-modal lesson-comment-modal">
+    <div class="lesson-file-head">
+      <span class="lesson-file-name">Внутренний комментарий для тьюторов</span>
+      <div class="lesson-file-actions"><button type="button" class="lesson-file-close" id="lessonCommentClose" title="Закрыть"><i data-lucide="x"></i></button></div>
+    </div>
+    <div class="lesson-comment-body" id="lessonCommentBody"></div>
+  </div>`;
+  document.body.appendChild(modal);
+  modal.querySelector('#lessonCommentClose').addEventListener('click', closeLessonCommentModal);
+  modal.addEventListener('click', e => { if (e.target === modal) closeLessonCommentModal(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && modal.classList.contains('open')) closeLessonCommentModal();
+  });
+  renderIcons();
+  return modal;
+}
+
+function openLessonCommentModal(id) {
+  const text = lessonComments.get(String(id)) || '';
+  if (!text) return;
+  const modal = ensureLessonCommentModal();
+  modal.querySelector('#lessonCommentBody').textContent = text;
+  modal.classList.add('open');
+  const closeBtn = modal.querySelector('#lessonCommentClose');
+  if (closeBtn) closeBtn.focus();
+}
+
+function closeLessonCommentModal() {
+  const modal = document.getElementById('lessonCommentModal');
+  if (modal) modal.classList.remove('open');
 }
 
 function lessonAttachmentsHtml(r) {
@@ -172,9 +210,15 @@ function lessonItemHtml(r) {
     </div>`;
 }
 
+const lessonComments = new Map();
+
 function renderLessons(items) {
   const list = document.getElementById('lessonsList');
   const state = document.getElementById('lessonsState');
+  lessonComments.clear();
+  items.forEach(r => {
+    if (r.internal_comment && String(r.internal_comment).trim()) lessonComments.set(String(r.id), String(r.internal_comment));
+  });
   list.innerHTML = items.length
     ? items.map(lessonItemHtml).join('')
     : '<div class="empty">Отчётов пока нет</div>';
@@ -250,6 +294,8 @@ function onLessonReportSaved() {
 }
 
 document.getElementById('lessonsList').addEventListener('click', e => {
+  const comment = e.target.closest('[data-comment]');
+  if (comment) { openLessonCommentModal(comment.dataset.comment); return; }
   const edit = e.target.closest('[data-edit]');
   if (edit) { openLessonModal({ id: edit.dataset.edit }); return; }
   const versions = e.target.closest('[data-versions]');

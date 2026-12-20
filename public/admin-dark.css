@@ -1102,6 +1102,8 @@ html.midnight-neon button {
     }
 }
 
+html.midnight-neon .lesson-comment-badge { background: rgba(251,191,36,.18); border-color: rgba(251,191,36,.45); color: #fbbf24; box-shadow: 0 0 0 3px rgba(251,191,36,.1); }
+
 /* --- Подсветка кода просмотра вложений --- */
 html.midnight-neon .lesson-file-body .ch-com { color: #7c8aa5; font-style: italic; }
 html.midnight-neon .lesson-file-body .ch-str { color: #5eead4; }

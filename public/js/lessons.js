@@ -120,6 +120,11 @@ function lessonAiBadgeHtml(r) {
   return `<span class="ai-badge ai-badge-ic ai-badge-${esc(st)}" title="Статус ИИ: ${esc(st)}">${esc(st)}</span>`;
 }
 
+function lessonCommentBadgeHtml(r) {
+  if (!r.internal_comment || !String(r.internal_comment).trim()) return '';
+  return '<span class="lesson-comment-badge" title="Есть внутренний комментарий для тьюторов"><i data-lucide="message-square-text"></i></span>';
+}
+
 function lessonAttachmentsHtml(r) {
   const list = Array.isArray(r.attachments) ? r.attachments : [];
   if (!list.length) return '';
@@ -151,6 +156,7 @@ function lessonItemHtml(r) {
         <span class="lesson-group">${esc(r.group_name || '')}</span>
         <span class="lesson-when"><i data-lucide="clock-3"></i>${esc(lessonWhenText(r))}</span>
         ${isToday ? '<span class="lesson-badge today">сегодня</span>' : ''}
+        ${lessonCommentBadgeHtml(r)}
         ${lessonAiBadgeHtml(r)}
         <div class="lesson-actions">
           <button type="button" class="btn-link" data-versions="${r.id}">История</button>

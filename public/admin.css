@@ -1143,6 +1143,8 @@ body[data-page=settings] .page-head{align-items:flex-end}
 .lesson-when i{width:13px;height:13px}
 .lesson-badge{font-size:.7rem;font-weight:700;padding:2px 9px;border-radius:999px;background:rgba(37,99,235,.1);color:var(--accent)}
 .lesson-badge.today{background:rgba(16,185,129,.14);color:#059669}
+.lesson-comment-badge{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:999px;background:rgba(245,158,11,.22);border:1px solid rgba(245,158,11,.55);color:#d97706;box-shadow:0 0 0 3px rgba(245,158,11,.12);cursor:help;flex-shrink:0}
+.lesson-comment-badge svg{width:14px;height:14px;display:block}
 .lesson-topic{font-size:.85rem;font-weight:600;color:var(--accent)}
 .lesson-text{font-size:.88rem;color:var(--text);white-space:pre-wrap;word-break:break-word;line-height:1.55}
 .lesson-text .text-inline-img{display:block;margin:6px 0 2px;max-width:min(360px,100%);max-height:270px;border-radius:10px;border:1px solid var(--border);cursor:pointer}

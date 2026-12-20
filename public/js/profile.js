@@ -80,11 +80,26 @@
     promptKeys: document.getElementById('pfPromptKeys'),
     promptDefault: document.getElementById('pfPromptDefaultText'),
     promptUseDefault: document.getElementById('pfPromptUseDefault'),
+    dockEnabled: document.getElementById('pfDockEnabled'),
+    dockPosition: document.getElementById('pfDockPosition'),
+    dockSize: document.getElementById('pfDockSize'),
+    dockCustomSizeField: document.getElementById('pfDockCustomSizeField'),
+    dockCustomSize: document.getElementById('pfDockCustomSize'),
+    dockCustomSizeVal: document.getElementById('pfDockCustomSizeVal'),
+    dockShowLabels: document.getElementById('pfDockShowLabels'),
+    dockAvailable: document.getElementById('pfDockAvailable'),
+    dockSelected: document.getElementById('pfDockSelected'),
+    dockCount: document.getElementById('pfDockCount'),
+    dockPositionHint: document.getElementById('pfDockPositionHint'),
+    dockStatus: document.getElementById('pfDockStatus'),
+    dockSave: document.getElementById('pfDockSave'),
+    dockReset: document.getElementById('pfDockReset'),
+    dockSaveHint: document.getElementById('pfDockSaveHint'),
   };
 
   const tabButtons = Array.from(document.querySelectorAll('.sp-tab'));
   const tabPanels = Array.from(document.querySelectorAll('[id^="tab-"]'));
-  const dirty = { general: false, ai: false, prompts: false };
+  const dirty = { general: false, ai: false, prompts: false, settings: false };
 
   let isPasswordVisible = false;
   let avatarFile = null;
@@ -99,6 +114,10 @@
   let aiBaseline = '';
   let promptsBaseline = '';
   let generalBaseline = '';
+  let dockState = null;
+  let dockBaseline = '';
+  let dockLoaded = false;
+  let dockDragPage = null;
 
   function clearErrors() {
     for (const k of Object.keys(els)) {
@@ -414,6 +433,245 @@
     renderDefaultPrompt();
   }
 
+  function dockApi() {
+    return window.WhatIDoDock || null;
+  }
+
+  function dockNavItems() {
+    const api = dockApi();
+    return api ? api.getNavItems() : [];
+  }
+
+  function dockSnapshot() {
+    return JSON.stringify(dockState);
+  }
+
+  function markDockDirty() {
+    setDirty('settings', dockSnapshot() !== dockBaseline);
+  }
+
+  function dockPositionHint() {
+    if (!dockState) return '';
+    if (dockState.position === 'free') return 'Панель свободно перетаскивается за ручку — позиция сохраняется между сессиями.';
+    if (dockState.position === 'top') return 'Панель закреплена сверху по центру рабочей области.';
+    if (dockState.position === 'right') return 'Панель закреплена справа по центру экрана.';
+    return 'Панель закреплена снизу по центру рабочей области.';
+  }
+
+  function updateDockCustomSizeUI() {
+    if (!dockState) return;
+    const isFree = dockState.size === 'free';
+    if (els.dockCustomSizeField) els.dockCustomSizeField.hidden = !isFree;
+    if (els.dockCustomSizeVal) els.dockCustomSizeVal.textContent = `${dockState.custom_size} px`;
+    if (els.dockCustomSize) els.dockCustomSize.value = String(dockState.custom_size);
+    if (els.dockPositionHint) els.dockPositionHint.textContent = dockPositionHint();
+  }
+
+  function renderDockSelected() {
+    if (!els.dockSelected) return;
+    const nav = dockNavItems();
+    const navMap = new Map(nav.map(n => [n.page, n]));
+    const items = (dockState && Array.isArray(dockState.items) ? dockState.items : []).filter(p => navMap.has(p));
+    if (els.dockCount) els.dockCount.textContent = `${items.length} / ${navMap.size}`;
+    if (!items.length) {
+      els.dockSelected.innerHTML = '<div class="sp-dock-empty">Добавьте пункты из списка слева</div>';
+      renderIcons();
+      return;
+    }
+    els.dockSelected.innerHTML = items.map((page, idx) => {
+      const n = navMap.get(page);
+      const icon = escapeHtml(n.icon || 'circle');
+      const label = escapeHtml(n.label);
+      const pageAttr = escapeHtml(page);
+      return `<div class="sp-dock-row" draggable="true" data-dock-page="${pageAttr}">
+        <span class="sp-dock-handle" title="Перетащить"><i data-lucide="grip-vertical"></i></span>
+        <span class="sp-dock-row-ic"><i data-lucide="${icon}"></i></span>
+        <span class="sp-dock-row-label" title="${label}">${label}</span>
+        <span class="sp-dock-row-acts">
+          <button type="button" class="sp-dock-iconbtn" data-dock-move="-1" data-dock-item="${pageAttr}" title="Выше" aria-label="Выше"${idx === 0 ? ' disabled' : ''}><i data-lucide="arrow-up"></i></button>
+          <button type="button" class="sp-dock-iconbtn" data-dock-move="1" data-dock-item="${pageAttr}" title="Ниже" aria-label="Ниже"${idx === items.length - 1 ? ' disabled' : ''}><i data-lucide="arrow-down"></i></button>
+          <button type="button" class="sp-dock-iconbtn danger" data-dock-remove="${pageAttr}" title="Убрать" aria-label="Убрать"><i data-lucide="x"></i></button>
+        </span>
+      </div>`;
+    }).join('');
+    renderIcons();
+  }
+
+  function renderDockAvailable() {
+    if (!els.dockAvailable) return;
+    const selected = new Set(dockState && Array.isArray(dockState.items) ? dockState.items : []);
+    const nav = dockNavItems();
+    const items = nav.filter(n => !selected.has(n.page));
+    if (!items.length) {
+      els.dockAvailable.innerHTML = `<div class="sp-dock-empty">${nav.length ? 'Все доступные пункты уже в панели' : 'Нет доступных пунктов'}</div>`;
+      renderIcons();
+      return;
+    }
+    els.dockAvailable.innerHTML = items.map(n => {
+      const label = escapeHtml(n.label);
+      const pageAttr = escapeHtml(n.page);
+      return `<div class="sp-dock-row">
+        <span class="sp-dock-row-ic"><i data-lucide="${escapeHtml(n.icon || 'circle')}"></i></span>
+        <span class="sp-dock-row-label" title="${label}">${label}</span>
+        <span class="sp-dock-row-acts"><button type="button" class="sp-dock-iconbtn" data-dock-add="${pageAttr}" title="Добавить в панель" aria-label="Добавить в панель"><i data-lucide="plus"></i></button></span>
+      </div>`;
+    }).join('');
+    renderIcons();
+  }
+
+  function renderDockForm() {
+    if (!dockState) return;
+    if (els.dockEnabled) els.dockEnabled.checked = !!dockState.enabled;
+    if (els.dockPosition) els.dockPosition.value = dockState.position;
+    if (els.dockSize) els.dockSize.value = dockState.size;
+    if (els.dockCustomSize) els.dockCustomSize.value = String(dockState.custom_size);
+    if (els.dockShowLabels) els.dockShowLabels.checked = !!dockState.show_labels;
+    updateDockCustomSizeUI();
+    renderDockSelected();
+    renderDockAvailable();
+  }
+
+  function readDockControls() {
+    if (!dockState) return;
+    const api = dockApi();
+    dockState.enabled = !!(els.dockEnabled && els.dockEnabled.checked);
+    if (els.dockPosition && (!api || api.POSITIONS.includes(els.dockPosition.value))) dockState.position = els.dockPosition.value;
+    if (els.dockSize && (!api || api.SIZES.includes(els.dockSize.value))) dockState.size = els.dockSize.value;
+    const cs = els.dockCustomSize ? parseInt(els.dockCustomSize.value, 10) : NaN;
+    if (Number.isFinite(cs)) {
+      const min = api ? api.CUSTOM_MIN : 24;
+      const max = api ? api.CUSTOM_MAX : 120;
+      dockState.custom_size = Math.min(max, Math.max(min, cs));
+    }
+    dockState.show_labels = !!(els.dockShowLabels && els.dockShowLabels.checked);
+  }
+
+  function addDockPage(page) {
+    if (!dockState || !page || dockState.items.includes(page)) return;
+    const allowed = new Set(dockNavItems().map(n => n.page));
+    if (!allowed.has(page)) return;
+    dockState.items.push(page);
+    renderDockSelected();
+    renderDockAvailable();
+    markDockDirty();
+  }
+
+  function removeDockPage(page) {
+    if (!dockState) return;
+    const idx = dockState.items.indexOf(page);
+    if (idx === -1) return;
+    dockState.items.splice(idx, 1);
+    renderDockSelected();
+    renderDockAvailable();
+    markDockDirty();
+  }
+
+  function moveDockPage(page, delta) {
+    if (!dockState) return;
+    const from = dockState.items.indexOf(page);
+    const to = from + delta;
+    if (from === -1 || to < 0 || to >= dockState.items.length) return;
+    dockState.items.splice(from, 1);
+    dockState.items.splice(to, 0, page);
+    renderDockSelected();
+    renderDockAvailable();
+    markDockDirty();
+  }
+
+  function reorderDockPage(fromPage, toPage) {
+    if (!dockState || !fromPage || !toPage || fromPage === toPage) return;
+    const from = dockState.items.indexOf(fromPage);
+    const to = dockState.items.indexOf(toPage);
+    if (from === -1 || to === -1) return;
+    dockState.items.splice(from, 1);
+    dockState.items.splice(to, 0, fromPage);
+    renderDockSelected();
+    renderDockAvailable();
+    markDockDirty();
+  }
+
+  async function loadSettingsTab() {
+    await ensureSettings();
+    if (dockLoaded) { renderDockForm(); return; }
+    const api = dockApi();
+    const def = api ? api.defaults() : {
+      enabled: false, position: 'bottom', size: 'normal', custom_size: 44,
+      items: ['dashboard', 'journal', 'calendar', 'digest'], show_labels: false, x: null, y: null,
+    };
+    const parsed = api ? api.getConfig() : Object.assign({}, def);
+    const allowed = new Set(dockNavItems().map(n => n.page));
+    if (allowed.size) parsed.items = parsed.items.filter(p => allowed.has(p));
+    dockState = {
+      enabled: !!parsed.enabled,
+      position: parsed.position || def.position,
+      size: parsed.size || def.size,
+      custom_size: parsed.custom_size || def.custom_size,
+      items: Array.isArray(parsed.items) ? parsed.items.slice() : def.items.slice(),
+      show_labels: !!parsed.show_labels,
+      x: parsed.x == null ? null : parsed.x,
+      y: parsed.y == null ? null : parsed.y,
+    };
+    dockLoaded = true;
+    renderDockForm();
+    dockBaseline = dockSnapshot();
+    setDirty('settings', false);
+  }
+
+  function resetDockSettings() {
+    if (!dirty.settings) return;
+    try { dockState = JSON.parse(dockBaseline); } catch (e) {}
+    renderDockForm();
+    clearStatus(els.dockStatus);
+    setDirty('settings', false);
+    showToast('Изменения отменены');
+  }
+
+  async function saveDockSettings() {
+    if (!dockState) return;
+    if (!dirty.settings) { showToast('Нет изменений для сохранения'); return; }
+    const api = dockApi();
+    if (api && dockState.position === 'free') {
+      const live = api.getConfig();
+      if (live.position === 'free') {
+        dockState.x = live.x;
+        dockState.y = live.y;
+      }
+    }
+    els.dockSave.disabled = true;
+    try {
+      const res = await putUserSettings({ dock_settings: JSON.stringify(dockState) });
+      if (!res.ok) {
+        setStatus(els.dockStatus, false, res.error);
+        showToast(res.error, true);
+        return;
+      }
+      applySettingsResponse(res.data);
+      if (api) {
+        const saved = api.parseConfig(userSettings.settings.dock_settings);
+        const allowed = new Set(dockNavItems().map(n => n.page));
+        if (allowed.size) saved.items = saved.items.filter(p => allowed.has(p));
+        dockState = {
+          enabled: !!saved.enabled,
+          position: saved.position,
+          size: saved.size,
+          custom_size: saved.custom_size,
+          items: saved.items.slice(),
+          show_labels: !!saved.show_labels,
+          x: saved.x == null ? null : saved.x,
+          y: saved.y == null ? null : saved.y,
+        };
+        api.setConfig(dockState);
+        renderDockForm();
+      }
+      dockBaseline = dockSnapshot();
+      setDirty('settings', false);
+      setStatus(els.dockStatus, true, 'Сохранено');
+      showToast('Настройки панели сохранены');
+    } finally {
+      els.dockSave.disabled = false;
+    }
+  }
+
   function renderDefaultPrompt() {
     if (els.promptDefault) els.promptDefault.textContent = userSettings.defaults.feedback_prompt || 'Системный шаблон недоступен';
   }
@@ -438,10 +696,14 @@
       els.promptSaveHint.textContent = dirty.prompts ? 'Есть несохранённые изменения' : 'Все изменения сохранены';
       els.promptSaveHint.classList.toggle('warn', dirty.prompts);
     }
+    if (tab === 'settings' && els.dockSaveHint) {
+      els.dockSaveHint.textContent = dirty.settings ? 'Есть несохранённые изменения' : 'Все изменения сохранены';
+      els.dockSaveHint.classList.toggle('warn', dirty.settings);
+    }
   }
 
   function hasUnsaved() {
-    return dirty.general || dirty.ai || dirty.prompts;
+    return dirty.general || dirty.ai || dirty.prompts || dirty.settings;
   }
 
   function renderModelsList() {
@@ -834,6 +1096,7 @@
     if (history.replaceState) history.replaceState(null, '', '#' + name);
     if (name === 'ai') void loadAiTab();
     if (name === 'prompts') void loadPromptsTab();
+    if (name === 'settings') void loadSettingsTab();
   }
 
   async function uploadAvatar() {
@@ -1027,6 +1290,88 @@
   els.promptReset.addEventListener('click', resetPromptsTab);
   els.promptSave.addEventListener('click', savePromptSettings);
 
+  if (els.dockEnabled) els.dockEnabled.addEventListener('change', () => {
+    readDockControls();
+    updateDockCustomSizeUI();
+    markDockDirty();
+  });
+  if (els.dockPosition) els.dockPosition.addEventListener('change', () => {
+    readDockControls();
+    updateDockCustomSizeUI();
+    markDockDirty();
+  });
+  if (els.dockSize) els.dockSize.addEventListener('change', () => {
+    readDockControls();
+    updateDockCustomSizeUI();
+    markDockDirty();
+  });
+  if (els.dockCustomSize) els.dockCustomSize.addEventListener('input', () => {
+    readDockControls();
+    updateDockCustomSizeUI();
+    markDockDirty();
+  });
+  if (els.dockShowLabels) els.dockShowLabels.addEventListener('change', () => {
+    readDockControls();
+    markDockDirty();
+  });
+  if (els.dockSave) els.dockSave.addEventListener('click', saveDockSettings);
+  if (els.dockReset) els.dockReset.addEventListener('click', resetDockSettings);
+  if (els.dockAvailable) els.dockAvailable.addEventListener('click', (e) => {
+    const add = e.target.closest('[data-dock-add]');
+    if (add) addDockPage(add.dataset.dockAdd);
+  });
+  if (els.dockSelected) {
+    els.dockSelected.addEventListener('click', (e) => {
+      const mv = e.target.closest('[data-dock-move]');
+      if (mv && !mv.disabled) {
+        moveDockPage(mv.dataset.dockItem, parseInt(mv.dataset.dockMove, 10) || 0);
+        return;
+      }
+      const rm = e.target.closest('[data-dock-remove]');
+      if (rm) removeDockPage(rm.dataset.dockRemove);
+    });
+    els.dockSelected.addEventListener('dragstart', (e) => {
+      if (e.target.closest('button')) { e.preventDefault(); return; }
+      const row = e.target.closest('.sp-dock-row[data-dock-page]');
+      if (!row) return;
+      dockDragPage = row.dataset.dockPage;
+      row.classList.add('dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        try { e.dataTransfer.setData('text/plain', dockDragPage); } catch (err) {}
+      }
+    });
+    els.dockSelected.addEventListener('dragover', (e) => {
+      if (!dockDragPage) return;
+      const row = e.target.closest('.sp-dock-row[data-dock-page]');
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      els.dockSelected.querySelectorAll('.sp-dock-row.drop-target').forEach(r => {
+        if (r !== row) r.classList.remove('drop-target');
+      });
+      if (row && row.dataset.dockPage !== dockDragPage) row.classList.add('drop-target');
+    });
+    els.dockSelected.addEventListener('dragleave', (e) => {
+      const row = e.target.closest('.sp-dock-row[data-dock-page]');
+      if (!row) return;
+      const rel = e.relatedTarget;
+      if (!rel || !row.contains(rel)) row.classList.remove('drop-target');
+    });
+    els.dockSelected.addEventListener('drop', (e) => {
+      const row = e.target.closest('.sp-dock-row[data-dock-page]');
+      e.preventDefault();
+      const fromPage = dockDragPage;
+      dockDragPage = null;
+      els.dockSelected.querySelectorAll('.sp-dock-row').forEach(r => r.classList.remove('dragging', 'drop-target'));
+      if (!row || !fromPage) return;
+      reorderDockPage(fromPage, row.dataset.dockPage);
+    });
+    els.dockSelected.addEventListener('dragend', () => {
+      dockDragPage = null;
+      els.dockSelected.querySelectorAll('.sp-dock-row').forEach(r => r.classList.remove('dragging', 'drop-target'));
+    });
+  }
+
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && els.imgModal && els.imgModal.classList.contains('open')) {
       els.imgModal.classList.remove('open');
@@ -1036,6 +1381,7 @@
     e.preventDefault();
     if (activeTab === 'ai') saveAiSettings();
     else if (activeTab === 'prompts') savePromptSettings();
+    else if (activeTab === 'settings') saveDockSettings();
     else if (activeTab === 'general' || activeTab === 'password') saveProfile();
   });
 

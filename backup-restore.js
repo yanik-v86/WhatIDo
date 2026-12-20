@@ -16,6 +16,9 @@ const USER_SETTING_VALUE_MAX = {
   farewell_prompt: 15000,
   farewell_profile: 100,
   farewell_prompts: 320000,
+  sidebar_marks: 8000,
+  quiz_pins: 8000,
+  dock_settings: 8000,
 };
 const USER_SETTING_VALUE_MAX_DEFAULT = 320000;
 const SETTINGS_VALUE_MAX = 320000;

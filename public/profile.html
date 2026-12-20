@@ -125,6 +125,34 @@
 .sp-toggle-btn svg{width:14px;height:14px}
 .sp-toggle-panel{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:16px;margin-top:8px}
 .sp-hint{font-size:.75rem;color:var(--muted);margin-top:6px}
+.sp-dock-grid{margin-top:16px;align-items:start}
+.sp-dock-grid > .settings-field{margin-top:0!important}
+.sp-dock-toggle{margin-top:12px;background:var(--bg);border-color:var(--border)}
+.sp-dock-toggle:hover{background:var(--bg)}
+.sp-dock-toggle-inline{margin:0;min-height:42px}
+.sp-dock-range{padding:0;border:0;background:transparent;accent-color:var(--accent)}
+.sp-dock-range:focus{box-shadow:none}
+.sp-dock-hint{font-size:.78rem;color:var(--muted);margin-top:10px}
+#pfDockCustomSizeField[hidden]{display:none}
+.sp-dock-builder{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:760px){.sp-dock-builder{grid-template-columns:1fr}}
+.sp-dock-col{min-width:0}
+.sp-dock-col-title{font-size:.74rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px}
+.sp-dock-list{display:flex;flex-direction:column;gap:6px;min-height:56px;padding:8px;border:1px solid var(--border);border-radius:12px;background:var(--bg)}
+.sp-dock-row{display:flex;align-items:center;gap:8px;padding:7px 9px;background:var(--card);border:1px solid var(--border);border-radius:10px;font-size:.84rem}
+.sp-dock-row.dragging{opacity:.45}
+.sp-dock-row.drop-target{border-color:var(--accent);box-shadow:0 0 0 2px rgba(37,99,235,.12)}
+.sp-dock-row-ic{display:inline-flex;align-items:center;justify-content:center;color:var(--accent);flex:none;line-height:0}
+.sp-dock-row-ic svg{width:17px;height:17px}
+.sp-dock-row-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-dock-row-acts{display:flex;gap:4px;flex:none;align-items:center}
+.sp-dock-handle{cursor:grab;color:var(--muted)}
+.sp-dock-iconbtn{width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--border);border-radius:7px;background:var(--bg);color:var(--muted);cursor:pointer;padding:0;transition:border-color .15s,color .15s}
+.sp-dock-iconbtn:hover{border-color:var(--accent);color:var(--accent)}
+.sp-dock-iconbtn:disabled{opacity:.35;cursor:default}
+.sp-dock-iconbtn.danger:hover{border-color:#ef4444;color:#ef4444}
+.sp-dock-iconbtn svg{width:14px;height:14px}
+.sp-dock-empty{font-size:.8rem;color:var(--muted);text-align:center;padding:14px 8px}
 .sp-footer{display:flex;justify-content:space-between;align-items:center;padding-top:16px;border-top:1px solid var(--border);margin-top:8px}
 @media(max-width:640px){.sp-hero{flex-direction:column;align-items:flex-start}.sp-hero-actions{align-self:flex-start}.sp-actions{flex-direction:column}.sp-actions button{width:100%}}
 </style>
@@ -160,6 +188,7 @@
           <button type="button" class="sp-tab" data-tab="password" role="tab" aria-selected="false"><i data-lucide="lock"></i> Пароль<span class="sp-tab-dot"></span></button>
           <button type="button" class="sp-tab" data-tab="ai" role="tab" aria-selected="false"><i data-lucide="cpu"></i> ИИ и модели<span class="sp-tab-dot"></span></button>
           <button type="button" class="sp-tab" data-tab="prompts" role="tab" aria-selected="false"><i data-lucide="message-square-text"></i> Промпты<span class="sp-tab-dot"></span></button>
+          <button type="button" class="sp-tab" data-tab="settings" role="tab" aria-selected="false"><i data-lucide="panel-right"></i> Док-панель<span class="sp-tab-dot"></span></button>
           <button type="button" class="sp-tab" id="pfBranchesTab" data-tab="branches" role="tab" aria-selected="false" hidden><i data-lucide="building-2"></i> Филиалы<span class="sp-tab-dot"></span></button>
         </div>
           <div id="tab-general">
@@ -340,6 +369,81 @@
             </div>
           </div>
 
+          <div id="tab-settings" style="display:none">
+            <div class="sp-sub">
+              <div class="sp-sub-head">
+                <i data-lucide="panel-right"></i>
+                <h3>Плавающая панель</h3>
+              </div>
+              <label class="toggle sp-dock-toggle">
+                <input type="checkbox" id="pfDockEnabled">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                <span class="toggle-text"><b>Включить док-панель</b><small>Быстрые переходы по разрешённым разделам на всех страницах</small></span>
+              </label>
+              <div class="settings-stack-grid sp-dock-grid">
+                <div class="settings-field">
+                  <label for="pfDockPosition">Положение</label>
+                  <select id="pfDockPosition" class="settings-input">
+                    <option value="top">Сверху</option>
+                    <option value="bottom">Снизу</option>
+                    <option value="right">Справа</option>
+                    <option value="free">Свободно (перетаскивание)</option>
+                  </select>
+                </div>
+                <div class="settings-field">
+                  <label for="pfDockSize">Размер значков</label>
+                  <select id="pfDockSize" class="settings-input">
+                    <option value="mini">Мини</option>
+                    <option value="normal">Обычный</option>
+                    <option value="big">Большой</option>
+                    <option value="free">Свободный</option>
+                  </select>
+                </div>
+                <div class="settings-field" id="pfDockCustomSizeField" hidden>
+                  <label for="pfDockCustomSize">Размер значка: <span id="pfDockCustomSizeVal"></span></label>
+                  <input id="pfDockCustomSize" type="range" min="24" max="120" step="2" class="settings-input sp-dock-range">
+                </div>
+                <div class="settings-field">
+                  <label>Подписи</label>
+                  <label class="toggle sp-dock-toggle-inline">
+                    <input type="checkbox" id="pfDockShowLabels">
+                    <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                    <span class="toggle-text"><b>Показывать названия</b><small>Подписи под значками</small></span>
+                  </label>
+                </div>
+              </div>
+              <div class="sp-dock-hint" id="pfDockPositionHint"></div>
+            </div>
+            <div class="sp-sub">
+              <div class="sp-sub-head-row">
+                <div class="sp-sub-head">
+                  <i data-lucide="clipboard-list"></i>
+                  <h3>Пункты панели</h3>
+                  <span class="sp-count" id="pfDockCount"></span>
+                </div>
+              </div>
+              <div class="sp-dock-builder">
+                <div class="sp-dock-col">
+                  <div class="sp-dock-col-title">Доступные пункты</div>
+                  <div id="pfDockAvailable" class="sp-dock-list"></div>
+                </div>
+                <div class="sp-dock-col">
+                  <div class="sp-dock-col-title">В панели</div>
+                  <div id="pfDockSelected" class="sp-dock-list"></div>
+                </div>
+              </div>
+              <div class="hint" style="margin-top:12px">Порядок меняется перетаскиванием или стрелками. В панель попадают только доступные вам пункты левого меню</div>
+            </div>
+            <div class="ai-status" id="pfDockStatus" hidden></div>
+            <div class="sp-save-bar">
+              <span class="sp-save-hint" id="pfDockSaveHint"></span>
+              <div class="sp-save-acts">
+                <button type="button" class="btn-secondary" id="pfDockReset">Сбросить</button>
+                <button type="button" class="btn-primary" id="pfDockSave">Сохранить</button>
+              </div>
+            </div>
+          </div>
+
           <div id="tab-branches" style="display:none">
             <div class="sp-sub">
               <div class="sp-sub-head">
@@ -373,6 +477,7 @@
 <script src="vendor/lucide.min.js"></script>
 <script src="js/datetime.js"></script>
 <script src="admin.js"></script>
+<script src="js/dock.js"></script>
 <script src="js/profile.js"></script>
 </body>
 </html>

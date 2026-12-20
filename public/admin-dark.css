@@ -1119,3 +1119,10 @@ html.midnight-neon .lesson-change { border-color: var(--accent-glow); background
 html.midnight-neon .lesson-change-from { color: #94a3b8; text-decoration-color: rgba(248,113,113,.7); }
 html.midnight-neon .lesson-diff-add { background: rgba(52,211,153,.2); color: #6ee7b7; }
 html.midnight-neon .lesson-diff-del { background: rgba(248,113,113,.22); color: #fca5a5; }
+
+/* --- Плавающая док-панель --- */
+html.midnight-neon .dock { background: #10131c; border-color: #242a39; box-shadow: 0 14px 40px rgba(0,0,0,.45), 0 0 24px rgba(139,92,246,.08); }
+html.midnight-neon .dock-item { color: #929db2; }
+html.midnight-neon .dock-item:hover { background: #1b2130; color: #f1f5f9; }
+html.midnight-neon .dock-item.active { color: #c4b5fd; background: linear-gradient(135deg, rgba(139,92,246,.2), rgba(99,102,241,.08)); box-shadow: inset 0 0 0 1px rgba(139,92,246,.35); }
+html.midnight-neon .dock-handle:hover { background: #1b2130; color: #c4b5fd; }

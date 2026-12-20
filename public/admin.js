@@ -40,7 +40,12 @@ async function checkAuth() {
     const res = await fetch(`${API}/api/auth/me`, { headers: hdr() });
     if (!res.ok) { cleanupSession(); return false; }
     currentUser = await res.json();
-    await Promise.all([initDateTime(), loadSidebarConfig(), loadSidebarMarks()]);
+    await Promise.all([
+      initDateTime(),
+      loadSidebarConfig(),
+      loadSidebarMarks(),
+      window.WhatIDoDock ? window.WhatIDoDock.load() : Promise.resolve(),
+    ]);
     return true;
   } catch { cleanupSession(); return false; }
 }
@@ -295,6 +300,13 @@ function buildSidebar(active) {
     </div>`;
   renderIcons();
   syncThemeToggle();
+  if (window.WhatIDoDock) {
+    const dockNav = [...base, ...(isAdmin() ? adminNav : [])]
+      .filter(n => n.page && n.kind !== 'divider' && n.kind !== 'group')
+      .map(n => ({ page: n.page, label: n.label || n.page, icon: n.icon || 'circle' }));
+    window.WhatIDoDock.setNav(dockNav, active);
+    window.WhatIDoDock.render();
+  }
   loadVersion();
   loadBrand();
   initNotifications();

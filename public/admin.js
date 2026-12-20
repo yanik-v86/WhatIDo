@@ -174,6 +174,119 @@ async function doLogout() {
   cleanupSession();
 }
 
+// --- Sidebar rail ---
+const SIDEBAR_RAIL_KEY = 'whatido:sidebar-rail';
+let sidebarTipEl = null;
+
+function sidebarRailStored() {
+  try { return localStorage.getItem(SIDEBAR_RAIL_KEY) === '1'; } catch { return false; }
+}
+
+function sidebarRailOn() {
+  return document.documentElement.classList.contains('sidebar-collapsed');
+}
+
+function applySidebarRail(on, save) {
+  document.documentElement.classList.toggle('sidebar-collapsed', !!on);
+  if (save) {
+    try { localStorage.setItem(SIDEBAR_RAIL_KEY, on ? '1' : '0'); } catch {}
+  }
+  syncSidebarRail();
+}
+
+function syncSidebarRail() {
+  const collapsed = sidebarRailOn();
+  const btn = document.getElementById('sidebarRailBtn');
+  if (btn) {
+    const label = collapsed ? 'Развернуть меню' : 'Свернуть меню';
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('aria-pressed', collapsed ? 'true' : 'false');
+    btn.innerHTML = `<i data-lucide="${collapsed ? 'panel-left-open' : 'panel-left-close'}"></i>`;
+    renderIcons();
+  }
+  document.querySelectorAll('#sidebar [data-rail-label]').forEach(el => {
+    if (collapsed) {
+      if (el.dataset.railRestore !== '1') {
+        el.dataset.railTitle = el.getAttribute('title') || '';
+        el.dataset.railAria = el.getAttribute('aria-label') || '';
+        el.dataset.railRestore = '1';
+      }
+      el.removeAttribute('title');
+      el.setAttribute('aria-label', el.dataset.railLabel);
+      return;
+    }
+    if (el.dataset.railRestore !== '1') return;
+    if (el.dataset.railTitle) el.setAttribute('title', el.dataset.railTitle);
+    else el.removeAttribute('title');
+    if (el.dataset.railAria) el.setAttribute('aria-label', el.dataset.railAria);
+    else el.removeAttribute('aria-label');
+    delete el.dataset.railTitle;
+    delete el.dataset.railAria;
+    delete el.dataset.railRestore;
+  });
+  hideSidebarTip();
+}
+
+function ensureSidebarTip() {
+  if (sidebarTipEl && sidebarTipEl.isConnected) return sidebarTipEl;
+  sidebarTipEl = document.createElement('div');
+  sidebarTipEl.className = 'sidebar-tip';
+  sidebarTipEl.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(sidebarTipEl);
+  return sidebarTipEl;
+}
+
+function showSidebarTip(el) {
+  if (!sidebarRailOn()) return;
+  const text = el.dataset.railLabel;
+  if (!text) return;
+  const tip = ensureSidebarTip();
+  tip.textContent = text;
+  tip.classList.add('show');
+  const rect = el.getBoundingClientRect();
+  const h = tip.offsetHeight;
+  const top = Math.min(Math.max(rect.top + rect.height / 2, h / 2 + 8), window.innerHeight - h / 2 - 8);
+  const side = document.getElementById('sidebar');
+  const sideRight = side ? side.getBoundingClientRect().right : rect.right;
+  tip.style.left = `${Math.round(Math.max(rect.right, sideRight) + 10)}px`;
+  tip.style.top = `${Math.round(top)}px`;
+}
+
+function hideSidebarTip() {
+  if (sidebarTipEl) sidebarTipEl.classList.remove('show');
+}
+
+applySidebarRail(sidebarRailStored(), false);
+
+document.addEventListener('mouseover', e => {
+  if (!sidebarRailOn()) return;
+  const el = e.target.closest('#sidebar [data-rail-label]');
+  if (!el) return;
+  if (e.relatedTarget && el.contains(e.relatedTarget)) return;
+  showSidebarTip(el);
+});
+document.addEventListener('mouseout', e => {
+  const el = e.target.closest('#sidebar [data-rail-label]');
+  if (!el) return;
+  if (e.relatedTarget && el.contains(e.relatedTarget)) return;
+  hideSidebarTip();
+});
+document.addEventListener('focusin', e => {
+  if (!sidebarRailOn()) return;
+  const el = e.target.closest('#sidebar [data-rail-label]');
+  if (el) showSidebarTip(el);
+});
+document.addEventListener('focusout', e => {
+  if (e.target.closest('#sidebar [data-rail-label]')) hideSidebarTip();
+});
+document.addEventListener('scroll', () => hideSidebarTip(), true);
+window.addEventListener('resize', () => hideSidebarTip());
+window.addEventListener('storage', e => {
+  if (e.key !== SIDEBAR_RAIL_KEY) return;
+  applySidebarRail(e.newValue === '1', false);
+});
+
 // --- Sidebar ---
 function buildSidebar(active) {
   const el = document.getElementById('sidebar');
@@ -239,7 +352,7 @@ function buildSidebar(active) {
     const pageAttr = esc(String(n.page || '')).replace(/"/g, '&quot;');
     const labelAttr = esc(String(n.label || '')).replace(/"/g, '&quot;');
     const markHtml = `<span class="nav-dot${marked ? ' on' : ''}" role="button" tabindex="0" data-mark="${pageAttr}" aria-pressed="${marked ? 'true' : 'false'}" aria-label="Метка внимания: ${labelAttr}" title="Метка внимания"></span>`;
-    return `<a href="${n.page}.html" data-nav="${n.page}" class="${isAct ? 'active' : ''} ${isAdmin() && adminOnly ? 'nav-admin-only' : ''}" title="${n.label}${isAdmin() && adminOnly ? ' (только администратор)' : ''}">
+    return `<a href="${n.page}.html" data-nav="${n.page}" data-rail-label="${labelAttr}" class="${isAct ? 'active' : ''} ${isAdmin() && adminOnly ? 'nav-admin-only' : ''}" title="${n.label}${isAdmin() && adminOnly ? ' (только администратор)' : ''}">
       <i data-lucide="${n.icon}"></i>
       <span class="nav-text">${n.label}</span>
       ${markHtml}
@@ -251,6 +364,7 @@ function buildSidebar(active) {
     <div class="logo">
       <span class="logo-ic" id="sidebarLogo"></span>
       <span id="sidebarName">Админ-панель</span>
+      <button type="button" class="sidebar-rail-btn" id="sidebarRailBtn" data-sidebar-rail title="Свернуть меню" aria-label="Свернуть меню" aria-pressed="false"><i data-lucide="panel-left-close"></i></button>
     </div>
     <div class="user-box">
       <div class="user-avatar"><i data-lucide="${isAdmin() ? 'shield-check' : 'user'}"></i></div>
@@ -258,7 +372,7 @@ function buildSidebar(active) {
         <div class="user-name" title="${esc(userName)}">${esc(userName)}</div>
         <div class="user-role">${roleLabel}</div>
       </div>
-      <a href="#" class="notify-bell" id="notifyBell" title="Быстрые уведомления" style="margin-left:auto">
+      <a href="#" class="notify-bell" id="notifyBell" data-rail-label="Быстрые уведомления" title="Быстрые уведомления">
         <i data-lucide="bell"></i>
         <span class="notify-badge" id="notifyBadge" ${notifyUnread > 0 ? '' : 'hidden'}>${notifyUnread > 99 ? '99+' : notifyUnread}</span>
       </a>
@@ -283,15 +397,15 @@ function buildSidebar(active) {
     <div class="bottom">
       <div class="bottom-actions">
         <div class="home-row">
-          <a href="/" data-nav="home" title="Перейти на главную страницу">
+          <a href="/" data-nav="home" data-rail-label="На главную" title="Перейти на главную страницу">
             <i data-lucide="home"></i>
             <span>На главную</span>
           </a>
-          <button type="button" class="theme-toggle" id="themeToggle" data-theme-toggle title="Тема оформления" aria-label="Тема оформления"></button>
+          <button type="button" class="theme-toggle" id="themeToggle" data-theme-toggle data-rail-label="Тема оформления" title="Тема оформления" aria-label="Тема оформления"></button>
         </div>
       </div>
       <div class="bottom-footer">
-        <a class="logout-btn" href="#" data-action="logout" title="Выйти из аккаунта">
+        <a class="logout-btn" href="#" data-action="logout" data-rail-label="Выйти" title="Выйти из аккаунта">
           <i data-lucide="log-out"></i>
           <span>Выйти</span>
         </a>
@@ -300,6 +414,7 @@ function buildSidebar(active) {
     </div>`;
   renderIcons();
   syncThemeToggle();
+  syncSidebarRail();
   if (window.WhatIDoDock) {
     const dockNav = [...base, ...(isAdmin() ? adminNav : [])]
       .filter(n => n.page && n.kind !== 'divider' && n.kind !== 'group')
@@ -673,6 +788,7 @@ function syncThemeToggle() {
   btn.title = 'Тема оформления · нажмите, чтобы переключить';
   btn.setAttribute('aria-label', btn.title);
   renderIcons();
+  if (sidebarRailOn()) syncSidebarRail();
 }
 
 document.addEventListener('whatido:themechange', () => { syncThemeToggle(); });
@@ -2026,6 +2142,8 @@ document.addEventListener('click', e => {
   if (markEl) { e.preventDefault(); e.stopPropagation(); toggleSidebarMark(markEl); return; }
   const themeBtn = e.target.closest('[data-theme-toggle]');
   if (themeBtn) { e.preventDefault(); if (window.WhatIDoTheme) WhatIDoTheme.next(); return; }
+  const railBtn = e.target.closest('[data-sidebar-rail]');
+  if (railBtn) { e.preventDefault(); applySidebarRail(!sidebarRailOn(), true); return; }
   const viewEl = e.target.closest('[data-view-file]');
   if (viewEl) { e.preventDefault(); openLessonFileViewer(viewEl.dataset.viewFile, viewEl.dataset.viewName); return; }
   const imgEl = e.target.closest('[data-img]');

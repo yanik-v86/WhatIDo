@@ -153,6 +153,23 @@ body {
     border-color: #252c3b;
 }
 
+.sidebar .sidebar-rail-btn:hover {
+    background: #1a2030;
+    color: #f1f5f9;
+}
+
+.sidebar-tip {
+    background: #151a26;
+    border-color: #2b3346;
+    color: #e8eefb;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .55);
+}
+
+.sidebar-tip::before {
+    background: #151a26;
+    border-color: #2b3346;
+}
+
 /* --- 4. Основной контент --- */
 
 .main {

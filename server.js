@@ -772,10 +772,13 @@ app.use((req, res, next) => {
   next();
 });
 
+const ACTIVE_UPLOAD_EXT = /\.(?:html?|xhtml|svg|xml|js|mjs|css|wasm|json|map|php\d?|phtml|asp|aspx|jsp|cgi|py|rb|sh|bat|cmd|exe|dll|com|msi|scr|hta|vbs|htaccess)$/i;
 app.get('/uploads/*', async (req, res) => {
   if (VOICE_PUBLIC_BLOCKED.has(voiceExt(req.params[0]))) return res.status(404).end();
   const key = storage.keyFromPath(req.params[0]);
   if (!key) return res.status(400).end();
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  if (ACTIVE_UPLOAD_EXT.test(req.params[0])) res.setHeader('Content-Disposition', 'attachment');
   try {
     const ok = await storage.streamTo(res, key, { cacheControl: 'public, max-age=31536000, immutable' });
     if (!ok && !res.headersSent) return res.status(404).end();
@@ -1416,7 +1419,7 @@ const upload = multer({
     },
     filename: (_, file, cb) => {
       const original = fixFilename(file.originalname);
-      const ext = path.extname(original) || '.jpg';
+      const ext = path.extname(original) || (file.fieldname === 'files' ? '' : '.jpg');
       cb(null, `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`);
     },
   }),
@@ -1430,6 +1433,7 @@ const upload = multer({
         return cb(new Error('Only images'));
       }
     }
+    if (file.fieldname === 'files') return cb(null, true);
     if (ext && BLOCKED_EXT.test(ext)) return cb(new Error('Not allowed extension'));
     cb(null, true);
   },
@@ -10814,7 +10818,7 @@ app.get('/api/entries/:id/files', requireAuth, async (req, res) => {
   res.json(rows);
 });
 
-const entryFilesUpload = adminUpload.array('files', 10);
+const entryFilesUpload = upload.array('files', 10);
 app.post('/api/entries/:id/files', requireAuth, (req, res, next) => {
   entryFilesUpload(req, res, (err) => {
     if (!err) return next();

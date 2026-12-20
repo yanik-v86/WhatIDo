@@ -41,37 +41,37 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 .sidebar-badge{min-width:18px;height:18px;padding:0 6px;border-radius:999px;background:#ef4444;color:#fff;font-size:.65rem;font-weight:700;line-height:18px;text-align:center;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;margin-left:auto;box-shadow:0 1px 3px rgba(239,68,68,.35)}
 .sidebar-badge[hidden]{display:none}
 
-.sidebar nav a[data-nav=dashboard]{--nav-ink:#6366f1}
-.sidebar nav a[data-nav=profile]{--nav-ink:#d946ef}
-.sidebar nav a[data-nav=journal]{--nav-ink:#0ea5e9}
-.sidebar nav a[data-nav=calendar]{--nav-ink:#1d4ed8}
-.sidebar nav a[data-nav=quizzes]{--nav-ink:#7c3aed}
-.sidebar nav a[data-nav=lessons]{--nav-ink:#f97316}
-.sidebar nav a[data-nav=postlesson]{--nav-ink:#15803d}
-.sidebar nav a[data-nav=students]{--nav-ink:#14b8a6}
-.sidebar nav a[data-nav=groups]{--nav-ink:#8b5cf6}
-.sidebar nav a[data-nav=feedback]{--nav-ink:#f43f5e}
-.sidebar nav a[data-nav=shorts]{--nav-ink:#eab308}
-.sidebar nav a[data-nav=digest]{--nav-ink:#b45309}
-.sidebar nav a[data-nav=chat]{--nav-ink:#22c55e}
-.sidebar nav a[data-nav=notifications]{--nav-ink:#f59e0b}
-.sidebar nav a[data-nav=photos]{--nav-ink:#0891b2}
-.sidebar nav a[data-nav=files]{--nav-ink:#f59e0b}
-.sidebar nav a[data-nav=links]{--nav-ink:#06b6d4}
-.sidebar nav a[data-nav=bookmarks]{--nav-ink:#4f46e5}
-.sidebar nav a[data-nav=docs]{--nav-ink:#0f766e}
-.sidebar nav a[data-nav=trash]{--nav-ink:#ef4444}
-.sidebar nav a[data-nav=notes]{--nav-ink:#ca8a04}
-.sidebar nav a[data-nav=settings]{--nav-ink:#475569}
-.sidebar nav a[data-nav=modules]{--nav-ink:#3b82f6}
-.sidebar nav a[data-nav=users]{--nav-ink:#ec4899}
-.sidebar nav a[data-nav=branches]{--nav-ink:#10b981}
-.sidebar nav a[data-nav=audit]{--nav-ink:#64748b}
-.sidebar nav a[data-nav=worker]{--nav-ink:#a855f7}
-.sidebar nav a[data-nav=faces]{--nav-ink:#0d9488}
-.sidebar nav a[data-nav=apikeys]{--nav-ink:#ea580c}
-.sidebar nav a[data-nav=bans]{--nav-ink:#dc2626}
-.sidebar nav a[data-nav=sidebar]{--nav-ink:#7e22ce}
+.sidebar nav a[data-nav=dashboard],.dock-item[data-nav=dashboard],.sp-dock-row[data-nav=dashboard]{--nav-ink:#6366f1}
+.sidebar nav a[data-nav=profile],.dock-item[data-nav=profile],.sp-dock-row[data-nav=profile]{--nav-ink:#d946ef}
+.sidebar nav a[data-nav=journal],.dock-item[data-nav=journal],.sp-dock-row[data-nav=journal]{--nav-ink:#0ea5e9}
+.sidebar nav a[data-nav=calendar],.dock-item[data-nav=calendar],.sp-dock-row[data-nav=calendar]{--nav-ink:#1d4ed8}
+.sidebar nav a[data-nav=quizzes],.dock-item[data-nav=quizzes],.sp-dock-row[data-nav=quizzes]{--nav-ink:#7c3aed}
+.sidebar nav a[data-nav=lessons],.dock-item[data-nav=lessons],.sp-dock-row[data-nav=lessons]{--nav-ink:#f97316}
+.sidebar nav a[data-nav=postlesson],.dock-item[data-nav=postlesson],.sp-dock-row[data-nav=postlesson]{--nav-ink:#15803d}
+.sidebar nav a[data-nav=students],.dock-item[data-nav=students],.sp-dock-row[data-nav=students]{--nav-ink:#14b8a6}
+.sidebar nav a[data-nav=groups],.dock-item[data-nav=groups],.sp-dock-row[data-nav=groups]{--nav-ink:#8b5cf6}
+.sidebar nav a[data-nav=feedback],.dock-item[data-nav=feedback],.sp-dock-row[data-nav=feedback]{--nav-ink:#f43f5e}
+.sidebar nav a[data-nav=shorts],.dock-item[data-nav=shorts],.sp-dock-row[data-nav=shorts]{--nav-ink:#eab308}
+.sidebar nav a[data-nav=digest],.dock-item[data-nav=digest],.sp-dock-row[data-nav=digest]{--nav-ink:#b45309}
+.sidebar nav a[data-nav=chat],.dock-item[data-nav=chat],.sp-dock-row[data-nav=chat]{--nav-ink:#22c55e}
+.sidebar nav a[data-nav=notifications],.dock-item[data-nav=notifications],.sp-dock-row[data-nav=notifications]{--nav-ink:#f59e0b}
+.sidebar nav a[data-nav=photos],.dock-item[data-nav=photos],.sp-dock-row[data-nav=photos]{--nav-ink:#0891b2}
+.sidebar nav a[data-nav=files],.dock-item[data-nav=files],.sp-dock-row[data-nav=files]{--nav-ink:#f59e0b}
+.sidebar nav a[data-nav=links],.dock-item[data-nav=links],.sp-dock-row[data-nav=links]{--nav-ink:#06b6d4}
+.sidebar nav a[data-nav=bookmarks],.dock-item[data-nav=bookmarks],.sp-dock-row[data-nav=bookmarks]{--nav-ink:#4f46e5}
+.sidebar nav a[data-nav=docs],.dock-item[data-nav=docs],.sp-dock-row[data-nav=docs]{--nav-ink:#0f766e}
+.sidebar nav a[data-nav=trash],.dock-item[data-nav=trash],.sp-dock-row[data-nav=trash]{--nav-ink:#ef4444}
+.sidebar nav a[data-nav=notes],.dock-item[data-nav=notes],.sp-dock-row[data-nav=notes]{--nav-ink:#ca8a04}
+.sidebar nav a[data-nav=settings],.dock-item[data-nav=settings],.sp-dock-row[data-nav=settings]{--nav-ink:#475569}
+.sidebar nav a[data-nav=modules],.dock-item[data-nav=modules],.sp-dock-row[data-nav=modules]{--nav-ink:#3b82f6}
+.sidebar nav a[data-nav=users],.dock-item[data-nav=users],.sp-dock-row[data-nav=users]{--nav-ink:#ec4899}
+.sidebar nav a[data-nav=branches],.dock-item[data-nav=branches],.sp-dock-row[data-nav=branches]{--nav-ink:#10b981}
+.sidebar nav a[data-nav=audit],.dock-item[data-nav=audit],.sp-dock-row[data-nav=audit]{--nav-ink:#64748b}
+.sidebar nav a[data-nav=worker],.dock-item[data-nav=worker],.sp-dock-row[data-nav=worker]{--nav-ink:#a855f7}
+.sidebar nav a[data-nav=faces],.dock-item[data-nav=faces],.sp-dock-row[data-nav=faces]{--nav-ink:#0d9488}
+.sidebar nav a[data-nav=apikeys],.dock-item[data-nav=apikeys],.sp-dock-row[data-nav=apikeys]{--nav-ink:#ea580c}
+.sidebar nav a[data-nav=bans],.dock-item[data-nav=bans],.sp-dock-row[data-nav=bans]{--nav-ink:#dc2626}
+.sidebar nav a[data-nav=sidebar],.dock-item[data-nav=sidebar],.sp-dock-row[data-nav=sidebar]{--nav-ink:#7e22ce}
 .sidebar nav a svg{color:var(--nav-ink,var(--muted))}
 .sidebar nav a.active svg{color:var(--accent)}
 .sidebar nav a .nav-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;border:0;padding:0;color:var(--nav-ink,var(--accent));cursor:pointer;position:relative;transition:background .14s ease,transform .14s ease}
@@ -1701,7 +1701,7 @@ body.report-card-open .report-fields{display:flex}
 .qz-sug-empty { padding: 8px 10px; font-size: .8rem; color: var(--muted); }
 
 /* --- Плавающая док-панель --- */
-.dock{position:fixed;z-index:70;display:flex;align-items:center;gap:6px;padding:8px;background:var(--card);border:1px solid var(--border);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.14);max-width:calc(100vw - var(--sidebar) - 32px);box-sizing:border-box;user-select:none}
+.dock{position:fixed;z-index:70;display:flex;align-items:center;gap:6px;padding:8px;background:rgba(255,255,255,.58);border:1px solid rgba(255,255,255,.55);border-radius:16px;box-shadow:0 10px 30px rgba(15,23,42,.12),inset 0 1px 0 rgba(255,255,255,.72);backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);max-width:calc(100vw - var(--sidebar) - 32px);box-sizing:border-box;user-select:none}
 .dock--top,.dock--bottom{left:var(--sidebar);right:0;margin-left:auto;margin-right:auto;width:max-content;max-width:calc(100vw - var(--sidebar) - 32px);overflow-x:auto;scrollbar-width:none}
 .dock--top::-webkit-scrollbar,.dock--bottom::-webkit-scrollbar{display:none}
 .dock--top{top:16px}
@@ -1710,10 +1710,11 @@ body.report-card-open .report-fields{display:flex}
 .dock--free{flex-direction:row;max-width:calc(100vw - 16px);overflow-x:auto;scrollbar-width:none}
 .dock--free::-webkit-scrollbar{display:none}
 .dock-item{width:var(--dock-item-size);height:var(--dock-item-size);display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:12px;color:var(--muted);text-decoration:none;flex:none;transition:background .15s,color .15s,transform .15s,box-shadow .15s}
-.dock-item svg{width:var(--dock-icon-size);height:var(--dock-icon-size);flex:none;transition:transform .15s}
+.dock-item svg{width:var(--dock-icon-size);height:var(--dock-icon-size);flex:none;color:var(--nav-ink,var(--muted));transition:transform .15s,color .15s}
 .dock-item:hover{color:var(--text);background:var(--bg)}
 .dock-item:hover svg{transform:scale(1.08)}
 .dock-item.active{color:var(--accent);background:var(--bg);box-shadow:inset 0 0 0 1px var(--accent)}
+.dock-item.active svg{color:var(--accent)}
 .dock--labels .dock-item{width:auto;min-width:var(--dock-item-size);height:auto;min-height:var(--dock-item-size);padding:4px 8px}
 .dock-label{font-size:10px;font-weight:600;line-height:1.1;max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dock--right.dock--labels .dock-item{flex-direction:row;justify-content:flex-start;gap:8px;padding:0 12px 0 8px}

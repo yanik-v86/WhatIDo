@@ -253,7 +253,7 @@
     const itemsHtml = items.map(it => {
       const activeCls = active && it.page === active ? ' active' : '';
       const labelHtml = labels ? `<span class="dock-label">${escapeHtml(it.label)}</span>` : '';
-      return `<a class="dock-item${activeCls}" href="${escapeHtml(it.page)}.html" data-dock-page="${escapeHtml(it.page)}" title="${escapeHtml(it.label)}" aria-label="${escapeHtml(it.label)}"${activeCls ? ' aria-current="page"' : ''}><i data-lucide="${escapeHtml(it.icon)}"></i>${labelHtml}</a>`;
+      return `<a class="dock-item${activeCls}" href="${escapeHtml(it.page)}.html" data-dock-page="${escapeHtml(it.page)}" data-nav="${escapeHtml(it.page)}" title="${escapeHtml(it.label)}" aria-label="${escapeHtml(it.label)}"${activeCls ? ' aria-current="page"' : ''}><i data-lucide="${escapeHtml(it.icon)}"></i>${labelHtml}</a>`;
     }).join('');
     const dock = document.createElement('div');
     dock.id = 'dock';

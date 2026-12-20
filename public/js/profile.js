@@ -483,7 +483,7 @@
       const icon = escapeHtml(n.icon || 'circle');
       const label = escapeHtml(n.label);
       const pageAttr = escapeHtml(page);
-      return `<div class="sp-dock-row" draggable="true" data-dock-page="${pageAttr}">
+      return `<div class="sp-dock-row" draggable="true" data-dock-page="${pageAttr}" data-nav="${pageAttr}">
         <span class="sp-dock-handle" title="Перетащить"><i data-lucide="grip-vertical"></i></span>
         <span class="sp-dock-row-ic"><i data-lucide="${icon}"></i></span>
         <span class="sp-dock-row-label" title="${label}">${label}</span>
@@ -510,7 +510,7 @@
     els.dockAvailable.innerHTML = items.map(n => {
       const label = escapeHtml(n.label);
       const pageAttr = escapeHtml(n.page);
-      return `<div class="sp-dock-row">
+      return `<div class="sp-dock-row" data-nav="${pageAttr}">
         <span class="sp-dock-row-ic"><i data-lucide="${escapeHtml(n.icon || 'circle')}"></i></span>
         <span class="sp-dock-row-label" title="${label}">${label}</span>
         <span class="sp-dock-row-acts"><button type="button" class="sp-dock-iconbtn" data-dock-add="${pageAttr}" title="Добавить в панель" aria-label="Добавить в панель"><i data-lucide="plus"></i></button></span>

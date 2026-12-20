@@ -1140,12 +1140,12 @@ body[data-page=settings] .page-head{align-items:flex-end}
 .lesson-item-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .lesson-group{font-weight:600;font-size:.95rem}
 .lesson-when{color:var(--muted);font-size:.78rem;display:inline-flex;align-items:center;gap:5px}
-.lesson-when i{width:13px;height:13px}
+.lesson-when i,.lesson-when svg{width:16px;height:16px}
 .lesson-badge{font-size:.7rem;font-weight:700;padding:2px 9px;border-radius:999px;background:rgba(37,99,235,.1);color:var(--accent)}
 .lesson-badge.today{background:rgba(16,185,129,.14);color:#059669}
-.lesson-comment-badge{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border-radius:999px;background:rgba(245,158,11,.22);border:1px solid rgba(245,158,11,.55);color:#d97706;box-shadow:0 0 0 3px rgba(245,158,11,.12);cursor:pointer;flex-shrink:0}
-.lesson-comment-badge:hover{background:rgba(245,158,11,.34)}
-.lesson-comment-badge svg{width:14px;height:14px;display:block}
+.lesson-comment-badge{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:none;border-radius:0;background:none;color:#d97706;cursor:pointer;flex-shrink:0}
+.lesson-comment-badge:hover{color:#b45309}
+.lesson-comment-badge svg{width:16px;height:16px;display:block}
 .lesson-comment-modal{width:min(640px,94vw)}
 .lesson-comment-body{margin:0;padding:14px 16px;overflow:auto;background:var(--bg);color:var(--text);font-size:.9rem;line-height:1.55;white-space:pre-wrap;word-break:break-word;flex:1 1 auto;min-height:0}
 .lesson-topic{font-size:.85rem;font-weight:600;color:var(--accent)}

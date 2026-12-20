@@ -187,6 +187,10 @@ function sidebarRailOn() {
 }
 
 function applySidebarRail(on, save) {
+  if (save) {
+    document.documentElement.classList.add('sidebar-anim');
+    void document.documentElement.offsetWidth;
+  }
   document.documentElement.classList.toggle('sidebar-collapsed', !!on);
   if (save) {
     try { localStorage.setItem(SIDEBAR_RAIL_KEY, on ? '1' : '0'); } catch {}

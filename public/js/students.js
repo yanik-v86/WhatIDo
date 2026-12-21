@@ -157,6 +157,7 @@ function renderStudents() {
             <button type="button" class="stu-menu-item" data-profile-student="${s.id}" role="menuitem"><i data-lucide="download"></i><span class="stu-menu-label">Скачать архив (ZIP)</span></button>
             <button type="button" class="stu-menu-item" data-faces-student="${s.id}" data-faces-name="${pfE(s.name)}" role="menuitem"><i data-lucide="scan-face"></i>Лица и эталоны</button>
             <button type="button" class="stu-menu-item" data-export-student="${pfE(s.name)}" role="menuitem"><i data-lucide="file-archive"></i>ZIP-отчёт по работам</button>
+            <button type="button" class="stu-menu-item" data-md-report-student="${s.id}" data-md-report-name="${pfE(s.name)}" role="menuitem"><i data-lucide="file-text"></i>Markdown-отчёт для ИИ</button>
             <button type="button" class="stu-menu-item" data-copy-student="${pfE(s.name)}" role="menuitem"><i data-lucide="link"></i>Скопировать ссылку</button>
             <div class="stu-menu-sep"></div>
             <button type="button" class="stu-menu-item stu-menu-danger" data-del-student="${s.id}" role="menuitem"><i data-lucide="trash-2"></i>Удалить ученика</button>
@@ -360,6 +361,91 @@ async function exportStudentProfile(id) {
   } finally {
     if (btn && label) { btn.disabled = false; label.textContent = prev; }
   }
+}
+
+let mdReportStudentId = null;
+let mdReportStudentName = '';
+let mdReportMarkdown = '';
+
+function openMdReport(id, name) {
+  mdReportStudentId = id;
+  mdReportStudentName = name || '';
+  mdReportMarkdown = '';
+  document.getElementById('mdReportName').textContent = mdReportStudentName;
+  document.getElementById('mdReportDateFrom').value = '';
+  document.getElementById('mdReportDateTo').value = '';
+  document.getElementById('mdReportBody').innerHTML = '';
+  const status = document.getElementById('mdReportStatus');
+  status.textContent = '';
+  status.classList.remove('is-error');
+  document.getElementById('mdReportModal').classList.add('open');
+  loadMdReport();
+}
+
+function closeMdReport() {
+  document.getElementById('mdReportModal').classList.remove('open');
+  mdReportStudentId = null;
+  mdReportStudentName = '';
+  mdReportMarkdown = '';
+}
+
+function renderMdReport(markdown) {
+  const body = document.getElementById('mdReportBody');
+  if (typeof WhatIDoMD !== 'undefined' && WhatIDoMD && typeof WhatIDoMD.render === 'function') {
+    body.innerHTML = WhatIDoMD.render(markdown);
+  } else {
+    body.innerHTML = `<pre class="stu-report-raw">${esc(markdown)}</pre>`;
+  }
+}
+
+async function loadMdReport() {
+  if (!mdReportStudentId) return;
+  const from = document.getElementById('mdReportDateFrom').value;
+  const to = document.getElementById('mdReportDateTo').value;
+  const status = document.getElementById('mdReportStatus');
+  if (from && to && from > to) {
+    status.textContent = 'Дата «С» позже даты «По»';
+    status.classList.add('is-error');
+    return;
+  }
+  status.classList.remove('is-error');
+  status.textContent = 'Формируем отчёт...';
+  const buildBtn = document.getElementById('mdReportBuildBtn');
+  buildBtn.disabled = true;
+  const q = new URLSearchParams();
+  if (from) q.set('date_from', from);
+  if (to) q.set('date_to', to);
+  const qs = q.toString();
+  try {
+    const res = await fetch(`${API}/api/students/${mdReportStudentId}/md-report${qs ? '?' + qs : ''}`, { headers: hdr() });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      status.textContent = data.error || 'Не удалось сформировать отчёт';
+      status.classList.add('is-error');
+      document.getElementById('mdReportBody').innerHTML = '';
+      mdReportMarkdown = '';
+      return;
+    }
+    mdReportMarkdown = data.markdown || '';
+    renderMdReport(mdReportMarkdown);
+    status.textContent = `Готово · символов: ${mdReportMarkdown.length}`;
+  } catch (err) {
+    status.textContent = 'Ошибка при формировании отчёта';
+    status.classList.add('is-error');
+  } finally {
+    buildBtn.disabled = false;
+  }
+}
+
+function copyMdReport() {
+  if (!mdReportMarkdown) { showToast('Отчёт ещё не сформирован', true); return; }
+  copyText(mdReportMarkdown);
+}
+
+function downloadMdReport() {
+  if (!mdReportMarkdown) { showToast('Отчёт ещё не сформирован', true); return; }
+  const blob = new Blob([mdReportMarkdown], { type: 'text/markdown;charset=utf-8' });
+  downloadBlob(blob, `report_${safeWindowsName(mdReportStudentName || 'student')}_${todayIso()}.md`);
 }
 
 let profileDataId = null;
@@ -1534,6 +1620,12 @@ document.getElementById('exportCancelBtn').addEventListener('click', closeExport
 document.getElementById('expPhotos').addEventListener('change', onExportPhotosToggle);
 document.getElementById('exportModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeExportModal(); });
 
+document.getElementById('mdReportCloseBtn').addEventListener('click', closeMdReport);
+document.getElementById('mdReportModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeMdReport(); });
+document.getElementById('mdReportBuildBtn').addEventListener('click', loadMdReport);
+document.getElementById('mdReportCopyBtn').addEventListener('click', copyMdReport);
+document.getElementById('mdReportDownloadBtn').addEventListener('click', downloadMdReport);
+
 document.getElementById('addStudentBtn').addEventListener('click', addStudent);
 document.getElementById('batchAddBtn').addEventListener('click', openBatchAdd);
 document.getElementById('batchAttachBtn').addEventListener('click', openBatchAttach);
@@ -1559,6 +1651,7 @@ document.getElementById('attachCancelBtn').addEventListener('click', closeBatchA
 document.getElementById('imgModal').addEventListener('click', e => e.currentTarget.classList.remove('open'));
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') document.getElementById('imgModal').classList.remove('open');
+  if (e.key === 'Escape' && document.getElementById('mdReportModal').classList.contains('open')) closeMdReport();
 });
 
 const stuList = document.getElementById('studentList');
@@ -1646,6 +1739,8 @@ stuList.addEventListener('click', e => {
   if (cp) { copyStudentLink(cp.dataset.copyStudent); return; }
   const ex = e.target.closest('[data-export-student]');
   if (ex) { openExportModal(ex.dataset.exportStudent.trim()); return; }
+  const md = e.target.closest('[data-md-report-student]');
+  if (md) { closeStuMenus(); openMdReport(parseInt(md.dataset.mdReportStudent, 10), md.dataset.mdReportName || ''); return; }
   const pf = e.target.closest('[data-profile-student]');
   if (pf) { exportStudentProfile(parseInt(pf.dataset.profileStudent, 10)); return; }
   const pd = e.target.closest('[data-profile-data]');

@@ -810,6 +810,14 @@ app.use((req, res, next) => {
   }
   next();
 });
+app.use('/vendor/vosk', express.static(path.join(__dirname, 'public', 'vendor', 'vosk'), {
+  maxAge: '30d',
+  setHeaders(res, filePath) {
+    if (path.basename(filePath) === 'vosk.worker.js') {
+      res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'self'");
+    }
+  }
+}));
 app.use('/vendor', express.static(path.join(__dirname, 'public', 'vendor'), { maxAge: '30d' }));
 app.use(express.static(path.join(__dirname, 'public')));
 

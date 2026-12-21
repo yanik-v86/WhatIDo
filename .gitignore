@@ -14,6 +14,7 @@ uploads/
 backups/
 *.sql.gz
 *.tar.gz
+!public/vendor/vosk/model/vosk-model-small-ru-0.22.tar.gz
 
 # --- Generated build artifacts ---
 public/version.json

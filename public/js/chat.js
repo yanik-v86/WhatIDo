@@ -30,6 +30,9 @@ let chatVoiceRec = null;
 let chatVoiceStarting = false;
 let chatVoicePlay = { id: 0, time: 0, playing: false };
 const chatVoiceStt = new Map();
+let chatVoiceSttClient = null;
+let chatVoiceSttClientPromise = null;
+let chatVoiceSttQueue = Promise.resolve();
 
 function chatHumanSize(b) {
   const n = Number(b) || 0;
@@ -150,6 +153,119 @@ function chatVoiceHtml(f) {
   </div>`;
 }
 
+function chatVoiceSttAvailable() {
+  return !!(window.Worker && window.WebAssembly && (window.OfflineAudioContext || window.webkitOfflineAudioContext));
+}
+
+function chatVoiceSttLoad() {
+  if (chatVoiceSttClient) return Promise.resolve(chatVoiceSttClient);
+  if (!chatVoiceSttClientPromise) {
+    chatVoiceSttClientPromise = import('/vendor/vosk/vosk.wasm.js')
+      .then(mod => mod.createVoskClient({
+        workerUrl: '/vendor/vosk/vosk.worker.js',
+        wasmUrl: '/vendor/vosk/vosk.wasm',
+        modelUrl: '/vendor/vosk/model/vosk-model-small-ru-0.22.tar.gz',
+        logLevel: -1,
+      }))
+      .then(client => {
+        chatVoiceSttClient = client;
+        return client;
+      })
+      .catch(e => {
+        chatVoiceSttClientPromise = null;
+        throw e;
+      });
+  }
+  return chatVoiceSttClientPromise;
+}
+
+async function chatVoiceSttPcm(blob) {
+  const Ctor = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!Ctor) throw new Error('Браузер не поддерживает расшифровку голосовых');
+  let buf;
+  try {
+    const off = new Ctor(1, 1, 16000);
+    buf = await off.decodeAudioData(await blob.arrayBuffer());
+  } catch (e) {
+    throw new Error('Не удалось декодировать аудио в браузере');
+  }
+  const pcm = buf.getChannelData(0);
+  if (!pcm || !pcm.length) throw new Error('Пустое голосовое сообщение');
+  return pcm;
+}
+
+function chatVoiceSttQueueRun(fn) {
+  const run = chatVoiceSttQueue.then(fn, fn);
+  chatVoiceSttQueue = run.then(() => {}, () => {});
+  return run;
+}
+
+function chatVoiceSttRecognize(client, pcm) {
+  return new Promise((resolve, reject) => {
+    let rec;
+    try {
+      rec = new client.KaldiRecognizer(16000);
+    } catch (e) {
+      reject(new Error('Не удалось запустить распознавание речи'));
+      return;
+    }
+    const parts = [];
+    const expected = Math.ceil(pcm.length / 32000) + 1;
+    let responses = 0;
+    let settled = false;
+    let timer = 0;
+    const finish = err => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { rec.remove(); } catch {}
+      if (err) reject(err);
+      else resolve(parts.join(' ').replace(/\s+/g, ' ').trim());
+    };
+    timer = setTimeout(() => finish(new Error('Расшифровка заняла слишком много времени')), 600000);
+    const count = () => {
+      responses++;
+      if (responses >= expected) finish();
+    };
+    rec.on('result', m => {
+      const t = m && m.result && m.result.text ? String(m.result.text).trim() : '';
+      if (t) parts.push(t);
+      count();
+    });
+    rec.on('partialresult', count);
+    rec.on('error', () => finish(new Error('Ошибка распознавания речи')));
+    (async () => {
+      for (let o = 0; o < pcm.length; o += 32000) {
+        if (settled) return;
+        rec.acceptWaveformFloat(pcm.slice(o, o + 32000), 16000);
+        await new Promise(r => setTimeout(r, 0));
+      }
+      if (!settled) rec.retrieveFinalResult();
+    })().catch(() => finish(new Error('Ошибка распознавания речи')));
+  });
+}
+
+async function chatVoiceSttTranscribe(voiceToken, onStage) {
+  if (!chatVoiceSttAvailable()) throw new Error('Браузер не поддерживает расшифровку голосовых');
+  if (onStage) onStage('Загружаем модель…');
+  const loadPromise = chatVoiceSttLoad();
+  const res = await fetch(`${API}/api/chat/files/${encodeURIComponent(voiceToken)}`, { headers: hdr() });
+  if (!res.ok) {
+    let msg = '';
+    try { const data = await res.json(); msg = data && data.error; } catch {}
+    throw new Error(msg || 'Не удалось загрузить голосовое сообщение');
+  }
+  const pcm = await chatVoiceSttPcm(await res.blob());
+  let client;
+  try {
+    client = await loadPromise;
+  } catch (e) {
+    throw new Error('Не удалось загрузить модель расшифровки');
+  }
+  if (onStage) onStage('Расшифровываем…');
+  return chatVoiceSttQueueRun(() => chatVoiceSttRecognize(client, pcm));
+}
+
 async function transcribeChatVoice(btn) {
   const wrap = btn.closest('[data-voice-wrap]');
   if (!wrap || btn.dataset.busy === '1') return;
@@ -167,8 +283,9 @@ async function transcribeChatVoice(btn) {
   btn.classList.add('is-busy');
   if (label) label.textContent = 'Расшифровываем…';
   try {
-    const data = await chatApi(`/api/chat/voice/${encodeURIComponent(voiceToken)}/transcribe`, { method: 'POST', headers: hdr() });
-    const text = String(data.text || '').trim();
+    const text = String(await chatVoiceSttTranscribe(voiceToken, stage => {
+      if (label) label.textContent = stage;
+    }) || '').trim();
     if (textEl) {
       textEl.hidden = false;
       textEl.textContent = text || 'Речь не распознана';

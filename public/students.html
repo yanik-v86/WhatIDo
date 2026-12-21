@@ -41,6 +41,8 @@
   .stu-report-ai-status { font-size: .8rem; color: var(--muted); min-height: 1.1em; flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
   .stu-report-ai-status.is-error { color: #dc2626; }
   .stu-report-ai-del { margin-left: auto; }
+  .stu-report-ai-del[hidden] { display: none; }
+  .stu-report-bar .stu-field select.settings-input { min-width: 190px; max-width: 280px; }
   .stu-report-ai-history { display: flex; gap: 6px; flex-wrap: wrap; flex: 0 0 auto; max-height: 6em; overflow: auto; }
   .stu-report-ai-empty { font-size: .82rem; color: var(--muted); }
   .stu-report-ai-chip { display: flex; flex-direction: column; gap: 1px; max-width: 240px; text-align: left; border: 1px solid var(--border); background: var(--bg); color: var(--text); border-radius: 9px; padding: 6px 9px; cursor: pointer; font: inherit; }
@@ -503,6 +505,10 @@
       <div class="stu-field">
         <label for="mdReportDateTo">по</label>
         <input type="date" id="mdReportDateTo" class="settings-input">
+      </div>
+      <div class="stu-field">
+        <label for="mdReportAiModel">Модель ИИ</label>
+        <select id="mdReportAiModel" class="settings-input"></select>
       </div>
       <button type="button" class="btn-primary ghost" id="mdReportBuildBtn"><i data-lucide="refresh-cw"></i>Сформировать</button>
       <button type="button" class="btn-primary" id="mdReportAiBtn"><i data-lucide="sparkles"></i>ИИ-отчёт</button>

@@ -390,6 +390,7 @@ function openMdReport(id, name) {
   document.getElementById('mdReportModal').classList.add('open');
   loadMdReport();
   loadMdReportAi();
+  loadMdReportAiModels().catch(() => {});
 }
 
 function closeMdReport() {
@@ -520,6 +521,58 @@ function mdReportErrText(err) {
   return err && err.name && err.name !== 'Error' ? `${err.name}: ${msg}` : msg;
 }
 
+function mdReportModelOption(label) {
+  const opt = document.createElement('option');
+  opt.value = 'native';
+  opt.textContent = label;
+  return opt;
+}
+
+function mdReportModelGroup(label, list) {
+  const group = document.createElement('optgroup');
+  group.label = label;
+  list.forEach(m => {
+    const opt = document.createElement('option');
+    opt.value = m.id;
+    opt.textContent = [m.name, m.model].filter(Boolean).join(' — ');
+    group.appendChild(opt);
+  });
+  return group;
+}
+
+function fillMdReportAiModels(models) {
+  const sel = document.getElementById('mdReportAiModel');
+  if (!sel) return;
+  const keep = sel.value;
+  sel.innerHTML = '';
+  sel.appendChild(mdReportModelOption(models.native));
+  if (models.personal.length) sel.appendChild(mdReportModelGroup('Мои модели', models.personal));
+  if (models.profiles.length) sel.appendChild(mdReportModelGroup('Системные', models.profiles));
+  const wanted = keep || models.active;
+  sel.value = [...sel.options].some(o => o.value === wanted) ? wanted : 'native';
+}
+
+async function loadMdReportAiModels() {
+  const models = { native: 'Нативная', active: 'native', profiles: [], personal: [] };
+  const [mineRes, optRes] = await Promise.allSettled([
+    fetch(`${API}/api/user-settings`, { headers: hdr() }),
+    fetch(`${API}/api/ai/profiles/options`, { headers: hdr() }),
+  ]);
+  if (optRes.status === 'fulfilled' && optRes.value.ok) {
+    const d = await optRes.value.json().catch(() => ({}));
+    if (d.native && d.native.model) models.native = 'Нативная — ' + d.native.model;
+    models.active = d.active || 'native';
+    if (Array.isArray(d.profiles)) models.profiles = d.profiles;
+  }
+  if (mineRes.status === 'fulfilled' && mineRes.value.ok) {
+    const d = await mineRes.value.json().catch(() => ({}));
+    let arr = [];
+    try { arr = JSON.parse((d.settings && d.settings.feedback_models) || '[]'); } catch (e) { arr = []; }
+    if (Array.isArray(arr)) models.personal = arr.filter(m => m && m.id);
+  }
+  fillMdReportAiModels(models);
+}
+
 async function loadMdReportAi() {
   if (!mdReportStudentId) return;
   const status = document.getElementById('mdReportAiStatus');
@@ -585,6 +638,7 @@ async function generateMdReportAi() {
     const bodyData = {};
     if (from) bodyData.date_from = from;
     if (to) bodyData.date_to = to;
+    bodyData.profile = document.getElementById('mdReportAiModel').value || 'native';
     const res = await fetch(`${API}/api/students/${mdReportStudentId}/ai-reports`, {
       method: 'POST',
       headers: hdrJson(),

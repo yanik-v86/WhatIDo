@@ -1772,5 +1772,6 @@ body.report-card-open .report-fields{display:flex}
 .dock-handle svg{width:16px;height:16px}
 .dock.dragging{opacity:.94;box-shadow:0 18px 44px rgba(0,0,0,.28)}
 .dock.dragging .dock-handle{cursor:grabbing}
-body.has-dock-bottom .save-bar{bottom:96px}
+body.has-dock-bottom .main{padding-bottom:calc(32px + var(--dock-bottom-space,80px))}
+body.has-dock-bottom .save-bar{bottom:calc(16px + var(--dock-bottom-space,80px))}
 @media(max-width:640px){.dock--top,.dock--bottom{max-width:calc(100vw - var(--sidebar) - 16px)}}

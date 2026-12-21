@@ -132,6 +132,19 @@
     render();
   }
 
+  function clearDockSpace() {
+    document.documentElement.style.removeProperty('--dock-bottom-space');
+  }
+
+  function syncDockSpace(dock, pos) {
+    if (pos !== 'bottom' || !dock) {
+      clearDockSpace();
+      return;
+    }
+    const h = dock.offsetHeight || dock.getBoundingClientRect().height || 60;
+    document.documentElement.style.setProperty('--dock-bottom-space', `${Math.round(h) + 20}px`);
+  }
+
   function saveConfig() {
     const snapshot = JSON.stringify(config);
     writeCache(config);
@@ -229,6 +242,7 @@
     if (!config.enabled) {
       if (old) old.remove();
       document.body.classList.remove('has-dock-bottom');
+      clearDockSpace();
       return;
     }
     const items = config.items
@@ -237,6 +251,7 @@
     if (!items.length) {
       if (old) old.remove();
       document.body.classList.remove('has-dock-bottom');
+      clearDockSpace();
       return;
     }
     const pos = POSITIONS.includes(config.position) ? config.position : 'bottom';
@@ -267,6 +282,7 @@
     else document.body.appendChild(dock);
     document.body.classList.toggle('has-dock-bottom', pos === 'bottom');
     if (pos === 'free') placeFree(dock);
+    syncDockSpace(dock, pos);
     bindDrag(dock);
     if (typeof renderIcons === 'function') renderIcons();
   }

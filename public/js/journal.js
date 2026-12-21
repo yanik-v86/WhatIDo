@@ -457,7 +457,7 @@ function entryRatingHTML(e) {
     parts.push(`<span class="entry-rate entry-rate-avg" title="Средний рейтинг модуля">Модуль ★ ${esc(fmtRating(e.module_rating_avg))}</span>`);
   }
   if (e.rating !== null && e.rating !== undefined && e.rating !== '') {
-    parts.push(`<span class="entry-rate entry-rate-mine" title="Оценка ученика">Оценка ${esc(String(e.rating))}/10</span>`);
+    parts.push(`<span class="entry-rate entry-rate-mine" title="Оценка занятия (ставит ученик)">Оценка ${esc(String(e.rating))}/10</span>`);
   }
   return parts.length ? `<div class="entry-rating">${parts.join('')}</div>` : '';
 }

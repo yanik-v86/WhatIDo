@@ -817,7 +817,7 @@
     el.hidden = false;
     el.style.borderColor = `hsl(${hue}, 72%, 45%)`;
     el.style.boxShadow = `inset 0 0 10px hsla(${hue}, 72%, 45%, .4)`;
-    photo.title = `Отметки работы: ${m.total > 0 ? '+' : ''}${m.total} (отметок: ${m.marks})`;
+    photo.title = `Отметки к занятиям: ${m.total > 0 ? '+' : ''}${m.total} (отметок: ${m.marks})`;
   }
 
   let topicsLoaded = false;

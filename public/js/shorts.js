@@ -248,7 +248,7 @@ function activeFilters() {
   }
   if (document.getElementById('shortsDeltaFilter').value !== '') {
     const v = document.getElementById('shortsDeltaFilter').value;
-    list.push(v === '1' ? 'оценка +1' : v === '-1' ? 'оценка −1' : 'без оценки');
+    list.push(v === '1' ? 'отметка +1 (отлично)' : v === '-1' ? 'отметка −1 (плохо)' : 'отметка 0 (норма)');
   }
   return list;
 }
@@ -360,8 +360,8 @@ function renderShortsList(items, deletedMode) {
   }
   list.innerHTML = items.map(s => {
     const delta = Number(s.delta || 0);
-    const deltaBadge = delta > 0 ? '<span class="delta-badge plus">+1</span>'
-      : delta < 0 ? '<span class="delta-badge minus">−1</span>' : '';
+    const deltaBadge = delta > 0 ? '<span class="delta-badge plus" title="Отметка к занятию: +1 (отлично)">+1</span>'
+      : delta < 0 ? '<span class="delta-badge minus" title="Отметка к занятию: −1 (плохо)">−1</span>' : '';
     const topic = s.topic ? `<div class="lesson-topic">${highlight(s.topic, term)}</div>` : '';
     const author = s.author_name || s.author_username || '';
     const usageDate = s.used_at ? fmtDateOnlyIso(String(s.used_at).slice(0, 10)) : '';

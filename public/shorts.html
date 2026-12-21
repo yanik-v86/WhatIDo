@@ -60,12 +60,12 @@
         </select>
       </div>
       <div>
-        <label for="shortsDeltaFilter">Оценка</label>
+        <label for="shortsDeltaFilter">Отметка</label>
         <select id="shortsDeltaFilter" class="search-input">
           <option value="">Все</option>
-          <option value="1">+1 (опережает)</option>
-          <option value="0">0 (без оценки)</option>
-          <option value="-1">−1 (отстаёт)</option>
+          <option value="1">+1 (отлично)</option>
+          <option value="0">0 (норма)</option>
+          <option value="-1">−1 (плохо)</option>
         </select>
       </div>
       <div>
@@ -116,11 +116,11 @@
         </div>
       </div>
       <div class="settings-field" id="shortsDeltaField" style="display:none">
-        <label>Уровень работы на занятии</label>
+        <label>Отметка к занятию (ставит тьютор)</label>
         <div class="delta-seg" id="shortsDeltaSeg">
-          <button type="button" class="delta-seg-btn" data-delta="-1" title="Отстаёт от темы">−1</button>
-          <button type="button" class="delta-seg-btn" data-delta="0" title="Без оценки">0</button>
-          <button type="button" class="delta-seg-btn" data-delta="1" title="Опережает тему">+1</button>
+          <button type="button" class="delta-seg-btn" data-delta="-1" title="Плохо — отстаёт от темы">−1</button>
+          <button type="button" class="delta-seg-btn" data-delta="0" title="Норма">0</button>
+          <button type="button" class="delta-seg-btn" data-delta="1" title="Отлично — опережает тему">+1</button>
         </div>
         <span class="field-note">Видно только тьюторам и админам</span>
       </div>

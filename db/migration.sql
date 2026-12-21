@@ -1447,3 +1447,21 @@ DO $$ BEGIN
     ALTER TABLE quiz_assets ADD CONSTRAINT quiz_assets_one_owner CHECK (num_nonnulls(quiz_id, question_id, option_id) <= 1) NOT VALID;
   END IF;
 END $$;
+
+CREATE TABLE IF NOT EXISTS student_ai_reports (
+  id SERIAL PRIMARY KEY,
+  student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  student_name TEXT NOT NULL DEFAULT '',
+  summary TEXT NOT NULL DEFAULT '',
+  report TEXT NOT NULL DEFAULT '',
+  date_from DATE,
+  date_to DATE,
+  model TEXT,
+  ai_profile TEXT,
+  ai_prompt TEXT,
+  ai_duration_ms INT,
+  author_id INT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_student_ai_reports_student ON student_ai_reports(student_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_student_ai_reports_author ON student_ai_reports(author_id);

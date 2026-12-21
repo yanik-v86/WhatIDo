@@ -366,6 +366,8 @@ async function exportStudentProfile(id) {
 let mdReportStudentId = null;
 let mdReportStudentName = '';
 let mdReportMarkdown = '';
+let mdReportAiItems = [];
+let mdReportAiSelected = null;
 
 function openMdReport(id, name) {
   mdReportStudentId = id;
@@ -378,8 +380,16 @@ function openMdReport(id, name) {
   const status = document.getElementById('mdReportStatus');
   status.textContent = '';
   status.classList.remove('is-error');
+  mdReportAiItems = [];
+  mdReportAiSelected = null;
+  const aiStatus = document.getElementById('mdReportAiStatus');
+  aiStatus.textContent = '';
+  aiStatus.classList.remove('is-error');
+  renderMdReportAiHistory();
+  renderMdReportAiDetail(null);
   document.getElementById('mdReportModal').classList.add('open');
   loadMdReport();
+  loadMdReportAi();
 }
 
 function closeMdReport() {
@@ -387,6 +397,8 @@ function closeMdReport() {
   mdReportStudentId = null;
   mdReportStudentName = '';
   mdReportMarkdown = '';
+  mdReportAiItems = [];
+  mdReportAiSelected = null;
 }
 
 function renderMdReport(markdown) {
@@ -446,6 +458,175 @@ function downloadMdReport() {
   if (!mdReportMarkdown) { showToast('Отчёт ещё не сформирован', true); return; }
   const blob = new Blob([mdReportMarkdown], { type: 'text/markdown;charset=utf-8' });
   downloadBlob(blob, `report_${safeWindowsName(mdReportStudentName || 'student')}_${todayIso()}.md`);
+}
+
+function renderMdReportAiHistory() {
+  const box = document.getElementById('mdReportAiHistory');
+  if (!box) return;
+  if (!mdReportAiItems.length) {
+    box.innerHTML = '<span class="stu-report-ai-empty">Пока нет ИИ-отчётов — нажмите «ИИ-отчёт».</span>';
+    return;
+  }
+  box.innerHTML = mdReportAiItems.map(it => {
+    const when = it.created_at ? fmtDateTime(it.created_at) : '';
+    const active = mdReportAiSelected && mdReportAiSelected.id === it.id ? ' is-active' : '';
+    const text = (it.summary || 'Без резюме').slice(0, 120);
+    return `<button type="button" class="stu-report-ai-chip${active}" data-md-ai="${it.id}" title="${esc(text)}">
+      <span class="stu-report-ai-chip-date">${esc(when)}</span>
+      <span class="stu-report-ai-chip-text">${esc(text)}</span>
+    </button>`;
+  }).join('');
+}
+
+function renderMdReportAiDetail(item) {
+  const meta = document.getElementById('mdReportAiMeta');
+  const summary = document.getElementById('mdReportAiSummary');
+  const body = document.getElementById('mdReportAiBody');
+  const delBtn = document.getElementById('mdReportAiDeleteBtn');
+  if (!item) {
+    meta.textContent = '';
+    summary.hidden = true;
+    summary.textContent = '';
+    body.innerHTML = '';
+    delBtn.hidden = true;
+    return;
+  }
+  const parts = [];
+  if (item.created_at) parts.push(fmtDateTime(item.created_at));
+  parts.push(item.date_from || item.date_to
+    ? `период: ${item.date_from || 'начало'} — ${item.date_to || 'сейчас'}`
+    : 'за весь период');
+  if (item.model) parts.push('модель: ' + item.model);
+  if (item.author_name) parts.push(item.author_name);
+  meta.textContent = parts.join(' · ');
+  if (item.summary) {
+    summary.hidden = false;
+    summary.textContent = item.summary;
+  } else {
+    summary.hidden = true;
+    summary.textContent = '';
+  }
+  const md = item.report || item.summary || '';
+  if (typeof WhatIDoMD !== 'undefined' && WhatIDoMD && typeof WhatIDoMD.render === 'function') {
+    body.innerHTML = WhatIDoMD.render(md);
+  } else {
+    body.innerHTML = `<pre class="stu-report-raw">${esc(md)}</pre>`;
+  }
+  delBtn.hidden = !(isAdmin() || (currentUser && item.author_id === currentUser.id));
+}
+
+async function loadMdReportAi() {
+  if (!mdReportStudentId) return;
+  const status = document.getElementById('mdReportAiStatus');
+  status.classList.remove('is-error');
+  try {
+    const res = await fetch(`${API}/api/students/${mdReportStudentId}/ai-reports`, { headers: hdr() });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      status.textContent = data.error || 'Не удалось загрузить ИИ-отчёты';
+      status.classList.add('is-error');
+      return;
+    }
+    mdReportAiItems = Array.isArray(data.items) ? data.items : [];
+    renderMdReportAiHistory();
+    if (mdReportAiItems.length) await selectMdReportAi(mdReportAiItems[0].id);
+    else renderMdReportAiDetail(null);
+  } catch (err) {
+    status.textContent = 'Ошибка загрузки ИИ-отчётов';
+    status.classList.add('is-error');
+  }
+}
+
+async function selectMdReportAi(reportId) {
+  if (!mdReportStudentId) return;
+  const status = document.getElementById('mdReportAiStatus');
+  status.classList.remove('is-error');
+  status.textContent = 'Загружаем...';
+  try {
+    const res = await fetch(`${API}/api/students/${mdReportStudentId}/ai-reports/${reportId}`, { headers: hdr() });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      status.textContent = data.error || 'Не удалось загрузить отчёт';
+      status.classList.add('is-error');
+      return;
+    }
+    mdReportAiSelected = data.item || null;
+    renderMdReportAiHistory();
+    renderMdReportAiDetail(mdReportAiSelected);
+    status.textContent = '';
+  } catch (err) {
+    status.textContent = 'Ошибка загрузки отчёта';
+    status.classList.add('is-error');
+  }
+}
+
+async function generateMdReportAi() {
+  if (!mdReportStudentId) return;
+  const from = document.getElementById('mdReportDateFrom').value;
+  const to = document.getElementById('mdReportDateTo').value;
+  const status = document.getElementById('mdReportAiStatus');
+  if (from && to && from > to) {
+    status.textContent = 'Дата «С» позже даты «По»';
+    status.classList.add('is-error');
+    return;
+  }
+  status.classList.remove('is-error');
+  status.textContent = 'Генерируем отчёт моделью... это может занять несколько минут';
+  const btn = document.getElementById('mdReportAiBtn');
+  btn.disabled = true;
+  try {
+    const bodyData = {};
+    if (from) bodyData.date_from = from;
+    if (to) bodyData.date_to = to;
+    const res = await fetch(`${API}/api/students/${mdReportStudentId}/ai-reports`, {
+      method: 'POST',
+      headers: hdrJson(),
+      body: JSON.stringify(bodyData),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      status.textContent = data.error || 'Не удалось сгенерировать отчёт';
+      status.classList.add('is-error');
+      return;
+    }
+    const item = data.item || null;
+    if (item) {
+      mdReportAiItems = [item, ...mdReportAiItems.filter(x => x.id !== item.id)];
+      mdReportAiSelected = item;
+      renderMdReportAiHistory();
+      renderMdReportAiDetail(item);
+    }
+    status.textContent = 'Готово';
+  } catch (err) {
+    status.textContent = 'Ошибка при генерации отчёта';
+    status.classList.add('is-error');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function deleteMdReportAi(reportId) {
+  if (!mdReportStudentId || !reportId) return;
+  if (!confirm('Удалить ИИ-отчёт?')) return;
+  const status = document.getElementById('mdReportAiStatus');
+  status.classList.remove('is-error');
+  try {
+    const res = await fetch(`${API}/api/students/${mdReportStudentId}/ai-reports/${reportId}`, { method: 'DELETE', headers: hdr() });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      status.textContent = data.error || 'Не удалось удалить отчёт';
+      status.classList.add('is-error');
+      return;
+    }
+    mdReportAiItems = mdReportAiItems.filter(x => x.id !== reportId);
+    if (mdReportAiSelected && mdReportAiSelected.id === reportId) mdReportAiSelected = null;
+    renderMdReportAiHistory();
+    renderMdReportAiDetail(null);
+    status.textContent = 'Отчёт удалён';
+  } catch (err) {
+    status.textContent = 'Ошибка удаления отчёта';
+    status.classList.add('is-error');
+  }
 }
 
 let profileDataId = null;
@@ -1625,6 +1806,14 @@ document.getElementById('mdReportModal').addEventListener('click', e => { if (e.
 document.getElementById('mdReportBuildBtn').addEventListener('click', loadMdReport);
 document.getElementById('mdReportCopyBtn').addEventListener('click', copyMdReport);
 document.getElementById('mdReportDownloadBtn').addEventListener('click', downloadMdReport);
+document.getElementById('mdReportAiBtn').addEventListener('click', generateMdReportAi);
+document.getElementById('mdReportAiDeleteBtn').addEventListener('click', () => {
+  if (mdReportAiSelected) deleteMdReportAi(mdReportAiSelected.id);
+});
+document.getElementById('mdReportAiHistory').addEventListener('click', e => {
+  const chip = e.target.closest('[data-md-ai]');
+  if (chip) selectMdReportAi(parseInt(chip.dataset.mdAi, 10));
+});
 
 document.getElementById('addStudentBtn').addEventListener('click', addStudent);
 document.getElementById('batchAddBtn').addEventListener('click', openBatchAdd);

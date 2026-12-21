@@ -254,6 +254,13 @@ try {
 }
 ok('путь картинки закладки вне uploads отклоняется', bkmBadPath);
 
+ok('student_ai_reports входят в бэкап и sequences', BACKUP_TABLES.includes('student_ai_reports') && BACKUP_SEQUENCE_TABLES.includes('student_ai_reports'));
+const sar = normalizeRestoreData({
+  ...base,
+  student_ai_reports: [{ id: 1, student_id: 1, student_name: 'S', summary: 'внимание', report: '# Отчёт', date_from: '2026-01-01', date_to: '2026-02-01', model: 'm', ai_profile: 'native', ai_prompt: 'p', ai_duration_ms: 100, author_id: 1, created_at: '2026-02-02T03:04:05.000Z' }],
+});
+ok('student_ai_reports нормализуются', sar.student_ai_reports.length === 1 && sar.student_ai_reports[0].summary === 'внимание' && sar.student_ai_reports[0].date_from === '2026-01-01', sar.student_ai_reports[0]);
+
 ok('student_work_marks входят в бэкап и sequences', BACKUP_TABLES.includes('student_work_marks') && BACKUP_SEQUENCE_TABLES.includes('student_work_marks'));
 const swm = normalizeRestoreData({
   ...base,

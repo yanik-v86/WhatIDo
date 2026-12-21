@@ -32,6 +32,7 @@ const BACKUP_TABLES = [
   'student_work_marks', 'achievement_types', 'student_achievements', 'doc_sections', 'doc_articles', 'doc_images', 'doc_files', 'sidebar_items', 'digests', 'digest_images', 'farewell_messages', 'calendar_events', 'calendar_action_log',
   'quizzes', 'quiz_questions', 'quiz_options', 'quiz_assets', 'quiz_attempts', 'quiz_attempt_answers',
   'quiz_grade_scales', 'quiz_grade_ranges',
+  'student_ai_reports',
 ];
 const BACKUP_SEQUENCE_TABLES = [
   'groups', 'students', 'entries', 'project_files', 'branches', 'users', 'user_notes', 'group_photos',
@@ -41,6 +42,7 @@ const BACKUP_SEQUENCE_TABLES = [
   'student_work_marks', 'achievement_types', 'student_achievements', 'doc_sections', 'doc_articles', 'doc_images', 'doc_files', 'sidebar_items', 'digests', 'digest_images', 'farewell_messages', 'calendar_events', 'calendar_action_log',
   'quizzes', 'quiz_questions', 'quiz_options', 'quiz_assets', 'quiz_attempts', 'quiz_attempt_answers',
   'quiz_grade_scales', 'quiz_grade_ranges',
+  'student_ai_reports',
 ];
 
 function isSupportedBackupVersion(data) {
@@ -700,6 +702,21 @@ function normalizeRestoreData(data) {
     deleted_at: optTs(x.deleted_at),
     purge_at: optTs(x.purge_at),
   }));
+  const student_ai_reports = (data.student_ai_reports || []).map(x => ({
+    id: reqInt(x.id),
+    student_id: reqInt(x.student_id),
+    student_name: optText(x.student_name, 200) || '',
+    summary: optText(x.summary, 4000) || '',
+    report: optText(x.report, 200000) || '',
+    date_from: optDate(x.date_from),
+    date_to: optDate(x.date_to),
+    model: optStr(x.model, 100),
+    ai_profile: optStr(x.ai_profile, 40),
+    ai_prompt: optText(x.ai_prompt, 20000) || null,
+    ai_duration_ms: optInt(x.ai_duration_ms, 0, 100000000) ?? null,
+    author_id: x.author_id == null ? null : reqInt(x.author_id),
+    created_at: optTs(x.created_at),
+  }));
   const bookmarks = (data.bookmarks || []).map(x => ({
     id: reqInt(x.id),
     title: optText(x.title, 200) || '',
@@ -1066,7 +1083,7 @@ function normalizeRestoreData(data) {
     score: quizWeight(x.score),
     max_score: quizWeight(x.max_score),
   })).filter(x => x.attempt_id);
-  return { groups, students, entries, project_files, settings, branches, users, user_branches, user_settings, user_notes, entry_photos, student_photos, group_photos, share_links, modules, photo_jobs, lesson_reports, lesson_report_versions, lesson_report_attachments, audit_log, notifications, notification_reads, banned_ips, chat_threads, chat_messages, chat_attachments, short_messages, feedbacks, farewell_messages, bookmarks, calendar_events: calendarEvents, calendar_action_log: calendarActionLog, achievement_types: achievementTypes, student_achievements: studentAchievements, student_face_refs: faceRefs, photo_faces: faceRows, student_work_marks, doc_sections: docSections, doc_articles: docArticles, doc_images: docImages, doc_files: docFiles, sidebar_items: sidebarItems, digests, digest_images: digestImages, quiz_grade_scales: gradeScales, quiz_grade_ranges: gradeRanges, quizzes, quiz_questions: quizQuestions, quiz_options: quizOptions, quiz_assets: quizAssets, quiz_attempts: quizAttempts, quiz_attempt_answers: quizAttemptAnswers };
+  return { groups, students, entries, project_files, settings, branches, users, user_branches, user_settings, user_notes, student_ai_reports, entry_photos, student_photos, group_photos, share_links, modules, photo_jobs, lesson_reports, lesson_report_versions, lesson_report_attachments, audit_log, notifications, notification_reads, banned_ips, chat_threads, chat_messages, chat_attachments, short_messages, feedbacks, farewell_messages, bookmarks, calendar_events: calendarEvents, calendar_action_log: calendarActionLog, achievement_types: achievementTypes, student_achievements: studentAchievements, student_face_refs: faceRefs, photo_faces: faceRows, student_work_marks, doc_sections: docSections, doc_articles: docArticles, doc_images: docImages, doc_files: docFiles, sidebar_items: sidebarItems, digests, digest_images: digestImages, quiz_grade_scales: gradeScales, quiz_grade_ranges: gradeRanges, quizzes, quiz_questions: quizQuestions, quiz_options: quizOptions, quiz_assets: quizAssets, quiz_attempts: quizAttempts, quiz_attempt_answers: quizAttemptAnswers };
 }
 
 module.exports = {

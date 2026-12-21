@@ -66,6 +66,7 @@ const {
 } = require('./lib/backup-tickets');
 const { normalizeStudentStatus, ensureStudentsTable, ensureStudentPhotosTable, createStudentProfileAccess } = require('./lib/students');
 const { registerStudentRoutes, registerStudentFaceRoutes, registerStudentApiRoutes } = require('./lib/student-routes');
+const { ensureStudentAiReportsTable, registerStudentAiReportRoutes } = require('./lib/student-ai-reports');
 const { lessonReportWriteBlocked, findCurrentLessonTopic } = require('./lib/lesson-reports');
 const {
   LESSON_ATTACH_MAX_FILES,
@@ -7443,7 +7444,7 @@ function backupUploadGuard(req, res, next) {
 async function buildBackupArchive() {
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'wido-bk-'));
   try {
-    const [g, s, e, st, pf, br, us, ub, gp, ep, md, sp, sl, pj, lr, lrv, lra, al, nt, nr, bi, ct, cm, ca, sm, fb, uss, un, bm, sfr, pfcs, swm, ds, da, di, df, si, atr, sar, dg, dgi, fm, ce, cal, qgs, qgr, qz, qq, qo, qa, qat, qaa] = await Promise.all([
+    const [g, s, e, st, pf, br, us, ub, gp, ep, md, sp, sl, pj, lr, lrv, lra, al, nt, nr, bi, ct, cm, ca, sm, fb, uss, un, bm, sfr, pfcs, swm, ds, da, di, df, si, atr, sar, dg, dgi, fm, ce, cal, qgs, qgr, qz, qq, qo, qa, qat, qaa, sarpt] = await Promise.all([
       pool.query('SELECT * FROM groups ORDER BY id'),
       pool.query('SELECT * FROM students ORDER BY id'),
       pool.query('SELECT * FROM entries ORDER BY id'),
@@ -7496,6 +7497,7 @@ async function buildBackupArchive() {
       pool.query('SELECT * FROM quiz_assets ORDER BY id'),
       pool.query('SELECT * FROM quiz_attempts ORDER BY id'),
       pool.query('SELECT * FROM quiz_attempt_answers ORDER BY id'),
+      pool.query('SELECT * FROM student_ai_reports ORDER BY id'),
     ]);
     const settings = {};
     st.rows.forEach(r => { settings[r.key] = r.value; });
@@ -7523,6 +7525,7 @@ async function buildBackupArchive() {
         quiz_grade_scales: qgs.rowCount, quiz_grade_ranges: qgr.rowCount,
         quizzes: qz.rowCount, quiz_questions: qq.rowCount, quiz_options: qo.rowCount,
         quiz_assets: qa.rowCount, quiz_attempts: qat.rowCount, quiz_attempt_answers: qaa.rowCount,
+        student_ai_reports: sarpt.rowCount,
       },
       groups: g.rows, students: s.rows, entries: e.rows, settings, project_files: pf.rows, branches: br.rows, users: us.rows, user_branches: ub.rows, group_photos: gp.rows, entry_photos: ep.rows, modules: md.rows, student_photos: sp.rows, share_links: sl.rows, photo_jobs: pj.rows, lesson_reports: lr.rows, lesson_report_versions: lrv.rows, lesson_report_attachments: lra.rows, audit_log: al.rows, notifications: nt.rows, notification_reads: nr.rows, banned_ips: bi.rows, chat_threads: ct.rows, chat_messages: cm.rows, chat_attachments: ca.rows, short_messages: sm.rows, feedbacks: fb.rows, user_settings: uss.rows, user_notes: un.rows, bookmarks: bm.rows, student_face_refs: sfr.rows, photo_faces: pfcs.rows, student_work_marks: swm.rows,
       achievement_types: atr.rows, student_achievements: sar.rows,
@@ -7534,6 +7537,7 @@ async function buildBackupArchive() {
       quiz_grade_scales: qgs.rows, quiz_grade_ranges: qgr.rows,
       quizzes: qz.rows, quiz_questions: qq.rows, quiz_options: qo.rows,
       quiz_assets: qa.rows, quiz_attempts: qat.rows, quiz_attempt_answers: qaa.rows,
+      student_ai_reports: sarpt.rows,
     };
     fs.writeFileSync(path.join(staging, 'data.json'), JSON.stringify(payload));
     const files = await storage.downloadAll(path.join(staging, 'uploads'));
@@ -7798,6 +7802,7 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
     await client.query('DELETE FROM entries');
     await client.query('DELETE FROM modules');
     await client.query('DELETE FROM student_achievements');
+    await client.query('DELETE FROM student_ai_reports');
     await client.query('DELETE FROM students');
     await client.query('DELETE FROM share_links');
     await client.query('DELETE FROM groups');
@@ -8041,6 +8046,14 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
       await client.query(
         'INSERT INTO students (id, name, created_at, group_id, photo_path, profile, status, deleted_at, purge_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
         [x.id, x.name, x.created_at, x.group_id, x.photo_path, x.profile ? JSON.stringify(x.profile) : null, x.status || 'active', x.deleted_at, x.purge_at]
+      );
+    }
+    for (const x of (ndata.student_ai_reports || [])) {
+      const ex = await client.query('SELECT 1 FROM students WHERE id = $1', [x.student_id]);
+      if (!ex.rowCount) continue;
+      await client.query(
+        'INSERT INTO student_ai_reports (id, student_id, student_name, summary, report, date_from, date_to, model, ai_profile, ai_prompt, ai_duration_ms, author_id, created_at) VALUES ($1,$2,$3,$4,$5,$6::date,$7::date,$8,$9,$10,$11,(SELECT id FROM users WHERE id = $12),$13)',
+        [x.id, x.student_id, x.student_name, x.summary, x.report, x.date_from, x.date_to, x.model, x.ai_profile, x.ai_prompt, x.ai_duration_ms, x.author_id, x.created_at || null]
       );
     }
     for (const x of (ndata.student_face_refs || [])) {
@@ -10477,6 +10490,24 @@ registerStudentRoutes({
   logAudit,
   FACE_CANDIDATE_MIN,
   FILE_TOO_LARGE_ERROR,
+});
+
+registerStudentAiReportRoutes({
+  app,
+  pool,
+  requireAuth,
+  aiLimiter,
+  aiComplete,
+  resolveUserAiProfile,
+  getActiveProfile: getActiveAiProfile,
+  nativeModel: AI_MODEL,
+  logAudit,
+  studentProfileAccess,
+  branchScope,
+  appTimezone,
+  tzDayStart,
+  tzDayEnd,
+  bindTz,
 });
 
 // __GROUP_FILES_EXPORT__
@@ -14893,6 +14924,7 @@ if (fs.existsSync(certPath) && fs.existsSync(keyPath)) {
   try { await ensureEntryPhotosTable(); } catch (err) { console.error('Entry photos table:', err); }
   try { await ensureStudentPhotosTable(pool); } catch (err) { console.error('Student photos table:', err); }
   try { await ensureStudentsTable(pool); } catch (err) { console.error('Students table:', err); }
+  try { await ensureStudentAiReportsTable(pool); } catch (err) { console.error('Student AI reports table:', err); }
   try { await ensurePhotoOriginalColumn(); } catch (err) { console.error('Entry original photo column:', err); }
   try { await ensureProjectFileSizeColumn(pool); } catch (err) { console.error('Project file size column:', err); }
   try { await ensureFaceTables(); } catch (err) { console.error('Face tables:', err); }

@@ -391,6 +391,7 @@ html.sidebar-collapsed .sidebar .bottom-footer .version{display:none}
 .edit-modal.stu-faces-modal{max-width:900px;width:min(96vw,900px);max-height:92dvh;overflow-y:auto}
 .edit-modal.stu-viewer-modal{max-width:1000px;width:min(96vw,1000px);max-height:94dvh}
 .edit-modal.stu-assign-modal{max-width:480px}
+.edit-modal.stu-report-modal{max-width:1100px;width:min(96vw,1100px);max-height:94dvh;overflow:hidden}
 .stu-modal-head{display:flex;align-items:flex-start;gap:12px}
 .stu-modal-head .icon-btn{margin-left:auto;flex-shrink:0;width:32px;height:32px}
 .stu-modal-ic{width:36px;height:36px;border-radius:11px;background:rgba(37,99,235,.08);color:var(--accent);display:flex;align-items:center;justify-content:center;flex-shrink:0}

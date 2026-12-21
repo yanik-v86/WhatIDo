@@ -722,7 +722,7 @@ function openAiProfileForm(profile) {
   document.getElementById('aiProfileName').value = profile ? profile.name : '';
   document.getElementById('aiProfileModel').value = profile ? profile.model : '';
   document.getElementById('aiProfileBaseUrl').value = profile ? profile.base_url : '';
-  document.getElementById('aiProfileApiKey').value = '';
+  document.getElementById('aiProfileApiKey').value = profile ? (profile.api_key || '') : '';
   document.getElementById('aiProfileMaxTokens').value = profile && profile.max_tokens ? profile.max_tokens : '';
   document.getElementById('aiProfileTestStatus').textContent = '';
   document.getElementById('aiProfileName').focus();

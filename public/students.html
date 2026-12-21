@@ -10,10 +10,12 @@
 <script src="js/rail.js"></script>
 <style>
   .stu-report-modal .stu-modal-head { flex: 0 0 auto; }
-  .stu-report-bar { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; flex: 0 0 auto; }
-  .stu-report-bar .stu-field { margin: 0; }
-  .stu-report-bar .settings-input { padding: 7px 10px; font-size: .85rem; }
-  .stu-report-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+  .stu-report-bar { display: flex; gap: 8px; align-items: flex-end; flex: 0 0 auto; }
+  .stu-report-bar .stu-field { margin: 0; flex: 1 1 110px; min-width: 0; }
+  .stu-report-bar .stu-field-model { flex: 2 1 190px; }
+  .stu-report-bar .settings-input { padding: 7px 10px; font-size: .85rem; width: 100%; min-width: 0; }
+  .stu-report-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; flex: 0 1 auto; }
+  .stu-report-bar .btn-primary { flex: 0 0 auto; }
   .stu-report-status { font-size: .82rem; color: var(--muted); min-height: 1.2em; flex: 0 0 auto; overflow-wrap: anywhere; }
   .stu-report-status.is-error { color: #dc2626; }
   .stu-report-body { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--border); border-radius: 12px; padding: 18px 22px; background: var(--bg); font-size: .92rem; line-height: 1.65; overflow-wrap: anywhere; }
@@ -43,7 +45,6 @@
   .stu-report-ai-title svg { width: 16px; height: 16px; }
   .stu-report-ai-status { font-size: .8rem; color: var(--muted); min-height: 1.1em; flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
   .stu-report-ai-status.is-error { color: #dc2626; }
-  .stu-report-bar .stu-field select.settings-input { min-width: 190px; max-width: 280px; }
   .stu-report-ai-history { display: flex; flex-direction: column; gap: 6px; flex: 0 0 200px; min-height: 0; overflow: auto; }
   .stu-report-ai-empty { font-size: .82rem; color: var(--muted); }
   .stu-report-ai-chip { display: flex; flex-direction: column; gap: 1px; max-width: 240px; text-align: left; border: 1px solid var(--border); background: var(--bg); color: var(--text); border-radius: 9px; padding: 6px 9px; cursor: pointer; font: inherit; }
@@ -60,8 +61,11 @@
   .stu-report-ai-summary { border-left: 3px solid var(--accent); background: rgba(127,127,127,.08); border-radius: 0 8px 8px 0; padding: 8px 12px; font-size: .9rem; }
   .stu-report-ai-body { flex: none; min-height: 0; max-height: none; overflow: visible; border: none; border-radius: 0; padding: 0; background: transparent; font-size: .9rem; }
   .stu-report-ai-body:empty { display: none; }
+  @media (max-width: 780px) {
+    .stu-report-bar { flex-wrap: wrap; }
+    .stu-report-actions { flex: 1 1 100%; margin-left: 0; justify-content: flex-end; }
+  }
   @media (max-width: 700px) {
-    .stu-report-actions { margin-left: 0; width: 100%; }
     .stu-report-ai-cols { flex-direction: column; }
     .stu-report-ai-history { flex: 0 0 auto; max-height: 6em; flex-direction: row; flex-wrap: wrap; }
   }
@@ -502,6 +506,8 @@
         <h3>Markdown-отчёт: <span id="mdReportName"></span></h3>
         <p class="hint">Полный отчёт по ученику с промптом для ИИ-анализа. По умолчанию — за весь период.</p>
       </div>
+      <button type="button" class="icon-btn" id="mdReportCopyBtn" title="Скопировать Markdown"><i data-lucide="copy"></i></button>
+      <button type="button" class="icon-btn" id="mdReportDownloadBtn" title="Скачать .md"><i data-lucide="download"></i></button>
       <button type="button" class="icon-btn" id="mdReportCloseBtn" title="Закрыть (Esc)"><i data-lucide="x"></i></button>
     </div>
     <div class="stu-report-bar">
@@ -513,15 +519,13 @@
         <label for="mdReportDateTo">по</label>
         <input type="date" id="mdReportDateTo" class="settings-input">
       </div>
-      <div class="stu-field">
-        <label for="mdReportAiModel">Модель ИИ</label>
+      <div class="stu-field stu-field-model">
+        <label for="mdReportAiModel">Модель</label>
         <select id="mdReportAiModel" class="settings-input"></select>
       </div>
-      <button type="button" class="btn-primary ghost" id="mdReportBuildBtn"><i data-lucide="refresh-cw"></i>Сформировать</button>
-      <button type="button" class="btn-primary" id="mdReportAiBtn"><i data-lucide="sparkles"></i>ИИ-отчёт</button>
       <div class="stu-report-actions">
-        <button type="button" class="btn-primary ghost" id="mdReportCopyBtn"><i data-lucide="copy"></i>Скопировать MD</button>
-        <button type="button" class="btn-primary ghost" id="mdReportDownloadBtn"><i data-lucide="download"></i>Скачать .md</button>
+        <button type="button" class="btn-primary ghost" id="mdReportBuildBtn"><i data-lucide="refresh-cw"></i>Собрать</button>
+        <button type="button" class="btn-primary" id="mdReportAiBtn"><i data-lucide="sparkles"></i>ИИ-отчёт</button>
       </div>
     </div>
     <div class="stu-report-status" id="mdReportStatus"></div>

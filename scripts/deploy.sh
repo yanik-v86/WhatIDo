@@ -50,12 +50,6 @@ build_app() {
 
 build_app
 
-STT_ARGS="--no-recreate"
-[ "${DEPLOY_STT_BUILD:-0}" = "1" ] && STT_ARGS="--build"
-if ! $DC up -d $STT_ARGS speech-to-text; then
-  echo "ВНИМАНИЕ: speech-to-text не поднялся (см. $DC logs speech-to-text)"
-fi
-
 $DC up -d --force-recreate --remove-orphans app
 
 echo ">> Проверка"

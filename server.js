@@ -185,7 +185,6 @@ const {
   normalizeVoiceWaveform,
   normalizeVoiceTranscript,
 } = require('./lib/chat-voice');
-const { sttConfigured, transcribeAudio } = require('./lib/speech-to-text');
 
 const https = require('https');
 const path = require('path');
@@ -2967,15 +2966,6 @@ const chatLimiter = rateLimit({
   message: { error: 'Слишком много сообщений. Подождите минуту.' },
 });
 
-const sttLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 10,
-  standardHeaders: true,
-  legacyHeaders: false,
-  store: cache.rateLimitStore('stt', 60 * 1000),
-  message: { error: 'Слишком много запросов на расшифровку. Подождите минуту.' },
-});
-
 const aiLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 30,
@@ -3790,34 +3780,6 @@ app.get('/api/chat/files/:token', fileLimiter, async (req, res) => {
     return res.status(404).json({ error: 'Файл не найден' });
   }
 });
-
-app.post('/api/chat/voice/:token/transcribe', requireAuth, sttLimiter, asyncRoute(async (req, res) => {
-  if (!sttConfigured()) return res.status(503).json({ error: 'Расшифровка на сервере не настроена' });
-  const { rows } = await pool.query(
-    `SELECT a.token, a.path, a.name, a.kind, t.tutor_id, t.peer_id
-       FROM chat_attachments a
-       JOIN chat_messages m ON m.id = a.message_id
-       JOIN chat_threads t ON t.id = m.thread_id
-      WHERE a.token = $1 AND m.deleted_at IS NULL`,
-    [req.params.token]
-  );
-  if (!rows.length) return res.status(404).json({ error: 'Файл не найден' });
-  const r = rows[0];
-  if (!chatVisible(req.user, r.tutor_id, r.peer_id)) return res.status(403).json({ error: 'Нет доступа к файлу' });
-  if (r.kind !== 'voice' && !isVoiceExt(r.name)) {
-    return res.status(400).json({ error: 'Расшифровка доступна только голосовым сообщениям' });
-  }
-  const key = storage.keyFromPath(r.path);
-  if (!key) return res.status(404).json({ error: 'Файл не найден' });
-  const buf = await storage.getBuffer(key);
-  if (!buf || !buf.length) return res.status(404).json({ error: 'Файл не найден' });
-  try {
-    const result = await transcribeAudio(buf, { filename: r.name || 'voice.webm', mime: voiceMime(r.name) });
-    res.json({ text: result.text, language: result.language, duration: result.duration });
-  } catch (err) {
-    res.status(err.status || 502).json({ error: err.message || 'Не удалось расшифровать сообщение' });
-  }
-}));
 
 // --- Short messages (admin only) ---
 const SHORTS_PAGE_SIZE = 50;

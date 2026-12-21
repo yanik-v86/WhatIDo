@@ -515,6 +515,11 @@ function renderMdReportAiDetail(item) {
   delBtn.hidden = !(isAdmin() || (currentUser && item.author_id === currentUser.id));
 }
 
+function mdReportErrText(err) {
+  const msg = err && err.message ? err.message : String(err);
+  return err && err.name && err.name !== 'Error' ? `${err.name}: ${msg}` : msg;
+}
+
 async function loadMdReportAi() {
   if (!mdReportStudentId) return;
   const status = document.getElementById('mdReportAiStatus');
@@ -532,7 +537,8 @@ async function loadMdReportAi() {
     if (mdReportAiItems.length) await selectMdReportAi(mdReportAiItems[0].id);
     else renderMdReportAiDetail(null);
   } catch (err) {
-    status.textContent = 'Ошибка загрузки ИИ-отчётов';
+    console.error('loadMdReportAi:', err);
+    status.textContent = `Ошибка загрузки ИИ-отчётов: ${mdReportErrText(err)}`;
     status.classList.add('is-error');
   }
 }
@@ -555,7 +561,8 @@ async function selectMdReportAi(reportId) {
     renderMdReportAiDetail(mdReportAiSelected);
     status.textContent = '';
   } catch (err) {
-    status.textContent = 'Ошибка загрузки отчёта';
+    console.error('selectMdReportAi:', err);
+    status.textContent = `Ошибка загрузки отчёта: ${mdReportErrText(err)}`;
     status.classList.add('is-error');
   }
 }
@@ -583,9 +590,14 @@ async function generateMdReportAi() {
       headers: hdrJson(),
       body: JSON.stringify(bodyData),
     });
-    const data = await res.json().catch(() => ({}));
+    const raw = await res.text();
+    let data = {};
+    if (raw) {
+      try { data = JSON.parse(raw); } catch { data = {}; }
+    }
     if (!res.ok) {
-      status.textContent = data.error || 'Не удалось сгенерировать отчёт';
+      const detail = data.error || raw.replace(/\s+/g, ' ').trim().slice(0, 300);
+      status.textContent = `Не удалось сгенерировать отчёт (HTTP ${res.status})${detail ? ': ' + detail : ''}`;
       status.classList.add('is-error');
       return;
     }
@@ -598,7 +610,11 @@ async function generateMdReportAi() {
     }
     status.textContent = 'Готово';
   } catch (err) {
-    status.textContent = 'Ошибка при генерации отчёта';
+    console.error('generateMdReportAi:', err);
+    const aborted = err && (err.name === 'AbortError' || /abort/i.test(err.message || ''));
+    status.textContent = aborted
+      ? 'Ошибка при генерации отчёта: запрос прерван (вероятно, соединение оборвал прокси или истёк таймаут ожидания) — попробуйте ещё раз'
+      : `Ошибка при генерации отчёта: ${mdReportErrText(err)}`;
     status.classList.add('is-error');
   } finally {
     btn.disabled = false;
@@ -624,7 +640,8 @@ async function deleteMdReportAi(reportId) {
     renderMdReportAiDetail(null);
     status.textContent = 'Отчёт удалён';
   } catch (err) {
-    status.textContent = 'Ошибка удаления отчёта';
+    console.error('deleteMdReportAi:', err);
+    status.textContent = `Ошибка удаления отчёта: ${mdReportErrText(err)}`;
     status.classList.add('is-error');
   }
 }

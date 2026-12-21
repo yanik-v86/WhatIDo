@@ -255,12 +255,17 @@ services:
       context: ./face-id
     container_name: face-id
     restart: unless-stopped
+    mem_limit: 1g
+    memswap_limit: 1g
     environment:
       FACE_ID_MODEL: ${FACE_ID_MODEL:-buffalo_l}
       FACE_ID_MODELS_DIR: /models
       FACE_ID_DET_SIZE: ${FACE_ID_DET_SIZE:-640,640}
       FACE_ID_MIN_SIZE: ${FACE_ID_MIN_SIZE:-40}
       FACE_ID_THRESHOLD: ${FACE_ID_THRESHOLD:-0.6}
+      MALLOC_ARENA_MAX: "2"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
       TZ: Europe/Moscow
     volumes:
       - face-id-models:/models

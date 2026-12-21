@@ -461,20 +461,27 @@ function downloadMdReport() {
   downloadBlob(blob, `report_${safeWindowsName(mdReportStudentName || 'student')}_${todayIso()}.md`);
 }
 
+function canDeleteMdReportAi(item) {
+  return !!(item && (isAdmin() || (currentUser && item.author_id === currentUser.id)));
+}
+
 function renderMdReportAiHistory() {
   const box = document.getElementById('mdReportAiHistory');
   if (!box) return;
   const sysActive = mdReportAiSelected ? '' : ' is-active';
   let html = `<button type="button" class="stu-report-ai-chip${sysActive}" data-md-ai="system" title="Системный Markdown-отчёт по ученику">
-      <span class="stu-report-ai-chip-date">Системный</span>
+      <span class="stu-report-ai-chip-top"><span class="stu-report-ai-chip-date">Системный</span></span>
       <span class="stu-report-ai-chip-text">Отчёт по системе</span>
     </button>`;
   html += mdReportAiItems.map(it => {
     const when = it.created_at ? fmtDateTime(it.created_at) : '';
     const active = mdReportAiSelected && mdReportAiSelected.id === it.id ? ' is-active' : '';
     const text = (it.summary || 'Без резюме').slice(0, 120);
+    const del = canDeleteMdReportAi(it)
+      ? `<span class="stu-report-ai-chip-del" role="button" tabindex="0" data-md-ai-del="${it.id}" title="Удалить отчёт" aria-label="Удалить отчёт"><i data-lucide="trash-2"></i></span>`
+      : '';
     return `<button type="button" class="stu-report-ai-chip${active}" data-md-ai="${it.id}" title="${esc(text)}">
-      <span class="stu-report-ai-chip-date">${esc(when)}</span>
+      <span class="stu-report-ai-chip-top"><span class="stu-report-ai-chip-date">${esc(when)}</span>${del}</span>
       <span class="stu-report-ai-chip-text">${esc(text)}</span>
     </button>`;
   }).join('');
@@ -482,6 +489,7 @@ function renderMdReportAiHistory() {
     html += '<span class="stu-report-ai-empty">ИИ-отчётов пока нет — нажмите «ИИ-отчёт».</span>';
   }
   box.innerHTML = html;
+  renderIcons();
 }
 
 function syncMdReportView() {
@@ -502,14 +510,12 @@ function renderMdReportAiDetail(item) {
   const meta = document.getElementById('mdReportAiMeta');
   const summary = document.getElementById('mdReportAiSummary');
   const body = document.getElementById('mdReportAiBody');
-  const delBtn = document.getElementById('mdReportAiDeleteBtn');
   syncMdReportView();
   if (!item) {
     meta.textContent = '';
     summary.hidden = true;
     summary.textContent = '';
     body.innerHTML = '';
-    delBtn.hidden = true;
     return;
   }
   const parts = [];
@@ -533,7 +539,6 @@ function renderMdReportAiDetail(item) {
   } else {
     body.innerHTML = `<pre class="stu-report-raw">${esc(md)}</pre>`;
   }
-  delBtn.hidden = !(isAdmin() || (currentUser && item.author_id === currentUser.id));
 }
 
 function mdReportErrText(err) {
@@ -710,7 +715,7 @@ async function deleteMdReportAi(reportId) {
     mdReportAiItems = mdReportAiItems.filter(x => x.id !== reportId);
     if (mdReportAiSelected && mdReportAiSelected.id === reportId) mdReportAiSelected = null;
     renderMdReportAiHistory();
-    renderMdReportAiDetail(null);
+    renderMdReportAiDetail(mdReportAiSelected);
     status.textContent = 'Отчёт удалён';
   } catch (err) {
     console.error('deleteMdReportAi:', err);
@@ -1900,14 +1905,26 @@ document.getElementById('mdReportBuildBtn').addEventListener('click', () => {
 document.getElementById('mdReportCopyBtn').addEventListener('click', copyMdReport);
 document.getElementById('mdReportDownloadBtn').addEventListener('click', downloadMdReport);
 document.getElementById('mdReportAiBtn').addEventListener('click', generateMdReportAi);
-document.getElementById('mdReportAiDeleteBtn').addEventListener('click', () => {
-  if (mdReportAiSelected) deleteMdReportAi(mdReportAiSelected.id);
-});
 document.getElementById('mdReportAiHistory').addEventListener('click', e => {
+  const del = e.target.closest('[data-md-ai-del]');
+  if (del) {
+    e.preventDefault();
+    e.stopPropagation();
+    deleteMdReportAi(parseInt(del.dataset.mdAiDel, 10));
+    return;
+  }
   const chip = e.target.closest('[data-md-ai]');
   if (!chip) return;
   if (chip.dataset.mdAi === 'system') selectMdReportSystem();
   else selectMdReportAi(parseInt(chip.dataset.mdAi, 10));
+});
+document.getElementById('mdReportAiHistory').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const del = e.target.closest('[data-md-ai-del]');
+  if (!del) return;
+  e.preventDefault();
+  e.stopPropagation();
+  deleteMdReportAi(parseInt(del.dataset.mdAiDel, 10));
 });
 
 document.getElementById('addStudentBtn').addEventListener('click', addStudent);

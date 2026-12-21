@@ -34,8 +34,11 @@
   .stu-report-body th, .stu-report-body td { border: 1px solid var(--border); padding: 5px 9px; text-align: left; font-size: .84rem; vertical-align: top; }
   .stu-report-body th { background: rgba(127,127,127,.09); }
   .stu-report-body .stu-report-raw { white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .82rem; margin: 0; }
-  .stu-report-ai { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; background: var(--card); flex: 0 0 auto; max-height: 44vh; min-height: 0; overflow: hidden; }
+  .stu-report-ai { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; background: var(--card); flex: 1 1 auto; min-height: 0; overflow: hidden; }
   .stu-report-ai-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex: 0 0 auto; }
+  .stu-report-ai-cols { display: flex; gap: 12px; flex: 1 1 auto; min-height: 0; }
+  .stu-report-ai-pane { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 0; }
+  .stu-report-ai-view[hidden], .stu-report-ai-pane .stu-report-body[hidden] { display: none; }
   .stu-report-ai-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: .9rem; }
   .stu-report-ai-title svg { width: 16px; height: 16px; }
   .stu-report-ai-status { font-size: .8rem; color: var(--muted); min-height: 1.1em; flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
@@ -43,7 +46,7 @@
   .stu-report-ai-del { margin-left: auto; }
   .stu-report-ai-del[hidden] { display: none; }
   .stu-report-bar .stu-field select.settings-input { min-width: 190px; max-width: 280px; }
-  .stu-report-ai-history { display: flex; gap: 6px; flex-wrap: wrap; flex: 0 0 auto; max-height: 6em; overflow: auto; }
+  .stu-report-ai-history { display: flex; flex-direction: column; gap: 6px; flex: 0 0 200px; min-height: 0; overflow: auto; }
   .stu-report-ai-empty { font-size: .82rem; color: var(--muted); }
   .stu-report-ai-chip { display: flex; flex-direction: column; gap: 1px; max-width: 240px; text-align: left; border: 1px solid var(--border); background: var(--bg); color: var(--text); border-radius: 9px; padding: 6px 9px; cursor: pointer; font: inherit; }
   .stu-report-ai-chip.is-active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -57,6 +60,8 @@
   .stu-report-ai-body:empty { display: none; }
   @media (max-width: 700px) {
     .stu-report-actions { margin-left: 0; width: 100%; }
+    .stu-report-ai-cols { flex-direction: column; }
+    .stu-report-ai-history { flex: 0 0 auto; max-height: 6em; flex-direction: row; flex-wrap: wrap; }
   }
 </style>
 </head>
@@ -520,18 +525,22 @@
     <div class="stu-report-status" id="mdReportStatus"></div>
     <div class="stu-report-ai" id="mdReportAi">
       <div class="stu-report-ai-head">
-        <span class="stu-report-ai-title"><i data-lucide="bot"></i>ИИ-отчёты</span>
+        <span class="stu-report-ai-title"><i data-lucide="layers"></i>Отчёты</span>
         <span class="stu-report-ai-status" id="mdReportAiStatus"></span>
         <button type="button" class="btn-primary danger-ghost stu-report-ai-del" id="mdReportAiDeleteBtn" hidden><i data-lucide="trash-2"></i>Удалить</button>
       </div>
-      <div class="stu-report-ai-history" id="mdReportAiHistory"></div>
-      <div class="stu-report-ai-view">
-        <div class="stu-report-ai-meta" id="mdReportAiMeta"></div>
-        <div class="stu-report-ai-summary" id="mdReportAiSummary" hidden></div>
-        <div class="stu-report-body stu-report-ai-body" id="mdReportAiBody"></div>
+      <div class="stu-report-ai-cols">
+        <div class="stu-report-ai-history" id="mdReportAiHistory"></div>
+        <div class="stu-report-ai-pane">
+          <div class="stu-report-ai-view" id="mdReportAiView">
+            <div class="stu-report-ai-meta" id="mdReportAiMeta"></div>
+            <div class="stu-report-ai-summary" id="mdReportAiSummary" hidden></div>
+            <div class="stu-report-body stu-report-ai-body" id="mdReportAiBody"></div>
+          </div>
+          <div class="stu-report-body" id="mdReportBody"></div>
+        </div>
       </div>
     </div>
-    <div class="stu-report-body" id="mdReportBody"></div>
   </div>
 </div>
 

@@ -464,11 +464,12 @@ function downloadMdReport() {
 function renderMdReportAiHistory() {
   const box = document.getElementById('mdReportAiHistory');
   if (!box) return;
-  if (!mdReportAiItems.length) {
-    box.innerHTML = '<span class="stu-report-ai-empty">Пока нет ИИ-отчётов — нажмите «ИИ-отчёт».</span>';
-    return;
-  }
-  box.innerHTML = mdReportAiItems.map(it => {
+  const sysActive = mdReportAiSelected ? '' : ' is-active';
+  let html = `<button type="button" class="stu-report-ai-chip${sysActive}" data-md-ai="system" title="Системный Markdown-отчёт по ученику">
+      <span class="stu-report-ai-chip-date">Системный</span>
+      <span class="stu-report-ai-chip-text">Отчёт по системе</span>
+    </button>`;
+  html += mdReportAiItems.map(it => {
     const when = it.created_at ? fmtDateTime(it.created_at) : '';
     const active = mdReportAiSelected && mdReportAiSelected.id === it.id ? ' is-active' : '';
     const text = (it.summary || 'Без резюме').slice(0, 120);
@@ -477,6 +478,24 @@ function renderMdReportAiHistory() {
       <span class="stu-report-ai-chip-text">${esc(text)}</span>
     </button>`;
   }).join('');
+  if (!mdReportAiItems.length) {
+    html += '<span class="stu-report-ai-empty">ИИ-отчётов пока нет — нажмите «ИИ-отчёт».</span>';
+  }
+  box.innerHTML = html;
+}
+
+function syncMdReportView() {
+  const view = document.getElementById('mdReportAiView');
+  const body = document.getElementById('mdReportBody');
+  const system = !mdReportAiSelected;
+  if (view) view.hidden = system;
+  if (body) body.hidden = !system;
+}
+
+function selectMdReportSystem() {
+  mdReportAiSelected = null;
+  renderMdReportAiHistory();
+  renderMdReportAiDetail(null);
 }
 
 function renderMdReportAiDetail(item) {
@@ -484,6 +503,7 @@ function renderMdReportAiDetail(item) {
   const summary = document.getElementById('mdReportAiSummary');
   const body = document.getElementById('mdReportAiBody');
   const delBtn = document.getElementById('mdReportAiDeleteBtn');
+  syncMdReportView();
   if (!item) {
     meta.textContent = '';
     summary.hidden = true;
@@ -587,8 +607,7 @@ async function loadMdReportAi() {
     }
     mdReportAiItems = Array.isArray(data.items) ? data.items : [];
     renderMdReportAiHistory();
-    if (mdReportAiItems.length) await selectMdReportAi(mdReportAiItems[0].id);
-    else renderMdReportAiDetail(null);
+    renderMdReportAiDetail(mdReportAiSelected);
   } catch (err) {
     console.error('loadMdReportAi:', err);
     status.textContent = `Ошибка загрузки ИИ-отчётов: ${mdReportErrText(err)}`;
@@ -1874,7 +1893,10 @@ document.getElementById('exportModal').addEventListener('click', e => { if (e.ta
 
 document.getElementById('mdReportCloseBtn').addEventListener('click', closeMdReport);
 document.getElementById('mdReportModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeMdReport(); });
-document.getElementById('mdReportBuildBtn').addEventListener('click', loadMdReport);
+document.getElementById('mdReportBuildBtn').addEventListener('click', () => {
+  selectMdReportSystem();
+  loadMdReport();
+});
 document.getElementById('mdReportCopyBtn').addEventListener('click', copyMdReport);
 document.getElementById('mdReportDownloadBtn').addEventListener('click', downloadMdReport);
 document.getElementById('mdReportAiBtn').addEventListener('click', generateMdReportAi);
@@ -1883,7 +1905,9 @@ document.getElementById('mdReportAiDeleteBtn').addEventListener('click', () => {
 });
 document.getElementById('mdReportAiHistory').addEventListener('click', e => {
   const chip = e.target.closest('[data-md-ai]');
-  if (chip) selectMdReportAi(parseInt(chip.dataset.mdAi, 10));
+  if (!chip) return;
+  if (chip.dataset.mdAi === 'system') selectMdReportSystem();
+  else selectMdReportAi(parseInt(chip.dataset.mdAi, 10));
 });
 
 document.getElementById('addStudentBtn').addEventListener('click', addStudent);

@@ -17,7 +17,7 @@ Options:
   --url <postgres-url>    целевая БД (по умолчанию DATABASE_URL)
   --author <userId>       author_id импортируемых строк (по умолчанию первый админ)
   --branch <branchId>     филиал для автосозданных групп (по умолчанию самый частый)
-  --students <mode>       referenced | all | none  (по умолчанию referenced)
+  --students <mode>       referenced | all | none  (по умолчанию referenced; импортируются только записи уже существующих учеников)
   --min-group <n>         (устарело, группы не создаются)
   --hide-groups           (устарело, группы не создаются)
   --skip-deleted          не импортировать мягко удалённые строки
@@ -227,10 +227,11 @@ async function main() {
     const groupBranchById = new Map(groups.map((g) => [g.id, g.branch_id]));
 
     const fbPlan = [];
-    const fbStats = { total: feedbackRows.length, orphan: 0, skippedDeleted: 0, dup: 0, exact: 0, student: 0, branch: 0, lowest: 0, created: 0, fallback: 0, remap: 0 };
+    const fbStats = { total: feedbackRows.length, orphan: 0, noStudent: 0, skippedDeleted: 0, dup: 0, exact: 0, student: 0, branch: 0, lowest: 0, created: 0, fallback: 0, remap: 0 };
     for (const row of feedbackRows) {
       const srcResident = residentName.get(row.resident_id);
       if (!srcResident) { fbStats.orphan++; continue; }
+      if (!studentByNorm.has(normName(srcResident))) { fbStats.noStudent++; continue; }
       const resident = canonResident(srcResident);
       if (resident !== srcResident) fbStats.remap++;
       if (row.is_deleted && args.skipDeleted) { fbStats.skippedDeleted++; continue; }
@@ -268,10 +269,11 @@ async function main() {
 
 
     const notePlan = [];
-    const noteStats = { total: noteRows.length, orphan: 0, skippedDeleted: 0, dup: 0, insert: 0, remap: 0, update: 0 };
+    const noteStats = { total: noteRows.length, orphan: 0, noStudent: 0, skippedDeleted: 0, dup: 0, insert: 0, remap: 0, update: 0 };
     for (const row of noteRows) {
       const srcResident = residentName.get(row.resident_id);
       if (!srcResident) { noteStats.orphan++; continue; }
+      if (!studentByNorm.has(normName(srcResident))) { noteStats.noStudent++; continue; }
       const resident = canonResident(srcResident);
       if (resident !== srcResident) noteStats.remap++;
       if (row.is_deleted && args.skipDeleted) { noteStats.skippedDeleted++; continue; }
@@ -331,10 +333,10 @@ async function main() {
     console.log('групп:', groups.length, '| учеников:', students.length, '| филиалов:', branches.length);
     console.log('author_id:', authorId, '| branch для новых групп:', branchId, '| режим:', dryRun ? 'DRY-RUN' : 'APPLY');
     console.log('=== Отзывы ===');
-    console.log('новых к импорту:', fbPlan.filter((x) => !x.existingIds).length, '| совпали с БД (обновить):', fbStats.dup, '| без резидента:', fbStats.orphan, '| имена нормализованы к БД:', fbStats.remap, args.skipDeleted ? ('| удалённых пропущено: ' + fbStats.skippedDeleted) : '');
+    console.log('новых к импорту:', fbPlan.filter((x) => !x.existingIds).length, '| совпали с БД (обновить):', fbStats.dup, '| без резидента:', fbStats.orphan, '| нет ученика:', fbStats.noStudent, '| имена нормализованы к БД:', fbStats.remap, args.skipDeleted ? ('| удалённых пропущено: ' + fbStats.skippedDeleted) : '');
     console.log('группа (только новые): точно:', fbStats.exact, '| по ученику:', fbStats.student, '| по филиалу:', fbStats.branch, '| по min id:', fbStats.lowest, '| без совпадения группы:', fbStats.nogroup || 0, '(группы не создаются)');
     console.log('=== Короткие сообщения ===');
-    console.log('новых к импорту:', notePlan.filter((x) => !x.existingIds).length, '| совпали с БД (обновить):', noteStats.dup, '| без резидента:', noteStats.orphan, '| имена нормализованы к БД:', noteStats.remap, args.skipDeleted ? ('| удалённых пропущено: ' + noteStats.skippedDeleted) : '');
+    console.log('новых к импорту:', notePlan.filter((x) => !x.existingIds).length, '| совпали с БД (обновить):', noteStats.dup, '| без резидента:', noteStats.orphan, '| нет ученика:', noteStats.noStudent, '| имена нормализованы к БД:', noteStats.remap, args.skipDeleted ? ('| удалённых пропущено: ' + noteStats.skippedDeleted) : '');
     console.log('=== Ученики ===');
     console.log('к созданию:', studentsToCreate.length, '(режим:', args.students + ')', '| дублей имён в БД (ё/е):', duplicateStudentGroups.length);
     if (duplicateStudentGroups.length) {

@@ -191,7 +191,7 @@ ON CONFLICT (name) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS group_photos (
   id SERIAL PRIMARY KEY,
-  group_id INT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  group_id INT REFERENCES groups(id) ON DELETE SET NULL,
   photo_path VARCHAR(255) NOT NULL,
   photo_original_path VARCHAR(255),
   caption TEXT,
@@ -360,7 +360,7 @@ CREATE INDEX IF NOT EXISTS idx_api_keys_revoked_at ON api_keys(revoked_at);
 
 CREATE TABLE IF NOT EXISTS lesson_reports (
   id SERIAL PRIMARY KEY,
-  group_id INT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  group_id INT REFERENCES groups(id) ON DELETE CASCADE,
   lesson_date DATE NOT NULL,
   lesson_time TIME,
   topic TEXT,
@@ -682,7 +682,7 @@ INSERT INTO settings (key, value) VALUES ('short_messages_retention_days', '365'
 CREATE TABLE IF NOT EXISTS feedbacks (
   id SERIAL PRIMARY KEY,
   feedback_date DATE NOT NULL,
-  group_id INT REFERENCES groups(id) ON DELETE SET NULL,
+  group_id INT REFERENCES groups(id) ON DELETE CASCADE,
   resident VARCHAR(200) NOT NULL,
   topic VARCHAR(500),
   past_review TEXT,
@@ -871,7 +871,7 @@ CREATE INDEX IF NOT EXISTS idx_sidebar_items_section_order ON sidebar_items(sect
 CREATE TABLE IF NOT EXISTS post_lesson_task_states (
   id SERIAL PRIMARY KEY,
   user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  group_id INT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  group_id INT REFERENCES groups(id) ON DELETE CASCADE,
   lesson_date DATE NOT NULL,
   step_key VARCHAR(50) NOT NULL,
   is_done BOOLEAN NOT NULL DEFAULT false,
@@ -886,7 +886,7 @@ CREATE INDEX IF NOT EXISTS idx_post_lesson_task_states_group_date ON post_lesson
 CREATE TABLE IF NOT EXISTS post_lesson_task_closures (
   id SERIAL PRIMARY KEY,
   user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  group_id INT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  group_id INT REFERENCES groups(id) ON DELETE CASCADE,
   lesson_date DATE NOT NULL,
   closed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   close_reason TEXT NOT NULL DEFAULT '',

@@ -145,6 +145,18 @@ function createStorage(options = {}) {
     }
   }
 
+  function localStat(key) {
+    const fp = localFile(key);
+    if (!fp) return null;
+    try {
+      const st = fs.statSync(fp);
+      if (!st.isFile()) return null;
+      return { key: normalizeKey(key), size: st.size, contentType: mimeFor(key), etag: null };
+    } catch {
+      return null;
+    }
+  }
+
   function unlinkLocalOnly(key) {
     for (const fp of [localFile(key), cacheFile(key)]) {
       if (!fp) continue;
@@ -208,19 +220,13 @@ function createStorage(options = {}) {
     return true;
   }
 
-  async function head(key) {
+  async function head(key, opts = {}) {
     const objKey = objectKey(key);
     if (!objKey) return null;
-    if (!remote) {
-      const fp = localFile(key);
-      if (!fp) return null;
-      try {
-        const st = fs.statSync(fp);
-        if (!st.isFile()) return null;
-        return { key: normalizeKey(key), size: st.size, contentType: mimeFor(key), etag: null };
-      } catch {
-        return null;
-      }
+    if (!remote) return localStat(key);
+    if (!(opts && opts.remoteOnly) && localFallback) {
+      const local = localStat(key);
+      if (local) return local;
     }
     try {
       const out = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: objKey }));
@@ -234,6 +240,10 @@ function createStorage(options = {}) {
       if (isMissingError(err)) return null;
       throw err;
     }
+  }
+
+  function headRemote(key) {
+    return head(key, { remoteOnly: true });
   }
 
   async function exists(key) {
@@ -409,7 +419,7 @@ function createStorage(options = {}) {
     const src = path.resolve(localPath);
     if (!fs.existsSync(src)) return false;
     if (!remote) return true;
-    const info = await head(k);
+    const info = await headRemote(k);
     if (info && info.size === fs.statSync(src).size) {
       if (!keepLocal) unlinkLocalOnly(k);
       return true;
@@ -590,6 +600,7 @@ function createStorage(options = {}) {
     put,
     putFile,
     head,
+    headRemote,
     exists,
     sizeOf,
     getStream,

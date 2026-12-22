@@ -334,6 +334,9 @@ CREATE TABLE IF NOT EXISTS group_photos (
 
 ALTER TABLE group_photos ADD COLUMN IF NOT EXISTS sort_order INT DEFAULT 0;
 ALTER TABLE group_photos ADD COLUMN IF NOT EXISTS photo_original_path VARCHAR(255);
+ALTER TABLE group_photos ALTER COLUMN group_id DROP NOT NULL;
+ALTER TABLE group_photos DROP CONSTRAINT IF EXISTS group_photos_group_id_fkey;
+ALTER TABLE group_photos ADD CONSTRAINT group_photos_group_id_fkey FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE SET NULL;
 
 CREATE INDEX IF NOT EXISTS idx_group_photos_group_id ON group_photos(group_id);
 
@@ -555,6 +558,7 @@ ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS ai_checked_at TIMESTAMPTZ;
 ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS ai_error TEXT;
 ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS topic TEXT;
 ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS internal_comment TEXT;
+ALTER TABLE lesson_reports ALTER COLUMN group_id DROP NOT NULL;
 
 CREATE TABLE IF NOT EXISTS lesson_report_versions (
   id SERIAL PRIMARY KEY,
@@ -845,6 +849,8 @@ ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS ai_prompt TEXT;
 ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS ai_model VARCHAR(200);
 ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS ai_duration_ms INT;
 ALTER TABLE feedbacks ALTER COLUMN group_id DROP NOT NULL;
+ALTER TABLE feedbacks DROP CONSTRAINT IF EXISTS feedbacks_group_id_fkey;
+ALTER TABLE feedbacks ADD CONSTRAINT feedbacks_group_id_fkey FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE;
 ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS sent_at TIMESTAMPTZ;
 ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS author_id INT REFERENCES users(id) ON DELETE SET NULL;
 ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS branch_id INT REFERENCES branches(id) ON DELETE SET NULL;
@@ -1176,6 +1182,7 @@ CREATE TABLE IF NOT EXISTS post_lesson_task_states (
 );
 CREATE INDEX IF NOT EXISTS idx_post_lesson_task_states_user ON post_lesson_task_states(user_id);
 CREATE INDEX IF NOT EXISTS idx_post_lesson_task_states_group_date ON post_lesson_task_states(group_id, lesson_date);
+ALTER TABLE post_lesson_task_states ALTER COLUMN group_id DROP NOT NULL;
 
 CREATE TABLE IF NOT EXISTS post_lesson_task_closures (
   id SERIAL PRIMARY KEY,
@@ -1188,6 +1195,7 @@ CREATE TABLE IF NOT EXISTS post_lesson_task_closures (
 );
 CREATE INDEX IF NOT EXISTS idx_post_lesson_task_closures_user ON post_lesson_task_closures(user_id);
 CREATE INDEX IF NOT EXISTS idx_post_lesson_task_closures_group_date ON post_lesson_task_closures(group_id, lesson_date);
+ALTER TABLE post_lesson_task_closures ALTER COLUMN group_id DROP NOT NULL;
 ALTER TABLE sidebar_items ALTER COLUMN page DROP NOT NULL;
 ALTER TABLE sidebar_items ALTER COLUMN label SET DEFAULT '';
 ALTER TABLE sidebar_items DROP CONSTRAINT IF EXISTS sidebar_items_kind_check;

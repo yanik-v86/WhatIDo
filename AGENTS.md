@@ -89,10 +89,11 @@ This document defines how AI agents should work with the WhatIDo codebase. Follo
 ### 3a. Storage (`storage.js`)
 - **Drivers**: `local` (default, files in `uploads/`) and `s3` (S3-compatible: SeaweedFS by default, MinIO via `docker-compose.minio.yml`)
 - **Keys are stable**: DB stores `/uploads/<name>`; S3 object keys are the same `<name>` (plus `.originals/<name>`). Never change key format — it would break existing DB rows and URLs
-- **API**: `put`, `putFile`, `head`, `exists`, `sizeOf`, `getStream`, `getBuffer`, `getRange`, `del`, `copyObject`, `listAll`, `localize`, `persist`, `streamTo`, `streamRangeTo`, `downloadAll`, `uploadTree`, `ensureBucket`, `usage`, `pruneCache`
+- **API**: `put`, `putFile`, `head`, `headRemote`, `exists`, `sizeOf`, `getStream`, `getBuffer`, `getRange`, `del`, `copyObject`, `listAll`, `localize`, `persist`, `streamTo`, `streamRangeTo`, `downloadAll`, `uploadTree`, `ensureBucket`, `usage`, `pruneCache`
 - **Диапазоны**: `getRange(key, start, end)` и `streamRangeTo(res, key, start, end, opts)` отдают `206` с `Content-Range`/`Accept-Ranges` — только для медиа, разбор `Range` на стороне сервера (`parseByteRange`)
 - **Rules**: never call `fs.*` on `uploads/` directly in request/worker code — use `storage.*`. `safeUnlink` is the only deletion helper (local + remote, idempotent)
 - **Read path**: `STORAGE_LOCAL_FALLBACK=1` prefers a local file when it still exists (covers in-flight uploads and partial migration); otherwise the app streams the object from S3
+- **`head` vs `headRemote`**: `head(key)` follows the read path — при `STORAGE_LOCAL_FALLBACK=1` он отвечает по локальному файлу, как и `getStream`/`getRange`/`streamTo`/`exists`/`sizeOf` (поэтому `sizeOf`/миниатюры/`?play=1` не отдают 404 для файла, который есть только локально). `headRemote(key)` (это же `head(key, { remoteOnly: true })`) спрашивает **только S3**. Все записи и сверки, где ответ «объект уже в S3» решает, загружать ли файл и удалять ли локальную копию, обязаны звать `headRemote`: `persist()` и пробы в `scripts/migrate-to-s3.js`. На `head` там полагаться нельзя — он найдёт тот же самый локальный файл, сойдётся по размеру, пропустит `putFile` и удалит локальную копию (потеря файла). `scripts/migrate-to-s3.js` дополнительно создаёт `target` с `localFallback: false`
 - **Cache**: `.thumbs` (WebP miniatures) and `.cache` (originals localized for sharp/zip) live inside `uploads/` and are pruned hourly (`STORAGE_CACHE_MAX_AGE_HOURS`)
 - **Never publish the S3 API port**: only `127.0.0.1` on the host, file access stays behind app auth/rate limits
 
@@ -658,6 +659,7 @@ docker compose exec -T app node scripts/migrate-to-s3.js --verify-only
 
 # Redis checks
 node redis.selftest.js                                  # unit + degradation, needs redis on 127.0.0.1:6379
+node storage.selftest.js                                # unit, no stack needed (S3 stub in-process: head/headRemote/persist/localFallback)
 node api.smoketest.js                                   # e2e, needs running stack
 docker compose exec redis redis-cli -a "$REDIS_PASSWORD" --no-auth-warning INFO
 docker compose stop redis && node api.smoketest.js      # app must keep working in-memory
@@ -732,6 +734,7 @@ guards against.
 | `storage.js` | Storage abstraction: `local` and `s3` drivers, key normalization, cache/thumb helpers |
 | `redis.js` | Redis abstraction: cache, counters, rate-limit store, pub/sub, in-memory fallback |
 | `redis.selftest.js` | Self-tests for `redis.js`, including behaviour with Redis unavailable |
+| `storage.selftest.js` | Self-tests for `storage.js` (in-process S3 stub): `head`/`headRemote` under `STORAGE_LOCAL_FALLBACK`, `persist` обязательно грузит объект до удаления локальной копии, `localFallback: false` для target миграции |
 | `diff.js` / `diff.selftest.js` | Word-level text diff and audit change payload; self-tests |
 | `backup-restore.js` / `backup.selftest.js` | Backup format version, `normalizeRestoreData` validation of restore payloads, backup table lists; self-tests |
 | `lib/backup-tickets.js` | Бэкап-тикеты: таблица `backup_tickets`, создание/поиск/удаление, prune (TTL + Cap 3), sweep каталога архивов с защитой pinned, эндпоинты истории/фиксации у роутов в `server.js` |

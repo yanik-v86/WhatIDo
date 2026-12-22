@@ -55,7 +55,7 @@ async function main() {
   if (opts.help) return usage();
   const dir = path.join(__dirname, '..', 'uploads');
   const source = createStorage({ dir, driver: 'local' });
-  const target = createStorage({ driver: 's3', prefix: opts.prefix || undefined });
+  const target = createStorage({ driver: 's3', prefix: opts.prefix || undefined, localFallback: false });
   if (!target.isRemote()) {
     console.error('STORAGE_DRIVER не s3: задайте STORAGE_DRIVER=s3 и переменные S3_*.');
     process.exit(2);
@@ -81,7 +81,7 @@ async function main() {
       return 'fail';
     }
     try {
-      const remote = await target.head(obj.key);
+      const remote = await target.headRemote(obj.key);
       if (remote && remote.size === obj.size) {
         if (opts.deleteLocal && !opts.dryRun) source.unlinkLocalOnly(obj.key);
         return 'skip';
@@ -95,7 +95,7 @@ async function main() {
         return 'ok';
       }
       await target.putFile(obj.key, localPath);
-      const check = await target.head(obj.key);
+      const check = await target.headRemote(obj.key);
       if (!check || check.size !== obj.size) {
         failures.push(`${obj.key}: размер не совпал после загрузки`);
         return 'fail';

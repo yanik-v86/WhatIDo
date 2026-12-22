@@ -4,11 +4,11 @@
 const { DatabaseSync } = require('node:sqlite');
 const { Pool } = require('pg');
 
-const DAY_RU = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота'];
 const SENT_HOUR = '12:00:00';
 
 function usage() {
   console.log(`Импорт отзывов и коротких сообщений из старой SQLite-базы в WhatIDo.
+Данные только добавляются: уже существующие строки пропускаются и не обновляются.
 
 Usage: node scripts/import-old-feedback.js <old.db> [options]
 
@@ -91,12 +91,6 @@ function isoOf(v) {
   return d ? d + 'T' + SENT_HOUR + 'Z' : null;
 }
 
-function addMinutes(hhmm, n) {
-  const [h, m] = hhmm.split(':').map(Number);
-  const t = (h * 60 + m + n) % (24 * 60);
-  return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
-}
-
 function normName(v) {
   return String(v == null ? '' : v)
     .replace(/ё/g, 'е').replace(/Ё/g, 'Е')
@@ -141,20 +135,8 @@ async function main() {
     const groups = (await client.query('SELECT id, name, day_of_week, branch_id FROM groups WHERE deleted_at IS NULL')).rows;
     const students = (await client.query('SELECT id, name, group_id FROM students')).rows;
     const branches = (await client.query('SELECT id FROM branches ORDER BY id')).rows;
-    const existingFbRows = (await client.query("SELECT id, resident, to_char(feedback_date,'YYYY-MM-DD') AS d, topic, text, sent_at, ai_status, ai_prompt, ai_model, ai_duration_ms, ai_checked_at, ai_error, deleted_at, group_id, author_id FROM feedbacks")).rows;
-    const existingFb = new Map();
-    for (const r of existingFbRows) {
-      const k = fkey(r.resident, r.d, r.topic, r.text);
-      if (!existingFb.has(k)) existingFb.set(k, []);
-      existingFb.get(k).push(r);
-    }
-    const existingNoteRows = (await client.query("SELECT id, resident, to_char(lesson_date,'YYYY-MM-DD') AS d, topic, message, deleted_at FROM short_messages")).rows;
-    const existingNotes = new Map();
-    for (const r of existingNoteRows) {
-      const k = fkey(r.resident, r.d, r.topic, r.message);
-      if (!existingNotes.has(k)) existingNotes.set(k, []);
-      existingNotes.get(k).push(r);
-    }
+    const existingFb = new Set((await client.query("SELECT resident, to_char(feedback_date,'YYYY-MM-DD') AS d, topic, text FROM feedbacks")).rows.map((r) => fkey(r.resident, r.d, r.topic, r.text)));
+    const existingNotes = new Set((await client.query("SELECT resident, to_char(lesson_date,'YYYY-MM-DD') AS d, topic, message FROM short_messages")).rows.map((r) => fkey(r.resident, r.d, r.topic, r.message)));
 
     // stable canonical pick: prefer has group_id, then name with 'ё', then lower id
     const studentByNorm = new Map();
@@ -178,7 +160,6 @@ async function main() {
       });
       studentByNorm.set(k, arr[0]);
     }
-    const duplicateStudentGroups = [...byNorm.values()].filter((arr) => arr.length > 1);
 
     function canonResident(srcName) {
       const k = normName(srcName);
@@ -242,14 +223,9 @@ async function main() {
       const topic = row.topic == null ? null : String(row.topic).trim();
       const text = row.feedback_text == null ? '' : String(row.feedback_text);
       const fbKey = fkey(resident, date, topic, text);
-      const fbExisting = (!args.noDedupe && existingFb.get(fbKey)) || null;
       const ai = args.noAi ? null : (aiByFb.get(row.id) || null);
 
-      if (fbExisting) {
-        fbStats.dup++;
-        fbPlan.push({ resident, date, topic, text, deleted: !!row.is_deleted, group: null, ai, existingIds: fbExisting.map((r) => r.id), existingRows: fbExisting });
-        continue;
-      }
+      if (!args.noDedupe && existingFb.has(fbKey)) { fbStats.dup++; continue; }
 
       let group = null;
       let how = 'nogroup';
@@ -262,14 +238,13 @@ async function main() {
         else { group = cands.slice().sort((a, b) => a.id - b.id)[0]; how = 'lowest'; }
       }
       fbStats[how] = (fbStats[how] || 0) + 1;
-      fbPlan.push({ resident, date, topic, text, deleted: !!row.is_deleted, group, ai, existingIds: null, existingRows: null });
-      if (!existingFb.has(fbKey)) existingFb.set(fbKey, []);
-      existingFb.get(fbKey).push({ id: -1 });
+      fbPlan.push({ resident, date, topic, text, deleted: !!row.is_deleted, group, ai });
+      existingFb.add(fbKey);
     }
 
 
     const notePlan = [];
-    const noteStats = { total: noteRows.length, orphan: 0, noStudent: 0, skippedDeleted: 0, dup: 0, insert: 0, remap: 0, update: 0 };
+    const noteStats = { total: noteRows.length, orphan: 0, noStudent: 0, skippedDeleted: 0, dup: 0, insert: 0, remap: 0 };
     for (const row of noteRows) {
       const srcResident = residentName.get(row.resident_id);
       if (!srcResident) { noteStats.orphan++; continue; }
@@ -282,23 +257,7 @@ async function main() {
       const topic = row.topic == null ? null : String(row.topic).trim();
       const message = row.note_text == null ? '' : String(row.note_text);
       const noteKey = fkey(resident, date, topic, message);
-      const noteExisting = (!args.noDedupe && existingNotes.get(noteKey)) || null;
-      if (noteExisting) {
-        noteStats.dup++;
-        notePlan.push({
-          oldId: row.id,
-          resident,
-          date,
-          topic,
-          message,
-          used: !!row.is_used,
-          usedAt: dayOf(row.used_at),
-          deletedAt: row.is_deleted ? isoOf(row.deleted_at || row.created_at) : null,
-          createdAt: isoOf(row.created_at),
-          existingIds: noteExisting.map((r) => r.id),
-        });
-        continue;
-      }
+      if (!args.noDedupe && existingNotes.has(noteKey)) { noteStats.dup++; continue; }
       notePlan.push({
         oldId: row.id,
         resident,
@@ -309,12 +268,10 @@ async function main() {
         usedAt: dayOf(row.used_at),
         deletedAt: row.is_deleted ? isoOf(row.deleted_at || row.created_at) : null,
         createdAt: isoOf(row.created_at),
-        existingIds: null,
       });
-      if (!existingNotes.has(noteKey)) existingNotes.set(noteKey, []);
-      existingNotes.get(noteKey).push({ id: -1 });
+      existingNotes.add(noteKey);
     }
-    noteStats.insert = notePlan.filter((n) => !n.existingIds).length;
+    noteStats.insert = notePlan.length;
 
     let studentNames;
     if (args.students === 'none') studentNames = [];
@@ -333,16 +290,12 @@ async function main() {
     console.log('групп:', groups.length, '| учеников:', students.length, '| филиалов:', branches.length);
     console.log('author_id:', authorId, '| branch для новых групп:', branchId, '| режим:', dryRun ? 'DRY-RUN' : 'APPLY');
     console.log('=== Отзывы ===');
-    console.log('новых к импорту:', fbPlan.filter((x) => !x.existingIds).length, '| совпали с БД (обновить):', fbStats.dup, '| без резидента:', fbStats.orphan, '| нет ученика:', fbStats.noStudent, '| имена нормализованы к БД:', fbStats.remap, args.skipDeleted ? ('| удалённых пропущено: ' + fbStats.skippedDeleted) : '');
-    console.log('группа (только новые): точно:', fbStats.exact, '| по ученику:', fbStats.student, '| по филиалу:', fbStats.branch, '| по min id:', fbStats.lowest, '| без совпадения группы:', fbStats.nogroup || 0, '(группы не создаются)');
+    console.log('новых к импорту:', fbPlan.length, '| пропущено (уже есть в БД):', fbStats.dup, '| без резидента:', fbStats.orphan, '| нет ученика:', fbStats.noStudent, '| имена нормализованы к БД:', fbStats.remap, args.skipDeleted ? ('| удалённых пропущено: ' + fbStats.skippedDeleted) : '');
+    console.log('группа: точно:', fbStats.exact, '| по ученику:', fbStats.student, '| по филиалу:', fbStats.branch, '| по min id:', fbStats.lowest, '| без совпадения группы:', fbStats.nogroup || 0, '(группы не создаются)');
     console.log('=== Короткие сообщения ===');
-    console.log('новых к импорту:', notePlan.filter((x) => !x.existingIds).length, '| совпали с БД (обновить):', noteStats.dup, '| без резидента:', noteStats.orphan, '| нет ученика:', noteStats.noStudent, '| имена нормализованы к БД:', noteStats.remap, args.skipDeleted ? ('| удалённых пропущено: ' + noteStats.skippedDeleted) : '');
+    console.log('новых к импорту:', notePlan.length, '| пропущено (уже есть в БД):', noteStats.dup, '| без резидента:', noteStats.orphan, '| нет ученика:', noteStats.noStudent, '| имена нормализованы к БД:', noteStats.remap, args.skipDeleted ? ('| удалённых пропущено: ' + noteStats.skippedDeleted) : '');
     console.log('=== Ученики ===');
-    console.log('к созданию:', studentsToCreate.length, '(режим:', args.students + ')', '| дублей имён в БД (ё/е):', duplicateStudentGroups.length);
-    if (duplicateStudentGroups.length) {
-      console.log('дубли (оставляем первого):');
-      for (const arr of duplicateStudentGroups.slice(0, 30)) console.log('  - ' + arr.map((s) => `${s.id}:${s.name}${s.group_id == null ? '' : '(g'+s.group_id+')'}`).join('  |  '));
-    }
+    console.log('к созданию:', studentsToCreate.length, '(режим:', args.students + ')');
     console.log('=== Группы ===');
     console.log('новые группы не создаются; отзывы без совпадения по дню+времени импортируются без group_id');
     if (studentsToCreate.length) console.log('ученики (первые 30):', studentsToCreate.slice(0, 30).join(', '));
@@ -354,27 +307,6 @@ async function main() {
 
     await client.query('BEGIN');
 
-    let mergedStudents = 0;
-    for (const arr of duplicateStudentGroups) {
-      const canon = arr[0];
-      for (const dup of arr.slice(1)) {
-        await client.query('UPDATE feedbacks SET resident = $1 WHERE lower(replace(regexp_replace(trim(resident), \'\\s+\', \' \', \'g\'), \'ё\', \'е\')) = $2 AND resident <> $1', [canon.name, normName(dup.name)]);
-        await client.query('UPDATE short_messages SET resident = $1 WHERE lower(replace(regexp_replace(trim(resident), \'\\s+\', \' \', \'g\'), \'ё\', \'е\')) = $2 AND resident <> $1', [canon.name, normName(dup.name)]);
-        await client.query('UPDATE entries SET student_name = $1 WHERE lower(replace(regexp_replace(trim(student_name), \'\\s+\', \' \', \'g\'), \'ё\', \'е\')) = $2 AND student_name <> $1', [canon.name, normName(dup.name)]);
-        await client.query('UPDATE student_work_marks SET student_id = $1 WHERE student_id = $2 AND NOT EXISTS (SELECT 1 FROM student_work_marks w2 WHERE w2.student_id=$1 AND w2.short_message_id=student_work_marks.short_message_id)', [canon.id, dup.id]);
-        await client.query('DELETE FROM student_work_marks WHERE student_id = $1', [dup.id]);
-        await client.query('UPDATE student_photos SET student_id = $1 WHERE student_id = $2', [canon.id, dup.id]);
-        await client.query('UPDATE student_face_refs SET student_id = $1 WHERE student_id = $2', [canon.id, dup.id]);
-        await client.query('UPDATE photo_faces SET student_id = $1 WHERE student_id = $2', [canon.id, dup.id]);
-        await client.query('UPDATE photo_faces SET best_student_id = $1 WHERE best_student_id = $2', [canon.id, dup.id]);
-        await client.query('UPDATE student_achievements SET student_id = $1 WHERE student_id = $2', [canon.id, dup.id]);
-        await client.query('UPDATE student_ai_reports SET student_id = $1, student_name = $3 WHERE student_id = $2', [canon.id, dup.id, canon.name]);
-        await client.query('UPDATE students SET group_id = COALESCE(group_id, $1), photo_path = COALESCE(photo_path, $2), status = CASE WHEN status=\'active\' THEN status ELSE $3 END WHERE id = $4', [dup.group_id, dup.photo_path, dup.status, canon.id]);
-        await client.query('DELETE FROM students WHERE id = $1', [dup.id]);
-        mergedStudents++;
-      }
-    }
-
     for (const name of studentsToCreate) {
       const added = isoOf(residentAdded.get(name));
       await client.query(
@@ -383,35 +315,9 @@ async function main() {
       );
     }
 
-    const assigned = 0;
-
     const oldToNewNote = new Map();
     let noteInserted = 0;
-    let noteUpdated = 0;
     for (const n of notePlan) {
-      if (n.existingIds && n.existingIds.length) {
-        const res = await client.query(
-          `UPDATE short_messages SET
-             resident = $1,
-             lesson_date = COALESCE(lesson_date, $2::date),
-             used = (used OR $3::boolean),
-             used_at = COALESCE(used_at, $4::date),
-             deleted_at = CASE WHEN $5::timestamptz IS NOT NULL THEN COALESCE(deleted_at, $5::timestamptz) ELSE deleted_at END,
-             updated_at = now()
-           WHERE id = ANY($6::int[])
-             AND (
-               resident IS DISTINCT FROM $1 OR
-               (lesson_date IS NULL AND $2::date IS NOT NULL) OR
-               ($3::boolean AND NOT used) OR
-               (used_at IS NULL AND $4::date IS NOT NULL) OR
-               ($5::timestamptz IS NOT NULL AND deleted_at IS NULL)
-             )`,
-          [n.resident, n.date, n.used, n.usedAt, n.deletedAt, n.existingIds]
-        );
-        noteUpdated += res.rowCount || 0;
-        oldToNewNote.set(n.oldId, n.existingIds[0]);
-        continue;
-      }
       const r = await client.query(
         'INSERT INTO short_messages (resident, lesson_date, topic, message, used, used_at, author_id, deleted_at, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9::timestamptz, now()),COALESCE($9::timestamptz, now())) RETURNING id',
         [n.resident, n.date, n.topic, n.message, n.used, n.usedAt, authorId, n.deletedAt, n.createdAt]
@@ -421,7 +327,6 @@ async function main() {
     }
 
     let fbInserted = 0;
-    let fbUpdated = 0;
     for (const f of fbPlan) {
       const ai = f.ai;
       const aiStatus = ai ? 'done' : 'none';
@@ -436,49 +341,6 @@ async function main() {
         linkIds = parseJsonArray(ai.short_note_ids).map((id) => oldToNewNote.get(id)).filter((id) => id != null);
       }
 
-      if (f.existingIds && f.existingIds.length) {
-        const res = await client.query(
-          `UPDATE feedbacks SET
-             resident = $1,
-             feedback_date = COALESCE(feedback_date, $2::date),
-             sent_at = COALESCE(sent_at, $3::timestamptz),
-             deleted_at = CASE WHEN $4::timestamptz IS NOT NULL THEN COALESCE(deleted_at, $4::timestamptz) ELSE deleted_at END,
-             ai_status = CASE WHEN $5 = 'done' AND (ai_status IS DISTINCT FROM 'done' OR ai_model IS NULL) THEN 'done' ELSE ai_status END,
-             ai_prompt = COALESCE(ai_prompt, $6),
-             ai_model = COALESCE(ai_model, $7),
-             ai_duration_ms = COALESCE(ai_duration_ms, $8),
-             ai_checked_at = COALESCE(ai_checked_at, $9::timestamptz),
-             ai_error = CASE WHEN $5 = 'done' THEN NULL ELSE ai_error END,
-             short_message_ids = CASE WHEN $10::boolean AND (short_message_ids IS NULL OR cardinality(short_message_ids) = 0) THEN $11::int[] ELSE short_message_ids END,
-             updated_at = now()
-           WHERE id = ANY($12::int[])
-             AND (
-               resident IS DISTINCT FROM $1 OR
-               (feedback_date IS NULL AND $2::date IS NOT NULL) OR
-               (sent_at IS NULL AND $3::timestamptz IS NOT NULL) OR
-               ($4::timestamptz IS NOT NULL AND deleted_at IS NULL) OR
-               ($5 = 'done' AND (ai_status IS DISTINCT FROM 'done' OR ai_model IS NULL)) OR
-               ($10::boolean AND (short_message_ids IS NULL OR cardinality(short_message_ids) = 0) AND short_message_ids IS DISTINCT FROM $11::int[])
-             )`,
-          [
-            f.resident,
-            f.date,
-            sentAt,
-            deletedAt,
-            aiStatus,
-            aiPrompt,
-            aiModel,
-            aiDuration,
-            aiCheckedAt,
-            linkIds.length > 0,
-            linkIds,
-            f.existingIds,
-          ]
-        );
-        fbUpdated += res.rowCount || 0;
-        continue;
-      }
-
       const gid = f.group && f.group.id != null ? f.group.id : null;
       const branch = gid != null ? (groupBranchById.get(gid) || null) : null;
       await client.query(
@@ -489,7 +351,7 @@ async function main() {
       fbInserted++;
     }
     await client.query('COMMIT');
-    console.log('\nГОТОВО: отзывов вставлено ' + fbInserted + ', отзывов обновлено ' + fbUpdated + ', коротких сообщений вставлено ' + noteInserted + ', коротких обновлено ' + noteUpdated + ', учеников создано до ' + studentsToCreate.length + ', групп создано 0, учеников привязано к группам 0, дублей-учеников объединено ' + mergedStudents + '.');
+    console.log('\nГОТОВО: отзывов вставлено ' + fbInserted + ', коротких сообщений вставлено ' + noteInserted + ', учеников создано до ' + studentsToCreate.length + '.');
   } catch (e) {
     try { await client.query('ROLLBACK'); } catch {}
     throw e;

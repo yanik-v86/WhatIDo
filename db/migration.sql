@@ -807,7 +807,7 @@ BEGIN
     CREATE TABLE feedbacks (
       id SERIAL PRIMARY KEY,
       feedback_date DATE NOT NULL,
-      group_id INT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+      group_id INT REFERENCES groups(id) ON DELETE SET NULL,
       resident VARCHAR(200) NOT NULL,
       topic VARCHAR(500),
       past_review TEXT,
@@ -844,6 +844,7 @@ ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS ai_profile VARCHAR(100);
 ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS ai_prompt TEXT;
 ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS ai_model VARCHAR(200);
 ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS ai_duration_ms INT;
+ALTER TABLE feedbacks ALTER COLUMN group_id DROP NOT NULL;
 ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS sent_at TIMESTAMPTZ;
 ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS author_id INT REFERENCES users(id) ON DELETE SET NULL;
 ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS branch_id INT REFERENCES branches(id) ON DELETE SET NULL;

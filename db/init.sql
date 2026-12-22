@@ -682,7 +682,7 @@ INSERT INTO settings (key, value) VALUES ('short_messages_retention_days', '365'
 CREATE TABLE IF NOT EXISTS feedbacks (
   id SERIAL PRIMARY KEY,
   feedback_date DATE NOT NULL,
-  group_id INT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  group_id INT REFERENCES groups(id) ON DELETE SET NULL,
   resident VARCHAR(200) NOT NULL,
   topic VARCHAR(500),
   past_review TEXT,

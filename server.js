@@ -3861,7 +3861,7 @@ async function ensureFeedbacksTable() {
   await pool.query(`CREATE TABLE IF NOT EXISTS feedbacks (
     id SERIAL PRIMARY KEY,
     feedback_date DATE NOT NULL,
-    group_id INT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    group_id INT REFERENCES groups(id) ON DELETE SET NULL,
     resident VARCHAR(200) NOT NULL,
     topic VARCHAR(500),
     past_review TEXT,
@@ -3883,6 +3883,7 @@ async function ensureFeedbacksTable() {
   )`);
   await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS feedback_date DATE`);
   await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS group_id INT`);
+  await pool.query(`ALTER TABLE feedbacks ALTER COLUMN group_id DROP NOT NULL`);
   await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS resident VARCHAR(200)`);
   await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS topic VARCHAR(500)`);
   await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS past_review TEXT`);

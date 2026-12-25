@@ -67,6 +67,7 @@ const {
 const { normalizeStudentStatus, ensureStudentsTable, ensureStudentPhotosTable, createStudentProfileAccess } = require('./lib/students');
 const { registerStudentRoutes, registerStudentFaceRoutes, registerStudentApiRoutes } = require('./lib/student-routes');
 const { ensureStudentAiReportsTable, registerStudentAiReportRoutes } = require('./lib/student-ai-reports');
+const { ensureSoftwareTable, isSoftwareFilePath, registerSoftwareRoutes, SOFTWARE_FILE_LIMIT_MB } = require('./lib/software');
 const { lessonReportWriteBlocked, findCurrentLessonTopic } = require('./lib/lesson-reports');
 const {
   LESSON_ATTACH_MAX_FILES,
@@ -756,6 +757,12 @@ async function sendImageThumb(res, key) {
 app.get('/uploads/thumb/:name', async (req, res) => {
   const name = req.params.name;
   if (!/^[A-Za-z0-9._-]+$/.test(name)) return res.status(400).end();
+  try {
+    if (await isSoftwareFilePath(pool, `/uploads/${name}`)) return res.status(404).end();
+  } catch (e) {
+    console.error('Software file guard failed:', e.message);
+    return res.status(503).end();
+  }
   return sendImageThumb(res, name);
 });
 
@@ -778,6 +785,12 @@ app.get('/uploads/*', async (req, res) => {
   if (VOICE_PUBLIC_BLOCKED.has(voiceExt(req.params[0]))) return res.status(404).end();
   const key = storage.keyFromPath(req.params[0]);
   if (!key) return res.status(400).end();
+  try {
+    if (await isSoftwareFilePath(pool, `/uploads/${key}`)) return res.status(404).end();
+  } catch (e) {
+    console.error('Software file guard failed:', e.message);
+    return res.status(503).end();
+  }
   res.setHeader('X-Content-Type-Options', 'nosniff');
   if (ACTIVE_UPLOAD_EXT.test(req.params[0])) res.setHeader('Content-Disposition', 'attachment');
   try {
@@ -1661,7 +1674,7 @@ async function removeEntryFiles(entryId) {
 async function sweepOrphanedUploads() {
   const dir = UPLOADS_DIR;
   try { fs.mkdirSync(dir, { recursive: true }); } catch {}
-  const [{ rows: photos }, { rows: files }, { rows: gphotos }, { rows: gporiginals }, { rows: ephotos }, { rows: pendingJobs }, { rows: mphotos }, { rows: sphotos }, { rows: logos }, { rows: studentAvatars }, { rows: userAvatars }, { rows: groupCovers }, { rows: originals }, { rows: jobBefore }, { rows: chatFiles }, { rows: bmarkPhotos }, { rows: faceRefs }, { rows: docPhotos }, { rows: docFiles }, { rows: digestImages }, { rows: digestPreviews }, { rows: quizAssets }, { rows: quizCovers }, { rows: gradeImages }, { rows: lessonFiles }] = await Promise.all([
+  const [{ rows: photos }, { rows: files }, { rows: gphotos }, { rows: gporiginals }, { rows: ephotos }, { rows: pendingJobs }, { rows: mphotos }, { rows: sphotos }, { rows: logos }, { rows: studentAvatars }, { rows: userAvatars }, { rows: groupCovers }, { rows: originals }, { rows: jobBefore }, { rows: chatFiles }, { rows: bmarkPhotos }, { rows: softwareFiles }, { rows: faceRefs }, { rows: docPhotos }, { rows: docFiles }, { rows: digestImages }, { rows: digestPreviews }, { rows: quizAssets }, { rows: quizCovers }, { rows: gradeImages }, { rows: lessonFiles }] = await Promise.all([
     pool.query('SELECT photo_path AS p FROM entries WHERE photo_path IS NOT NULL'),
     pool.query('SELECT path AS p FROM project_files'),
     pool.query('SELECT photo_path AS p FROM group_photos'),
@@ -1678,6 +1691,7 @@ async function sweepOrphanedUploads() {
     pool.query('SELECT before_path AS p FROM photo_jobs WHERE before_path IS NOT NULL'),
     pool.query('SELECT path AS p FROM chat_attachments'),
     pool.query('SELECT photo_path AS p FROM bookmarks WHERE photo_path IS NOT NULL'),
+    pool.query('SELECT photo_path AS p FROM software WHERE photo_path IS NOT NULL UNION ALL SELECT file_path AS p FROM software WHERE file_path IS NOT NULL'),
     pool.query('SELECT photo_path AS p FROM student_face_refs'),
     pool.query('SELECT path AS p FROM doc_images'),
     pool.query('SELECT path AS p FROM doc_files'),
@@ -1689,7 +1703,7 @@ async function sweepOrphanedUploads() {
     pool.query('SELECT path AS p FROM lesson_report_attachments WHERE path IS NOT NULL'),
   ]);
   const refs = new Set();
-  [...photos, ...files, ...gphotos, ...gporiginals, ...ephotos, ...pendingJobs, ...mphotos, ...sphotos, ...logos, ...studentAvatars, ...userAvatars, ...groupCovers, ...originals, ...jobBefore, ...chatFiles, ...bmarkPhotos, ...faceRefs, ...docPhotos, ...docFiles, ...digestImages, ...digestPreviews, ...quizAssets, ...quizCovers, ...gradeImages, ...lessonFiles].forEach(r => {
+  [...photos, ...files, ...gphotos, ...gporiginals, ...ephotos, ...pendingJobs, ...mphotos, ...sphotos, ...logos, ...studentAvatars, ...userAvatars, ...groupCovers, ...originals, ...jobBefore, ...chatFiles, ...bmarkPhotos, ...softwareFiles, ...faceRefs, ...docPhotos, ...docFiles, ...digestImages, ...digestPreviews, ...quizAssets, ...quizCovers, ...gradeImages, ...lessonFiles].forEach(r => {
     const key = storage.keyFromPath(r.p);
     if (key) refs.add(key);
   });
@@ -1725,6 +1739,8 @@ const BROKEN_IMAGE_SOURCES = [
   { key: 'groups.cover_path', table: 'groups', column: 'cover_path', idColumn: 'id', kind: 'column', label: 'Обложка группы' },
   { key: 'modules.photo_path', table: 'modules', column: 'photo_path', idColumn: 'id', kind: 'column', label: 'Фото темы' },
   { key: 'bookmarks.photo_path', table: 'bookmarks', column: 'photo_path', idColumn: 'id', kind: 'column', label: 'Картинка закладки' },
+  { key: 'software.photo_path', table: 'software', column: 'photo_path', idColumn: 'id', kind: 'column', label: 'Картинка софта' },
+  { key: 'software.file_path', table: 'software', column: 'file_path', idColumn: 'id', kind: 'column', label: 'Файл софта' },
   { key: 'student_face_refs.photo_path', table: 'student_face_refs', column: 'photo_path', idColumn: 'id', kind: 'row', label: 'Эталон лица' },
   { key: 'doc_images.path', table: 'doc_images', column: 'path', idColumn: 'id', kind: 'row', label: 'Картинка документации' },
   { key: 'doc_files.path', table: 'doc_files', column: 'path', idColumn: 'id', kind: 'row', label: 'Вложение документации' },
@@ -2792,6 +2808,7 @@ async function ensureUsersAndFirstAdmin() {
   await ensureApiKeysTable();
   await ensureUserNotesTable();
   await ensureBookmarksTable();
+  await ensureSoftwareTable(pool);
   await ensureAchievementsTables();
   await ensureSidebarItemsTable(pool);
   await ensureDocsTables(pool);
@@ -6601,6 +6618,7 @@ app.get('/api/public-settings', apiLimiter, async (_, res) => {
   out.photo_ai_enabled = PHOTO_AI_URL ? 'true' : 'false';
   out.upload_file_limit_mb = String(UPLOAD_FILE_LIMIT_MB);
   out.upload_total_limit_mb = String(UPLOAD_TOTAL_LIMIT_MB);
+  out.software_file_limit_mb = String(SOFTWARE_FILE_LIMIT_MB);
   out.backup_upload_limit_mb = String(BACKUP_UPLOAD_LIMIT_MB);
   res.json(out);
 });
@@ -7273,7 +7291,7 @@ async function probeAiModel(model) {
 }
 
 async function aiComplete(systemPrompt, userText, maxTokensOverride, profileOverride, timeoutMs) {
-  const profile = profileOverride || await getActiveAiProfile();
+  const profile = profileOverride === false ? null : (profileOverride || await getActiveAiProfile());
   let url = `${AI_URL.replace(/\/+$/, '')}/v1/chat/completions`;
   let model = AI_MODEL;
   const headers = { 'Content-Type': 'application/json' };
@@ -7445,7 +7463,7 @@ function backupUploadGuard(req, res, next) {
 async function buildBackupArchive() {
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'wido-bk-'));
   try {
-    const [g, s, e, st, pf, br, us, ub, gp, ep, md, sp, sl, pj, lr, lrv, lra, al, nt, nr, bi, ct, cm, ca, sm, fb, uss, un, bm, sfr, pfcs, swm, ds, da, di, df, si, atr, sar, dg, dgi, fm, ce, cal, qgs, qgr, qz, qq, qo, qa, qat, qaa, sarpt] = await Promise.all([
+    const [g, s, e, st, pf, br, us, ub, gp, ep, md, sp, sl, pj, lr, lrv, lra, al, nt, nr, bi, ct, cm, ca, sm, fb, uss, un, bm, sw, sfr, pfcs, swm, ds, da, di, df, si, atr, sar, dg, dgi, fm, ce, cal, qgs, qgr, qz, qq, qo, qa, qat, qaa, sarpt] = await Promise.all([
       pool.query('SELECT * FROM groups ORDER BY id'),
       pool.query('SELECT * FROM students ORDER BY id'),
       pool.query('SELECT * FROM entries ORDER BY id'),
@@ -7475,6 +7493,7 @@ async function buildBackupArchive() {
       pool.query('SELECT * FROM user_settings ORDER BY user_id, key'),
       pool.query('SELECT * FROM user_notes ORDER BY id'),
       pool.query('SELECT * FROM bookmarks ORDER BY id'),
+      pool.query('SELECT * FROM software ORDER BY id'),
       pool.query('SELECT * FROM student_face_refs ORDER BY id'),
       pool.query('SELECT * FROM photo_faces ORDER BY id'),
       pool.query('SELECT * FROM student_work_marks ORDER BY id'),
@@ -7515,7 +7534,7 @@ async function buildBackupArchive() {
         notification_reads: nr.rowCount, banned_ips: bi.rowCount,
         chat_threads: ct.rowCount, chat_messages: cm.rowCount, chat_attachments: ca.rowCount,
         short_messages: sm.rowCount, feedbacks: fb.rowCount, user_settings: uss.rowCount, user_notes: un.rowCount,
-        bookmarks: bm.rowCount,
+        bookmarks: bm.rowCount, software: sw.rowCount,
         student_face_refs: sfr.rowCount, photo_faces: pfcs.rowCount, student_work_marks: swm.rowCount,
         achievement_types: atr.rowCount, student_achievements: sar.rowCount,
         doc_sections: ds.rowCount, doc_articles: da.rowCount, doc_images: di.rowCount,
@@ -7528,7 +7547,7 @@ async function buildBackupArchive() {
         quiz_assets: qa.rowCount, quiz_attempts: qat.rowCount, quiz_attempt_answers: qaa.rowCount,
         student_ai_reports: sarpt.rowCount,
       },
-      groups: g.rows, students: s.rows, entries: e.rows, settings, project_files: pf.rows, branches: br.rows, users: us.rows, user_branches: ub.rows, group_photos: gp.rows, entry_photos: ep.rows, modules: md.rows, student_photos: sp.rows, share_links: sl.rows, photo_jobs: pj.rows, lesson_reports: lr.rows, lesson_report_versions: lrv.rows, lesson_report_attachments: lra.rows, audit_log: al.rows, notifications: nt.rows, notification_reads: nr.rows, banned_ips: bi.rows, chat_threads: ct.rows, chat_messages: cm.rows, chat_attachments: ca.rows, short_messages: sm.rows, feedbacks: fb.rows, user_settings: uss.rows, user_notes: un.rows, bookmarks: bm.rows, student_face_refs: sfr.rows, photo_faces: pfcs.rows, student_work_marks: swm.rows,
+      groups: g.rows, students: s.rows, entries: e.rows, settings, project_files: pf.rows, branches: br.rows, users: us.rows, user_branches: ub.rows, group_photos: gp.rows, entry_photos: ep.rows, modules: md.rows, student_photos: sp.rows, share_links: sl.rows, photo_jobs: pj.rows, lesson_reports: lr.rows, lesson_report_versions: lrv.rows, lesson_report_attachments: lra.rows, audit_log: al.rows, notifications: nt.rows, notification_reads: nr.rows, banned_ips: bi.rows, chat_threads: ct.rows, chat_messages: cm.rows, chat_attachments: ca.rows, short_messages: sm.rows, feedbacks: fb.rows, user_settings: uss.rows, user_notes: un.rows, bookmarks: bm.rows, software: sw.rows, student_face_refs: sfr.rows, photo_faces: pfcs.rows, student_work_marks: swm.rows,
       achievement_types: atr.rows, student_achievements: sar.rows,
       doc_sections: ds.rows, doc_articles: da.rows, doc_images: di.rows,
       doc_files: df.rows, sidebar_items: si.rows,
@@ -7817,6 +7836,7 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
     await client.query('DELETE FROM calendar_events');
     await client.query('DELETE FROM calendar_action_log');
     await client.query('DELETE FROM bookmarks');
+    await client.query('DELETE FROM software');
     await client.query('DELETE FROM achievement_types');
     await client.query('DELETE FROM photo_faces');
     await client.query('DELETE FROM student_face_refs');
@@ -7868,6 +7888,13 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
       await client.query(
         'INSERT INTO bookmarks (id, title, url, description, photo_path, image_mode, open_new_tab, is_active, sort_order, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
         [x.id, x.title, x.url, x.description, x.photo_path || null, x.image_mode === 'cover' ? 'cover' : 'logo', x.open_new_tab !== false, x.is_active !== false, x.sort_order, x.created_at || null, x.updated_at || null]
+      );
+    }
+    for (const x of (ndata.software || [])) {
+      const okAuthor = x.author_id == null || (await client.query('SELECT 1 FROM users WHERE id = $1', [x.author_id])).rowCount;
+      await client.query(
+        'INSERT INTO software (id, title, url, description, photo_path, image_mode, file_path, file_name, is_active, sort_order, author_id, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)',
+        [x.id, x.title, x.url, x.description, x.photo_path || null, x.image_mode === 'logo' ? 'logo' : 'cover', x.file_path || null, x.file_name || null, x.is_active !== false, x.sort_order, okAuthor ? x.author_id : null, x.created_at || null, x.updated_at || null]
       );
     }
     for (const x of (ndata.calendar_events || [])) {
@@ -14295,6 +14322,28 @@ const quizRoutes = registerQuizRoutes({
   aiComplete,
   reqInt,
   optInt,
+});
+
+registerSoftwareRoutes({
+  app,
+  pool,
+  storage,
+  upload,
+  apiLimiter,
+  fileLimiter,
+  aiLimiter,
+  requireAuth,
+  requireAdmin,
+  loadUserByToken,
+  safeUnlink,
+  thumbUnlinkFor,
+  convertPhoto,
+  removeUpload,
+  parseShareLinkUrl,
+  logAudit,
+  resolveUserAiProfile,
+  aiComplete,
+  fileTooLargeError: FILE_TOO_LARGE_ERROR,
 });
 
 // --- External API v1 ---

@@ -241,6 +241,19 @@ const legacy = normalizeRestoreData({ version: 1, groups: [{ id: 1, name: 'G' }]
 ok('старый архив без новых таблиц восстанавливается', Array.isArray(legacy.audit_log) && legacy.audit_log.length === 0 && legacy.groups.length === 1, Object.keys(legacy));
 
 ok('bookmarks входят в бэкап и sequences', BACKUP_TABLES.includes('bookmarks') && BACKUP_SEQUENCE_TABLES.includes('bookmarks'));
+const sw = normalizeRestoreData({
+  ...base,
+  software: [{ id: 1, title: 'App', url: 'https://ex.com/app', description: 'd', photo_path: '/uploads/1700000000000-abc123.png', image_mode: 'logo', file_path: '/uploads/1700000000000-app.exe', file_name: 'app.exe', is_active: false, sort_order: 2, author_id: 1 }],
+});
+ok('software входят в бэкап и sequences', BACKUP_TABLES.includes('software') && BACKUP_SEQUENCE_TABLES.includes('software'));
+ok('software нормализуются', sw.software.length === 1 && sw.software[0].title === 'App' && sw.software[0].file_path === '/uploads/1700000000000-app.exe' && sw.software[0].image_mode === 'logo' && sw.software[0].is_active === false, sw.software[0]);
+let swBadPath = false;
+try {
+  normalizeRestoreData({ ...base, software: [{ id: 1, title: 'App', file_path: '/etc/passwd' }] });
+} catch (e) {
+  swBadPath = true;
+}
+ok('путь файла софта вне uploads отклоняется', swBadPath);
 const bkm = normalizeRestoreData({
   ...base,
   bookmarks: [{ id: 1, title: 'T', url: 'https://ex.com', description: 'd', photo_path: '/uploads/1700000000000-abc123.png', image_mode: 'cover', open_new_tab: false, is_active: false, sort_order: 3 }],

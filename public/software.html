@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Софт — Админ-панель</title>
+  <link rel="stylesheet" href="admin.css">
+<link rel="stylesheet" href="/admin-dark.css" disabled id="themeCss">
+<script src="js/theme.js"></script>
+<script src="js/rail.js"></script>
+  <style>
+    .software-list { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 8px; align-items: stretch; }
+    @media (max-width: 1200px) { .software-list { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 900px) { .software-list { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 640px) { .software-list { grid-template-columns: 1fr; } }
+    .software-card {
+      position: relative;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+      cursor: pointer;
+      transition: box-shadow .15s, transform .15s, opacity .15s;
+    }
+    .software-card:hover { box-shadow: 0 8px 20px rgba(0,0,0,.08); }
+    .software-card.dragging { opacity: .4; border-style: dashed; }
+    .software-card.software-hidden { opacity: .55; }
+    .software-main { display: flex; gap: 12px; align-items: stretch; flex: 1; min-width: 0; }
+    .software-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1; }
+    .software-cover { width: 100%; height: 130px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); display: block; background: var(--bg); }
+    .software-logo { width: 48px; height: 48px; border-radius: 10px; object-fit: cover; flex: none; border: 1px solid var(--border); background: var(--bg); }
+    .software-logo-ph { width: 48px; height: 48px; border-radius: 10px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); background: rgba(127,127,127,.12); }
+    .software-logo-ph svg { width: 20px; height: 20px; }
+    .software-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+    .software-title { font-weight: 600; font-size: .95rem; word-break: break-word; min-width: 0; }
+    .software-badge { padding: 1px 8px; border-radius: 999px; font-size: .68rem; font-weight: 600; background: rgba(239,68,68,.12); color: #ef4444; }
+    .software-desc { font-size: .85rem; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .software-drag {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      flex: none;
+      color: var(--muted);
+      font-size: .85rem;
+      cursor: grab;
+      border-radius: 6px;
+      transition: color .15s, background .15s;
+    }
+    .software-drag:hover { color: var(--text); background: rgba(127,127,127,.15); }
+    .software-drag:active { cursor: grabbing; }
+    .software-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--border); padding-top: 10px; margin-top: auto; }
+    .software-host { font-size: .75rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+    .software-links { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .software-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .software-actions .btn-link { padding: 5px 10px; font-size: .75rem; }
+    .software-actions .btn-link.danger { color: #ef4444; border-color: rgba(239,68,68,.35); }
+    .software-actions .btn-link.danger:hover { border-color: #ef4444; }
+    .software-link { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 30px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--accent); text-decoration: none; transition: border-color .15s; font-size: .75rem; }
+    .software-link:hover { border-color: var(--accent); }
+    .software-link svg { width: 14px; height: 14px; }
+    .software-empty { text-align: center; color: var(--muted); padding: 32px 16px; font-size: .9rem; border: 1px dashed var(--border); border-radius: 12px; }
+    .software-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .software-modal-head h3 { margin: 0; font-size: 1.05rem; }
+    .software-check { display: flex; align-items: center; gap: 8px; font-size: .88rem; font-weight: 400; color: var(--text); cursor: pointer; }
+    .software-ai-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .software-ai-row .settings-input { flex: 1; min-width: 180px; padding: 7px 10px; font-size: .82rem; }
+    .software-ai-row .btn-link { padding: 6px 12px; font-size: .78rem; white-space: nowrap; }
+    .software-ai-row .btn-link:disabled { opacity: .55; cursor: default; }
+    .software-photo-controls { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; width: 100%; }
+    .software-photo-preview { width: 100%; max-height: 180px; object-fit: contain; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+    .software-photo-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .software-photo-pick { text-align: center; cursor: pointer; margin: 0; }
+    .software-photo-actions .btn-link.danger, .software-file-actions .btn-link.danger { color: #ef4444; border-color: rgba(239,68,68,.35); }
+    .software-photo-actions .btn-link.danger:hover, .software-file-actions .btn-link.danger:hover { border-color: #ef4444; }
+    .software-file-box { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; width: 100%; }
+    .software-file-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .software-file-current { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .84rem; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; max-width: 100%; overflow-wrap: anywhere; }
+    #softwareModal .hint { font-size: .78rem; color: var(--muted); line-height: 1.5; display: block; }
+  </style>
+</head>
+<body data-page="software">
+  <div class="layout">
+    <div class="sidebar" id="sidebar"></div>
+    <div class="main">
+      <div class="page-head">
+        <h2>Софт</h2>
+        <p class="page-sub">Программы и установщики для команды</p>
+        <button type="button" class="btn-primary" id="softwareNewBtn"><i data-lucide="plus"></i> Новая программа</button>
+      </div>
+      <div class="actions-row" style="margin-bottom:16px">
+        <input type="text" id="softwareSearch" class="search-input" placeholder="Поиск по софту..." style="flex:1;min-width:200px;max-width:340px;padding:10px 14px;font-size:.9rem">
+      </div>
+      <div id="softwareList" class="software-list"></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="softwareModal">
+    <div class="edit-modal" style="max-width:600px">
+      <div class="software-modal-head">
+        <h3 id="softwareModalTitle">Новая программа</h3>
+        <button type="button" class="icon-btn" id="softwareModalClose"><i data-lucide="x"></i></button>
+      </div>
+      <div class="settings-field">
+        <label>Название <span style="color:#ef4444">*</span></label>
+        <input id="softwareTitle" class="settings-input" maxlength="200" placeholder="Название программы">
+      </div>
+      <div class="settings-field">
+        <label>Ссылка (сайт или страница загрузки)</label>
+        <input id="softwareUrl" class="settings-input" maxlength="500" placeholder="https://example.com" autocomplete="off">
+      </div>
+      <div class="settings-field">
+        <label>Описание</label>
+        <div class="software-ai-row">
+          <select id="softwareAiModel" class="settings-input" title="Модель ИИ для описания">
+            <option value="native">Нативная</option>
+          </select>
+          <button type="button" class="btn-link" id="softwareAiBtn"><i data-lucide="sparkles"></i> ИИ-описание</button>
+        </div>
+        <textarea id="softwareDescription" class="settings-input" rows="4" maxlength="2000" placeholder="Необязательно — можно сгенерировать через ИИ"></textarea>
+        <span id="softwareAiNote" class="hint"></span>
+      </div>
+      <div class="settings-field">
+        <label>Файл программы</label>
+        <div class="software-file-box">
+          <div id="softwareFileCurrent" class="software-file-current" style="display:none">
+            <i data-lucide="file-archive"></i>
+            <span id="softwareFileCurrentName"></span>
+            <button type="button" id="softwareFileDeleteBtn" class="btn-link danger">Удалить</button>
+          </div>
+          <div class="software-file-actions">
+            <label class="btn-primary ghost software-photo-pick" for="softwareFileInput">Выбрать файл</label>
+            <input type="file" id="softwareFileInput" accept=".exe,.msi,.msix,.appx,.dmg,.pkg,.deb,.rpm,.apk,.appimage,.zip,.rar,.7z,.tar,.gz,.tgz,.bz2,.xz,.iso,.img,.jar,.bat,.cmd,.ps1,.sh,.py,.json,.xml,.txt,.md,.csv,.pdf,.rtf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.jpg,.jpeg,.png,.gif,.webp,.bmp,.avif,.ico" style="display:none">
+          </div>
+          <span id="softwareFileNote" class="hint"></span>
+        </div>
+      </div>
+      <div class="settings-field">
+        <label>Картинка</label>
+        <div class="software-photo-controls">
+          <img id="softwarePhotoPreview" class="software-photo-preview" alt="" style="display:none">
+          <div class="software-photo-actions">
+            <label class="btn-primary ghost software-photo-pick" for="softwarePhotoFile">Выбрать файл</label>
+            <input type="file" id="softwarePhotoFile" accept="image/*" style="display:none">
+            <button type="button" id="softwarePhotoDeleteBtn" class="btn-link danger" style="display:none">Удалить</button>
+          </div>
+          <span id="softwarePhotoNote" class="hint"></span>
+        </div>
+      </div>
+      <div class="settings-field">
+        <label>Режим картинки</label>
+        <select id="softwareImageMode" class="settings-input">
+          <option value="cover">Обложка</option>
+          <option value="logo">Логотип (иконка)</option>
+        </select>
+      </div>
+      <div class="settings-field" id="softwareActiveField" style="display:none">
+        <label class="software-check"><input type="checkbox" id="softwareActive" checked> Показывать в каталоге</label>
+      </div>
+      <div class="card-foot">
+        <button type="button" class="btn-primary ghost" id="softwareCancel">Отмена</button>
+        <button type="button" class="btn-primary" id="softwareSave">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="vendor/lucide.min.js"></script>
+  <script src="js/datetime.js"></script>
+  <script src="admin.js"></script>
+  <script src="js/dock.js"></script>
+  <script src="js/software.js"></script>
+</body>
+</html>

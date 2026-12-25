@@ -286,6 +286,23 @@ CREATE TABLE IF NOT EXISTS bookmarks (
 );
 CREATE INDEX IF NOT EXISTS idx_bookmarks_sort ON bookmarks(sort_order, id);
 
+CREATE TABLE IF NOT EXISTS software (
+  id SERIAL PRIMARY KEY,
+  title VARCHAR(200) NOT NULL,
+  url VARCHAR(500) NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  photo_path TEXT,
+  image_mode VARCHAR(10) NOT NULL DEFAULT 'cover',
+  file_path TEXT,
+  file_name VARCHAR(255),
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  sort_order INT NOT NULL DEFAULT 0,
+  author_id INT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  updated_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_software_sort ON software(sort_order, id);
+
 CREATE TABLE IF NOT EXISTS digests (
   id SERIAL PRIMARY KEY,
   title VARCHAR(200) NOT NULL DEFAULT '',

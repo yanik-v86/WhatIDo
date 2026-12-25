@@ -59,6 +59,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 .sidebar nav a[data-nav=files],.dock-item[data-nav=files],.sp-dock-row[data-nav=files]{--nav-ink:#f59e0b}
 .sidebar nav a[data-nav=links],.dock-item[data-nav=links],.sp-dock-row[data-nav=links]{--nav-ink:#06b6d4}
 .sidebar nav a[data-nav=bookmarks],.dock-item[data-nav=bookmarks],.sp-dock-row[data-nav=bookmarks]{--nav-ink:#4f46e5}
+.sidebar nav a[data-nav=software],.dock-item[data-nav=software],.sp-dock-row[data-nav=software]{--nav-ink:#0d9488}
 .sidebar nav a[data-nav=docs],.dock-item[data-nav=docs],.sp-dock-row[data-nav=docs]{--nav-ink:#0f766e}
 .sidebar nav a[data-nav=trash],.dock-item[data-nav=trash],.sp-dock-row[data-nav=trash]{--nav-ink:#ef4444}
 .sidebar nav a[data-nav=notes],.dock-item[data-nav=notes],.sp-dock-row[data-nav=notes]{--nav-ink:#ca8a04}

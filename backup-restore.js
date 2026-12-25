@@ -28,7 +28,7 @@ const BACKUP_TABLES = [
   'group_photos', 'entry_photos', 'modules', 'student_photos', 'share_links', 'photo_jobs',
   'lesson_reports', 'lesson_report_versions', 'lesson_report_attachments', 'audit_log', 'notifications',
   'notification_reads', 'banned_ips', 'chat_threads', 'chat_messages', 'chat_attachments',
-  'short_messages', 'feedbacks', 'feedback_versions', 'bookmarks', 'student_face_refs', 'photo_faces',
+  'short_messages', 'feedbacks', 'feedback_versions', 'bookmarks', 'software', 'student_face_refs', 'photo_faces',
   'student_work_marks', 'achievement_types', 'student_achievements', 'doc_sections', 'doc_articles', 'doc_images', 'doc_files', 'sidebar_items', 'digests', 'digest_images', 'farewell_messages', 'calendar_events', 'calendar_action_log',
   'quizzes', 'quiz_questions', 'quiz_options', 'quiz_assets', 'quiz_attempts', 'quiz_attempt_answers',
   'quiz_grade_scales', 'quiz_grade_ranges',
@@ -38,7 +38,7 @@ const BACKUP_SEQUENCE_TABLES = [
   'groups', 'students', 'entries', 'project_files', 'branches', 'users', 'user_notes', 'group_photos',
   'entry_photos', 'modules', 'student_photos', 'share_links', 'photo_jobs', 'lesson_reports',
   'lesson_report_versions', 'lesson_report_attachments', 'feedback_versions', 'audit_log', 'notifications', 'chat_threads', 'chat_messages',
-  'chat_attachments', 'short_messages', 'feedbacks', 'bookmarks', 'student_face_refs', 'photo_faces',
+  'chat_attachments', 'short_messages', 'feedbacks', 'bookmarks', 'software', 'student_face_refs', 'photo_faces',
   'student_work_marks', 'achievement_types', 'student_achievements', 'doc_sections', 'doc_articles', 'doc_images', 'doc_files', 'sidebar_items', 'digests', 'digest_images', 'farewell_messages', 'calendar_events', 'calendar_action_log',
   'quizzes', 'quiz_questions', 'quiz_options', 'quiz_assets', 'quiz_attempts', 'quiz_attempt_answers',
   'quiz_grade_scales', 'quiz_grade_ranges',
@@ -730,6 +730,31 @@ function normalizeRestoreData(data) {
     created_at: optTs(x.created_at),
     updated_at: optTs(x.updated_at),
   }));
+  const software = (data.software || []).map(x => {
+    const rawUrl = optText(x.url, 500) || '';
+    let url = '';
+    if (rawUrl) {
+      try {
+        const u = new URL(rawUrl);
+        if (u.protocol === 'http:' || u.protocol === 'https:') url = rawUrl;
+      } catch {}
+    }
+    return {
+      id: reqInt(x.id),
+      title: optText(x.title, 200) || '',
+      url,
+      description: optText(x.description, 2000) || '',
+      photo_path: optUploadPath(x.photo_path, 300),
+      image_mode: x.image_mode === 'logo' ? 'logo' : 'cover',
+      file_path: optUploadPath(x.file_path, 300),
+      file_name: optText(x.file_name, 255) || null,
+      is_active: x.is_active !== false,
+      sort_order: optInt(x.sort_order, -10000000, 10000000) ?? 0,
+      author_id: x.author_id == null ? null : reqInt(x.author_id),
+      created_at: optTs(x.created_at),
+      updated_at: optTs(x.updated_at),
+    };
+  }).filter(x => x.title);
   const achievementTypes = (data.achievement_types || []).map(x => ({
     id: reqInt(x.id),
     name: optText(x.name, 150) || '',
@@ -1083,7 +1108,7 @@ function normalizeRestoreData(data) {
     score: quizWeight(x.score),
     max_score: quizWeight(x.max_score),
   })).filter(x => x.attempt_id);
-  return { groups, students, entries, project_files, settings, branches, users, user_branches, user_settings, user_notes, student_ai_reports, entry_photos, student_photos, group_photos, share_links, modules, photo_jobs, lesson_reports, lesson_report_versions, lesson_report_attachments, audit_log, notifications, notification_reads, banned_ips, chat_threads, chat_messages, chat_attachments, short_messages, feedbacks, farewell_messages, bookmarks, calendar_events: calendarEvents, calendar_action_log: calendarActionLog, achievement_types: achievementTypes, student_achievements: studentAchievements, student_face_refs: faceRefs, photo_faces: faceRows, student_work_marks, doc_sections: docSections, doc_articles: docArticles, doc_images: docImages, doc_files: docFiles, sidebar_items: sidebarItems, digests, digest_images: digestImages, quiz_grade_scales: gradeScales, quiz_grade_ranges: gradeRanges, quizzes, quiz_questions: quizQuestions, quiz_options: quizOptions, quiz_assets: quizAssets, quiz_attempts: quizAttempts, quiz_attempt_answers: quizAttemptAnswers };
+  return { groups, students, entries, project_files, settings, branches, users, user_branches, user_settings, user_notes, student_ai_reports, entry_photos, student_photos, group_photos, share_links, modules, photo_jobs, lesson_reports, lesson_report_versions, lesson_report_attachments, audit_log, notifications, notification_reads, banned_ips, chat_threads, chat_messages, chat_attachments, short_messages, feedbacks, farewell_messages, bookmarks, software, calendar_events: calendarEvents, calendar_action_log: calendarActionLog, achievement_types: achievementTypes, student_achievements: studentAchievements, student_face_refs: faceRefs, photo_faces: faceRows, student_work_marks, doc_sections: docSections, doc_articles: docArticles, doc_images: docImages, doc_files: docFiles, sidebar_items: sidebarItems, digests, digest_images: digestImages, quiz_grade_scales: gradeScales, quiz_grade_ranges: gradeRanges, quizzes, quiz_questions: quizQuestions, quiz_options: quizOptions, quiz_assets: quizAssets, quiz_attempts: quizAttempts, quiz_attempt_answers: quizAttemptAnswers };
 }
 
 module.exports = {

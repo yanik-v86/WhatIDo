@@ -393,21 +393,35 @@
   function pasteSoftwarePhotoFile(e) {
     const modal = document.getElementById('softwareModal');
     if (!modal || !modal.classList.contains('open')) return;
-    const items = e.clipboardData && e.clipboardData.items;
-    if (!items) return;
+    const clip = e.clipboardData;
+    if (!clip) return;
+    let file = null;
+    const items = clip.items ? Array.from(clip.items) : [];
     for (const item of items) {
       if (item.type && item.type.startsWith('image/')) {
-        const file = item.getAsFile();
-        if (!file) continue;
-        e.preventDefault();
-        const dt = new DataTransfer();
-        dt.items.add(file);
-        const input = document.getElementById('softwarePhotoFile');
-        input.files = dt.files;
-        previewSoftwarePhotoFile();
-        return;
+        file = item.getAsFile();
+        if (file) break;
       }
     }
+    if (!file && clip.files) {
+      for (const f of Array.from(clip.files)) {
+        if (f && f.type && f.type.startsWith('image/')) { file = f; break; }
+      }
+    }
+    if (!file) return;
+    e.preventDefault();
+    let named = file;
+    if (!/\.[a-z0-9]{2,5}$/i.test(file.name || '')) {
+      const m = /^image\/([a-z0-9.+-]+)$/i.exec(file.type || '');
+      let ext = m ? m[1].toLowerCase() : 'png';
+      if (ext === 'jpeg') ext = 'jpg';
+      named = new File([file], `image-${Date.now()}.${ext}`, { type: file.type || 'image/png', lastModified: file.lastModified });
+    }
+    const dt = new DataTransfer();
+    dt.items.add(named);
+    const input = document.getElementById('softwarePhotoFile');
+    input.files = dt.files;
+    previewSoftwarePhotoFile();
   }
 
   function openSoftwareModal(b) {

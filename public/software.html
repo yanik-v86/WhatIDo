@@ -65,8 +65,16 @@
     .software-link:hover { border-color: var(--accent); }
     .software-link svg { width: 14px; height: 14px; }
     .software-empty { text-align: center; color: var(--muted); padding: 32px 16px; font-size: .9rem; border: 1px dashed var(--border); border-radius: 12px; }
+    .edit-modal.software-edit-modal { max-width: 920px; width: 94vw; max-height: 92dvh; overflow-y: auto; }
     .software-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .software-modal-head h3 { margin: 0; font-size: 1.05rem; }
+    .software-modal-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+    .software-modal-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    .software-modal-col-side { border-left: 1px solid var(--border); padding-left: 20px; }
+    @media (max-width: 760px) {
+      .software-modal-grid { grid-template-columns: 1fr; }
+      .software-modal-col-side { border-left: none; padding-left: 0; border-top: 1px solid var(--border); padding-top: 16px; }
+    }
     .software-check { display: flex; align-items: center; gap: 8px; font-size: .88rem; font-weight: 400; color: var(--text); cursor: pointer; }
     .software-ai-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
     .software-ai-row .settings-input { flex: 1; min-width: 180px; padding: 7px 10px; font-size: .82rem; }
@@ -101,66 +109,72 @@
   </div>
 
   <div class="modal-overlay" id="softwareModal">
-    <div class="edit-modal" style="max-width:600px">
+    <div class="edit-modal software-edit-modal">
       <div class="software-modal-head">
         <h3 id="softwareModalTitle">Новая программа</h3>
         <button type="button" class="icon-btn" id="softwareModalClose"><i data-lucide="x"></i></button>
       </div>
-      <div class="settings-field">
-        <label>Название <span style="color:#ef4444">*</span></label>
-        <input id="softwareTitle" class="settings-input" maxlength="200" placeholder="Название программы">
-      </div>
-      <div class="settings-field">
-        <label>Ссылка (сайт или страница загрузки)</label>
-        <input id="softwareUrl" class="settings-input" maxlength="500" placeholder="https://example.com" autocomplete="off">
-      </div>
-      <div class="settings-field">
-        <label>Описание</label>
-        <div class="software-ai-row">
-          <select id="softwareAiModel" class="settings-input" title="Модель ИИ для описания">
-            <option value="native">Нативная</option>
-          </select>
-          <button type="button" class="btn-link" id="softwareAiBtn"><i data-lucide="sparkles"></i> ИИ-описание</button>
-        </div>
-        <textarea id="softwareDescription" class="settings-input" rows="4" maxlength="2000" placeholder="Необязательно — можно сгенерировать через ИИ"></textarea>
-        <span id="softwareAiNote" class="hint"></span>
-      </div>
-      <div class="settings-field">
-        <label>Файл программы</label>
-        <div class="software-file-box">
-          <div id="softwareFileCurrent" class="software-file-current" style="display:none">
-            <i data-lucide="file-archive"></i>
-            <span id="softwareFileCurrentName"></span>
-            <button type="button" id="softwareFileDeleteBtn" class="btn-link danger">Удалить</button>
+      <div class="software-modal-grid">
+        <div class="software-modal-col">
+          <div class="settings-field">
+            <label>Название <span style="color:#ef4444">*</span></label>
+            <input id="softwareTitle" class="settings-input" maxlength="200" placeholder="Название программы">
           </div>
-          <div class="software-file-actions">
-            <label class="btn-primary ghost software-photo-pick" for="softwareFileInput">Выбрать файл</label>
-            <input type="file" id="softwareFileInput" accept=".exe,.msi,.msix,.appx,.dmg,.pkg,.deb,.rpm,.apk,.appimage,.zip,.rar,.7z,.tar,.gz,.tgz,.bz2,.xz,.iso,.img,.jar,.bat,.cmd,.ps1,.sh,.py,.json,.xml,.txt,.md,.csv,.pdf,.rtf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.jpg,.jpeg,.png,.gif,.webp,.bmp,.avif,.ico" style="display:none">
+          <div class="settings-field">
+            <label>Ссылка (сайт или страница загрузки)</label>
+            <input id="softwareUrl" class="settings-input" maxlength="500" placeholder="https://example.com" autocomplete="off">
           </div>
-          <span id="softwareFileNote" class="hint"></span>
-        </div>
-      </div>
-      <div class="settings-field">
-        <label>Картинка</label>
-        <div class="software-photo-controls">
-          <img id="softwarePhotoPreview" class="software-photo-preview" alt="" style="display:none">
-          <div class="software-photo-actions">
-            <label class="btn-primary ghost software-photo-pick" for="softwarePhotoFile">Выбрать файл</label>
-            <input type="file" id="softwarePhotoFile" accept="image/*" style="display:none">
-            <button type="button" id="softwarePhotoDeleteBtn" class="btn-link danger" style="display:none">Удалить</button>
+          <div class="settings-field">
+            <label>Описание</label>
+            <div class="software-ai-row">
+              <select id="softwareAiModel" class="settings-input" title="Модель ИИ для описания">
+                <option value="native">Нативная</option>
+              </select>
+              <button type="button" class="btn-link" id="softwareAiBtn"><i data-lucide="sparkles"></i> ИИ-описание</button>
+            </div>
+            <textarea id="softwareDescription" class="settings-input" rows="4" maxlength="2000" placeholder="Необязательно — можно сгенерировать через ИИ"></textarea>
+            <span id="softwareAiNote" class="hint"></span>
           </div>
-          <span id="softwarePhotoNote" class="hint"></span>
+          <div class="settings-field" id="softwareActiveField" style="display:none">
+            <label class="software-check"><input type="checkbox" id="softwareActive" checked> Показывать в каталоге</label>
+          </div>
         </div>
-      </div>
-      <div class="settings-field">
-        <label>Режим картинки</label>
-        <select id="softwareImageMode" class="settings-input">
-          <option value="cover">Обложка</option>
-          <option value="logo">Логотип (иконка)</option>
-        </select>
-      </div>
-      <div class="settings-field" id="softwareActiveField" style="display:none">
-        <label class="software-check"><input type="checkbox" id="softwareActive" checked> Показывать в каталоге</label>
+        <div class="software-modal-col software-modal-col-side">
+          <div class="settings-field">
+            <label>Файл программы</label>
+            <div class="software-file-box">
+              <div id="softwareFileCurrent" class="software-file-current" style="display:none">
+                <i data-lucide="file-archive"></i>
+                <span id="softwareFileCurrentName"></span>
+                <button type="button" id="softwareFileDeleteBtn" class="btn-link danger">Удалить</button>
+              </div>
+              <div class="software-file-actions">
+                <label class="btn-primary ghost software-photo-pick" for="softwareFileInput">Выбрать файл</label>
+                <input type="file" id="softwareFileInput" accept=".exe,.msi,.msix,.appx,.dmg,.pkg,.deb,.rpm,.apk,.appimage,.zip,.rar,.7z,.tar,.gz,.tgz,.bz2,.xz,.iso,.img,.jar,.bat,.cmd,.ps1,.sh,.py,.json,.xml,.txt,.md,.csv,.pdf,.rtf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.jpg,.jpeg,.png,.gif,.webp,.bmp,.avif,.ico" style="display:none">
+              </div>
+              <span id="softwareFileNote" class="hint"></span>
+            </div>
+          </div>
+          <div class="settings-field">
+            <label>Картинка</label>
+            <div class="software-photo-controls">
+              <img id="softwarePhotoPreview" class="software-photo-preview" alt="" style="display:none">
+              <div class="software-photo-actions">
+                <label class="btn-primary ghost software-photo-pick" for="softwarePhotoFile">Выбрать файл</label>
+                <input type="file" id="softwarePhotoFile" accept="image/*" style="display:none">
+                <button type="button" id="softwarePhotoDeleteBtn" class="btn-link danger" style="display:none">Удалить</button>
+              </div>
+              <span id="softwarePhotoNote" class="hint"></span>
+            </div>
+          </div>
+          <div class="settings-field">
+            <label>Режим картинки</label>
+            <select id="softwareImageMode" class="settings-input">
+              <option value="cover">Обложка</option>
+              <option value="logo">Логотип (иконка)</option>
+            </select>
+          </div>
+        </div>
       </div>
       <div class="card-foot">
         <button type="button" class="btn-primary ghost" id="softwareCancel">Отмена</button>

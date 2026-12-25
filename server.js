@@ -14324,8 +14324,7 @@ const quizRoutes = registerQuizRoutes({
   optInt,
 });
 
-registerSoftwareRoutes({
-  app,
+registerSoftwareRoutes(app, {
   pool,
   storage,
   upload,

@@ -70,7 +70,7 @@
 | **4** | `lib/sse.js`, `lib/cache-invalidate.js` | **НЕ НАЧАТО** | `sseClients`/`notifyClients`/`chatClients`, `createWorkerBus`, `dispatchEvent`, `broadcast*`, `publish*`, `invalidate*` |
 | **5** | `lib/notifications.js` | **НЕ НАЧАТО** | (`266–608`) |
 | **6** | `lib/auth.js`, `lib/api-keys.js` | **НЕ НАЧАТО** | (`1136–1359`, `1218–1360`, admin-часть `5126–5148`) |
-| **7** | Мелкий CRUD | **НЕ НАЧАТО** | `lib/notes.js`, `lib/bookmarks.js`, `lib/branches.js`, `lib/modules.js`, `lib/bans.js` |
+| **7** | Мелкий CRUD | **НЕ НАЧАТО** | `lib/notes.js`, `lib/bookmarks.js`, `lib/branches.js`, `lib/modules.js`, `lib/ip-bans.js` |
 | **8** | Средний | **НЕ НАЧАТО** | `lib/shorts.js`, `lib/feedbacks.js`, `lib/lesson-reports.js`, `lib/share.js`, `lib/chat.js`, `lib/groups.js` (+photos-блок) |
 | **9** | Крупный | **В ПРОЦЕССЕ** | `lib/students.js` (сделано: `STUDENT_STATUSES`, `normalizeStudentStatus`, `ensureStudentsTable`; CRUD/профиль ещё в `server.js`), `lib/entries.js` (+photos/AI), `lib/faces.js`, `lib/backup.js` (блок `5631–6471`), `lib/settings.js`, `lib/api-v1.js` (`12473–13041`) |
 | **10** | Bootstrap финал | **НЕ НАЧАТО** | `ensure*`, startup IIFE (`13115–13219`), worker-wiring, листенеры SIGTERM |

@@ -199,6 +199,15 @@ const { normalizeEntryClientId, findEntryByClientId, entryExistsByClientId } = r
 const { entryCreatedAt, updateEntryDate } = require('./lib/entry-date');
 const { createNotificationService, registerNotificationRoutes } = require('./lib/notifications');
 const {
+  DEFAULT_TIMEZONE,
+  validTimezone,
+  tzDayStart,
+  tzDayEnd,
+  tzWall,
+  bindTz,
+  createTimezoneService,
+} = require('./lib/timezone');
+const {
   VOICE_MAX_BYTES,
   isVoiceExt,
   voiceMime,
@@ -651,40 +660,7 @@ async function trashPurgeDays() {
   return Number.isFinite(v) && v >= 1 && v <= 3650 ? v : 30;
 }
 
-const DEFAULT_TIMEZONE = (() => {
-  const fromEnv = String(process.env.TZ || '').trim();
-  return validTimezone(fromEnv) ? fromEnv : 'Europe/Moscow';
-})();
-
-function validTimezone(tz) {
-  if (!tz || typeof tz !== 'string') return false;
-  try { new Intl.DateTimeFormat('ru-RU', { timeZone: tz }); return true; } catch { return false; }
-}
-
-async function appTimezone() {
-  const v = String(await getSetting('timezone', DEFAULT_TIMEZONE) || '').trim();
-  return validTimezone(v) ? v : DEFAULT_TIMEZONE;
-}
-
-async function appTodayIso() {
-  const tz = await appTimezone();
-  const { rows } = await pool.query('SELECT to_char(now() AT TIME ZONE $1, \'YYYY-MM-DD\') AS d', [tz]);
-  return rows[0].d;
-}
-
-async function appHour12() {
-  return (await getSetting('time_format', '24h')) === '12h';
-}
-
-function tzDayStart(idx) { return `($${idx}::date::timestamp AT TIME ZONE $TZ$)`; }
-function tzDayEnd(idx) { return `($${idx}::date::timestamp + interval '1 day') AT TIME ZONE $TZ$`; }
-function tzWall() { return `(now() AT TIME ZONE $TZ$)`; }
-
-function bindTz(sql, params, tz) {
-  if (!sql.includes('$TZ$')) return { sql, params };
-  params.push(tz);
-  return { sql: sql.replace(/\$TZ\$/g, '$' + params.length), params };
-}
+const { appTimezone, appTodayIso, appHour12 } = createTimezoneService({ pool, getSetting });
 
 async function purgeScheduledDeletions() {
   const erefs = await pool.query('SELECT id FROM entries WHERE purge_at IS NOT NULL AND purge_at <= now()');

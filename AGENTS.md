@@ -768,6 +768,7 @@ guards against.
 | `public/js/digest.js` | Дайджест: загрузка, создание, редактирование, удаление, закрепление сообщений |
 | `lib/digest.js` | Бизнес-логика дайджеста: таблица `digests`, CRUD, права доступа, закрепление |
 | `lib/auth.js` | Аутентификация и доступы: `createAuthService({ pool, cache })` (`loadUserByToken`, `requireAuth`, `requireAdmin`, `optionalAuth`, `groupBelongsToBranches`, `entryAccessible`), `branchScope`/`branchWhere`/`assertAccessToGroup`, `SESSION_TTL_MS`/`SESSION_CACHE_TTL_MS` |
+| `lib/timezone.js` | Часовые пояса: `DEFAULT_TIMEZONE`, `validTimezone`, `createTimezoneService({ pool, getSetting })` (`appTimezone`, `appTodayIso`, `appHour12`), `tzDayStart`, `tzDayEnd`, `tzWall`, `bindTz` |
 | `lib/events.js` | SSE и pub/sub каналы: `EVENTS_CHANNEL` + wake-каналы воркеров, `createEventsService({ cache })` (`sseClients`, `writeFrame`, `dispatchEvent`, `broadcast*`, `createWorkerBus`, `subscribe`), `registerEventsRoutes` (`GET /api/events`) |
 | `lib/notifications.js` | Домен уведомлений: каталог `NOTIFY_TYPES`, `createNotificationService` (создание событий, видимость/скоуп, чистка, `ensureNotificationsTable`) и `registerNotificationRoutes` (`/api/notifications*` + SSE-канал `whatido:notifications`) |
 | `lib/ip-bans.js` | Защита по IP: `createIpBanService` (`banIP`, `banIpAddr`, `unbanIpAddr`, `ipGuard`, `recordFailure`, `loadBans`, `ensureBannedIpsTable`) + константы и хелперы (`BAN_TTL_MS`, `FAIL_WINDOW_MS`, `BAN_REASON_LABELS`, `banKey`, `failKey`, `ipOf`) |

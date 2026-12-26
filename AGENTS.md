@@ -772,6 +772,7 @@ guards against.
 | `lib/notifications.js` | Домен уведомлений: каталог `NOTIFY_TYPES`, `createNotificationService` (создание событий, видимость/скоуп, чистка, `ensureNotificationsTable`) и `registerNotificationRoutes` (`/api/notifications*` + SSE-канал `whatido:notifications`) |
 | `lib/ip-bans.js` | Защита по IP: `createIpBanService` (`banIP`, `banIpAddr`, `unbanIpAddr`, `ipGuard`, `recordFailure`, `loadBans`, `ensureBannedIpsTable`) + константы и хелперы (`BAN_TTL_MS`, `FAIL_WINDOW_MS`, `BAN_REASON_LABELS`, `banKey`, `failKey`, `ipOf`) |
 | `lib/chat-voice.js` | Голосовые сообщения чата: лимиты (`VOICE_MAX_MS` 5 мин, `VOICE_MAX_BYTES` 6 МБ), allowlist аудио-расширений и MIME, нормализация длительности/волны/расшифровки, блокировка прямого `/uploads` |
+| `lib/chat.js` | Чат (таблицы и очистка): константы `CHAT_RETENTION_DEFAULT_DAYS`/`CHAT_BODY_MAX`/`CHAT_ATTACH_MAX`, `ensureChatTables`, `purgeOldChat`, `hardDeleteChatThread` |
 | `lib/calendar.js` | Календарь: таблица `calendar_events`, валидация, повторение через `generate_series`, личные события и источники «Из системы» |
 | `public/calendar.html` | Календарь: 4 вида (день/неделя/месяц/повестка), мини-календарь, источники, модалка события (page-local CSS) |
 | `public/js/calendar.js` | Календарь: сетка CSS Grid, drag-to-create, раскладка пересечений, CRUD, localStorage (`calView`/`calAnchor`/`calSources`) |

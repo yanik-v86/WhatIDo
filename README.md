@@ -53,7 +53,7 @@ docker compose up -d --build
 - **HTTP** `http://localhost:3003` — приложение (тот же сервер, что и HTTPS, но без шифрования)
 - **HTTPS** `https://localhost:3443` — приложение (серверный сертификат внутреннего CA; установите корневой сертификат — см. «Сертификат и HTTPS»)
 - **PostgreSQL** — доступен только внутри docker-сети (наружу не публикуется)
-- **Redis** — `127.0.0.1:6380` на хосте (только loopback), внутри сети — `redis:6379`
+- **Redis** — `127.0.0.1:${REDIS_HOST_PORT:-6379}` на хосте (только loopback), внутри сети — `redis:6379`
 
 Управление:
 
@@ -482,7 +482,7 @@ docker compose exec cloudflared wg show   # есть handshake — VPN подн�
 docker compose up -d s3          # поднимает S3-хранилище (том s3-data)
 ```
 
-- **По умолчанию — SeaweedFS** (`chrislusf/seaweedfs`): свободный S3-сервер; API слушает `127.0.0.1:9002` на хосте и `s3:9000` внутри compose-сети.
+- **По умолчанию — SeaweedFS** (`chrislusf/seaweedfs`): свободный S3-сервер; API слушает `127.0.0.1:${S3_HOST_PORT:-9000}` на хосте и `s3:9000` внутри compose-сети.
 - **MinIO**: официальные свободные образы `minio/minio` удалены из Docker Hub, поэтому MinIO подключается через оверрайд и образ из доступного вам зеркала:
 
 ```bash
@@ -578,7 +578,7 @@ docker compose exec redis redis-cli -a "$REDIS_PASSWORD" --no-auth-warning TTL '
 ```
 
 Данные Redis сохраняются в томе `redis-data` (AOF, `appendfsync everysec`), поэтому кэш и счётчики
-переживают перезапуск контейнера. Порт `6379` публикуется только на `127.0.0.1`.
+переживают перезапуск контейнера. Порт `6379` (`REDIS_HOST_PORT`) публикуется только на `127.0.0.1`.
 
 Проверка слоя Redis (включая поведение при недоступном сервере):
 

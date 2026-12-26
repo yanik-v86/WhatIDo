@@ -40,7 +40,7 @@ services:
     expose:
       - "6379"
     ports:
-      - "127.0.0.1:6380:6379"
+      - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
     volumes:
       - redis-data:/data
     healthcheck:
@@ -129,7 +129,7 @@ services:
     expose:
       - "9000"
     ports:
-      - "127.0.0.1:9002:9000"
+      - "127.0.0.1:${S3_HOST_PORT:-9000}:9000"
     volumes:
       - s3-data:/data
 

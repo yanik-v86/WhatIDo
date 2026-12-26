@@ -121,6 +121,7 @@ const { registerChatRoutes } = require('./lib/chat-routes');
 const { registerShortsRoutes } = require('./lib/shorts-routes');
 const { registerFeedbackRoutes } = require('./lib/feedback-routes');
 const { registerUserRoutes } = require('./lib/user-routes');
+const { createApiKeyService, registerApiKeyRoutes } = require('./lib/api-keys');
 const { aiHttpErrorFromResponse, aiHttpErrorText, aiHttpErrorDetail } = require('./lib/ai-errors');
 const { findBrokenFaceRefs, scanAllBrokenFaceRefs, cleanupAllBrokenFaceRefs, deleteFaceRef } = require('./lib/photo-cleanup');
 const { ensurePhotoJobsTable } = require('./lib/photo-jobs');
@@ -220,7 +221,7 @@ const {
   createChatBus,
 } = require('./lib/chat');
 const { BAN_TTL_MS, ipOf, createIpBanService } = require('./lib/ip-bans');
-const { createRateLimits, API_KEY_DEFAULT_RPM, API_KEY_MAX_RPM } = require('./lib/rate-limits');
+const { createRateLimits } = require('./lib/rate-limits');
 const { createAuthService, SESSION_TTL_MS } = require('./lib/auth');
 const {
   createCacheInvalidation,
@@ -230,7 +231,6 @@ const {
   SHARE_TTL_MS,
   STATS_TTL_MS,
   SYSTEM_TTL_MS,
-  SESSION_CACHE_TTL_MS,
 } = require('./lib/cache-invalidation');
 const {
   upload,
@@ -383,6 +383,9 @@ const {
   ensureBannedIpsTable,
 } = createIpBanService({ pool, cache, logAudit, pushNotification });
 
+const apiKeys = createApiKeyService({ pool, cache, recordFailure, branchScope, logAudit });
+const { requireApiKey, apiWrite } = apiKeys;
+
 app.set('trust proxy', 'loopback');
 
 function asyncRoute(fn) {
@@ -480,130 +483,6 @@ app.use('/vendor', express.static(path.join(__dirname, 'public', 'vendor'), { ma
 app.use(express.static(path.join(__dirname, 'public')));
 
 registerTlsRoutes(app);
-
-// --- API keys (external access) ---
-const API_KEY_PREFIX = 'wsk';
-const API_KEY_SCOPES = { read: 'Чтение данных', write: 'Изменение данных' };
-const API_KEY_TOUCH_MS = 5 * 60 * 1000;
-const API_KEY_MAX_NAME = 150;
-
-function hashApiKey(raw) {
-  return crypto.createHash('sha256').update(String(raw), 'utf8').digest('hex');
-}
-
-function apiKeyFromRequest(req) {
-  const header = req.headers['x-api-key'];
-  if (typeof header === 'string' && header.trim()) return header.trim();
-  const auth = req.headers.authorization;
-  if (typeof auth === 'string') {
-    const m = auth.match(/^Bearer\s+(\S+)$/i);
-    if (m) return m[1];
-  }
-  return '';
-}
-
-function normalizeApiScopes(v) {
-  const list = Array.isArray(v) ? v : (v === undefined || v === null ? [] : [v]);
-  const out = [...new Set(list.map(x => String(x).trim().toLowerCase()).filter(x => Object.prototype.hasOwnProperty.call(API_KEY_SCOPES, x)))];
-  return out.length ? out : ['read'];
-}
-
-function apiKeyPublic(row) {
-  return {
-    id: row.id,
-    name: row.name,
-    prefix: row.prefix,
-    scopes: row.scopes || ['read'],
-    branch_ids: row.branch_ids || [],
-    rate_limit_per_min: row.rate_limit_per_min,
-    created_at: row.created_at,
-    last_used_at: row.last_used_at,
-    last_used_ip: row.last_used_ip,
-    expires_at: row.expires_at,
-    revoked_at: row.revoked_at,
-    user_id: row.user_id,
-    username: row.username || undefined,
-    user_name: row.user_name || undefined,
-  };
-}
-
-function apiKeyUser(row) {
-  const owner = {
-    id: row.user_id,
-    username: row.username,
-    name: row.user_name,
-    role: row.role,
-    is_active: true,
-    branch_ids: row.owner_branch_ids || [],
-  };
-  const limit = (row.branch_ids || []).map(Number).filter(Boolean);
-  if (!limit.length) return owner;
-  const ownerScope = branchScope(owner);
-  const allowed = ownerScope.admin ? limit : limit.filter(id => ownerScope.ids.includes(id));
-  return { ...owner, role: 'tutor', branch_ids: allowed };
-}
-
-async function loadApiKey(raw) {
-  if (!raw || raw.length < 32 || raw.length > 200) return null;
-  const key = 'apikey:' + hashApiKey(raw);
-  const cached = await cache.get(key);
-  if (cached !== undefined) return cached;
-  const { rows } = await pool.query(
-    `SELECT k.id, k.user_id, k.name, k.prefix, k.scopes, k.branch_ids, k.rate_limit_per_min,
-            k.expires_at, k.revoked_at,
-            u.username, u.name AS user_name, u.role, u.is_active,
-            COALESCE(array_agg(ub.branch_id) FILTER (WHERE ub.branch_id IS NOT NULL), '{}') AS owner_branch_ids
-     FROM api_keys k
-     JOIN users u ON u.id = k.user_id
-     LEFT JOIN user_branches ub ON ub.user_id = u.id
-     WHERE k.key_hash = $1
-     GROUP BY k.id, u.id`,
-    [hashApiKey(raw)]
-  );
-  if (!rows.length) return null;
-  const row = rows[0];
-  if (row.revoked_at || !row.is_active) return null;
-  if (row.expires_at && new Date(row.expires_at).getTime() <= Date.now()) return null;
-  const value = { id: row.id, name: row.name, scopes: row.scopes || ['read'], user: apiKeyUser(row), rpm: row.rate_limit_per_min };
-  await cache.set(key, value, SESSION_CACHE_TTL_MS);
-  return value;
-}
-
-async function touchApiKey(id, ip) {
-  try {
-    const marker = 'apikey:touch:' + id;
-    const last = await cache.get(marker);
-    if (last !== undefined && Date.now() - Number(last) < API_KEY_TOUCH_MS) return;
-    await cache.set(marker, Date.now(), API_KEY_TOUCH_MS);
-    await pool.query('UPDATE api_keys SET last_used_at = now(), last_used_ip = $1 WHERE id = $2', [ip, id]);
-  } catch (e) {
-    console.error('api key touch:', e.message);
-  }
-}
-
-function requireApiKey(scope) {
-  return async (req, res, next) => {
-    let apiKey = null;
-    try {
-      const raw = apiKeyFromRequest(req);
-      apiKey = await loadApiKey(raw);
-      if (!apiKey) {
-        if (raw) await recordFailure(req, 'apikey-bruteforce', 30, BAN_TTL_MS);
-        return res.status(401).json({ error: 'Invalid or expired API key' });
-      }
-      if (scope && !apiKey.scopes.includes(scope)) {
-        return res.status(403).json({ error: `API key lacks scope: ${scope}` });
-      }
-      req.apiKey = apiKey;
-      req.user = apiKey.user;
-      touchApiKey(apiKey.id, ipOf(req));
-    } catch (e) {
-      console.error('requireApiKey:', e);
-      return res.status(500).json({ error: 'Internal server error' });
-    }
-    next();
-  };
-}
 
 const UPLOAD_REQUEST_TIMEOUT_MS = Math.max(300000, parseInt(process.env.UPLOAD_REQUEST_TIMEOUT_MS || '0', 10) || UPLOAD_TOTAL_LIMIT_MB * 7500);
 
@@ -2205,137 +2084,7 @@ app.delete('/api/users/:id', requireAuth, requireAdmin, async (req, res) => {
 });
 
 // --- API keys (admin) ---
-function apiKeyOwnerScope(req) {
-  if (req.user.role === 'admin') return { where: '', params: [] };
-  return { where: ' AND k.user_id = $1', params: [req.user.id] };
-}
-
-async function apiKeyAllowedBranches(user, value) {
-  const ids = [...new Set((Array.isArray(value) ? value : []).map(Number).filter(Boolean))];
-  if (!ids.length) return [];
-  const s = branchScope(user);
-  const allowed = s.admin ? ids : ids.filter(id => s.ids.includes(id));
-  if (allowed.length !== ids.length) return null;
-  const { rows } = await pool.query('SELECT id FROM branches WHERE id = ANY($1::int[])', [allowed]);
-  return rows.length === allowed.length ? allowed : null;
-}
-
-function apiKeyExpiry(value) {
-  if (value === null || value === undefined || value === '') return null;
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return undefined;
-  return d;
-}
-
-function apiKeyRateValue(value) {
-  if (value === null || value === undefined || value === '') return { ok: true, value: null };
-  const n = Number(value);
-  if (!Number.isInteger(n) || n < 1 || n > API_KEY_MAX_RPM) return { ok: false, value: null };
-  return { ok: true, value: n };
-}
-
-app.get('/api/api-keys/meta', requireAdmin, async (_, res) => {
-  res.json({ scopes: API_KEY_SCOPES, default_rpm: API_KEY_DEFAULT_RPM });
-});
-
-app.get('/api/api-keys', requireAuth, requireAdmin, async (req, res) => {
-  const scope = apiKeyOwnerScope(req);
-  const { rows } = await pool.query(
-    `SELECT k.*, u.username, u.name AS user_name FROM api_keys k
-     JOIN users u ON u.id = k.user_id
-     WHERE 1=1${scope.where}
-     ORDER BY k.id DESC`,
-    scope.params
-  );
-  res.json(rows.map(apiKeyPublic));
-});
-
-app.post('/api/api-keys', requireAuth, requireAdmin, async (req, res) => {
-  const name = reqStr(req.body?.name, API_KEY_MAX_NAME);
-  const scopes = normalizeApiScopes(req.body?.scopes);
-  const expiresAt = apiKeyExpiry(req.body?.expires_at);
-  if (expiresAt === undefined) return res.status(400).json({ error: 'Некорректная дата окончания' });
-  const branchIds = await apiKeyAllowedBranches(req.user, req.body?.branch_ids);
-  if (!branchIds) return res.status(400).json({ error: 'Недопустимый список филиалов' });
-  const rate = apiKeyRateValue(req.body?.rate_limit_per_min);
-  if (!rate.ok) return res.status(400).json({ error: 'Некорректный лимит запросов' });
-  const secret = crypto.randomBytes(32).toString('hex');
-  const raw = `${API_KEY_PREFIX}_${secret}`;
-  const { rows } = await pool.query(
-    `INSERT INTO api_keys (user_id, name, prefix, key_hash, scopes, branch_ids, rate_limit_per_min, expires_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-    [req.user.id, name, raw.slice(0, 12), hashApiKey(raw), scopes, branchIds, rate.value, expiresAt ? expiresAt.toISOString() : null]
-  );
-  invalidateApiKeys();
-  await logAudit(req, 'api_key.create', { id: rows[0].id, name, scopes, branch_ids: branchIds, expires_at: rows[0].expires_at });
-  res.status(201).json({ ...apiKeyPublic(rows[0]), key: raw });
-});
-
-app.put('/api/api-keys/:id', requireAuth, requireAdmin, async (req, res) => {
-  const current = await pool.query('SELECT * FROM api_keys WHERE id = $1', [req.params.id]);
-  if (!current.rows.length) return res.status(404).json({ error: 'Ключ не найден' });
-  if (req.user.role !== 'admin' && current.rows[0].user_id !== req.user.id) {
-    return res.status(403).json({ error: 'Forbidden' });
-  }
-  const target = current.rows[0];
-  const name = req.body?.name !== undefined ? reqStr(req.body.name, API_KEY_MAX_NAME) : target.name;
-  const scopes = req.body?.scopes !== undefined ? normalizeApiScopes(req.body.scopes) : target.scopes;
-  let branchIds = target.branch_ids || [];
-  if (req.body?.branch_ids !== undefined) {
-    const allowed = await apiKeyAllowedBranches(req.user, req.body.branch_ids);
-    if (!allowed) return res.status(400).json({ error: 'Недопустимый список филиалов' });
-    branchIds = allowed;
-  }
-  let expiresAt = target.expires_at;
-  if (req.body?.expires_at !== undefined) {
-    const parsed = apiKeyExpiry(req.body.expires_at);
-    if (parsed === undefined) return res.status(400).json({ error: 'Некорректная дата окончания' });
-    expiresAt = parsed ? parsed.toISOString() : null;
-  }
-  let rateValue = target.rate_limit_per_min;
-  if (req.body?.rate_limit_per_min !== undefined) {
-    const rate = apiKeyRateValue(req.body.rate_limit_per_min);
-    if (!rate.ok) return res.status(400).json({ error: 'Некорректный лимит запросов' });
-    rateValue = rate.value;
-  }
-  const { rows } = await pool.query(
-    `UPDATE api_keys SET name = $1, scopes = $2, branch_ids = $3, rate_limit_per_min = $4, expires_at = $5
-     WHERE id = $6 RETURNING *`,
-    [name, scopes, branchIds, rateValue, expiresAt, req.params.id]
-  );
-  invalidateApiKeys();
-  await logAudit(req, 'api_key.update', { id: rows[0].id, name, scopes, branch_ids: branchIds, expires_at: expiresAt });
-  res.json(apiKeyPublic(rows[0]));
-});
-
-app.delete('/api/api-keys/:id', requireAuth, requireAdmin, async (req, res) => {
-  const current = await pool.query('SELECT * FROM api_keys WHERE id = $1', [req.params.id]);
-  if (!current.rows.length) return res.status(404).json({ error: 'Ключ не найден' });
-  if (req.user.role !== 'admin' && current.rows[0].user_id !== req.user.id) {
-    return res.status(403).json({ error: 'Forbidden' });
-  }
-  await pool.query('DELETE FROM api_keys WHERE id = $1', [req.params.id]);
-  invalidateApiKeys();
-  await logAudit(req, 'api_key.delete', { id: req.params.id, name: current.rows[0].name });
-  res.json({ ok: true });
-});
-
-app.post('/api/api-keys/:id/rotate', requireAuth, requireAdmin, async (req, res) => {
-  const current = await pool.query('SELECT * FROM api_keys WHERE id = $1', [req.params.id]);
-  if (!current.rows.length) return res.status(404).json({ error: 'Ключ не найден' });
-  if (req.user.role !== 'admin' && current.rows[0].user_id !== req.user.id) {
-    return res.status(403).json({ error: 'Forbidden' });
-  }
-  const secret = crypto.randomBytes(32).toString('hex');
-  const raw = `${API_KEY_PREFIX}_${secret}`;
-  const { rows } = await pool.query(
-    'UPDATE api_keys SET prefix = $1, key_hash = $2, revoked_at = NULL, last_used_at = NULL WHERE id = $3 RETURNING *',
-    [raw.slice(0, 12), hashApiKey(raw), req.params.id]
-  );
-  invalidateApiKeys();
-  await logAudit(req, 'api_key.rotate', { id: rows[0].id, name: rows[0].name });
-  res.json({ ...apiKeyPublic(rows[0]), key: raw });
-});
+registerApiKeyRoutes({ app, apiKeys, requireAuth, requireAdmin, reqStr, invalidateApiKeys });
 
 // --- Sidebar menu ---
 app.get('/api/sidebar', requireAuth, async (req, res) => {
@@ -10233,15 +9982,6 @@ apiV1.get('/lesson-reports/:id', async (req, res) => {
   if (!report) return res.status(code || 404).json({ error });
   res.json(report);
 });
-
-function apiWrite(scope) {
-  return (req, res, next) => {
-    if (!req.apiKey || !req.apiKey.scopes.includes(scope)) {
-      return res.status(403).json({ error: `API key lacks scope: ${scope}` });
-    }
-    next();
-  };
-}
 
 apiV1.post('/entries', apiWrite('write'), async (req, res) => {
   const studentName = reqStr(req.body?.student_name, 150);

@@ -225,10 +225,11 @@ const {
 const { BAN_TTL_MS, ipOf, createIpBanService } = require('./lib/ip-bans');
 const { createRateLimits } = require('./lib/rate-limits');
 const { createAuthService } = require('./lib/auth');
+const { createSettingsService } = require('./lib/settings');
+const { asyncRoute } = require('./lib/async-route');
 const {
   createCacheInvalidation,
   scopeKey,
-  SETTINGS_TTL_MS,
   PUBLIC_TTL_MS,
   SHARE_TTL_MS,
   STATS_TTL_MS,
@@ -248,6 +249,7 @@ const {
   UPLOAD_TOTAL_LIMIT_MB,
   MAX_FILE_UPLOAD_BYTES,
   MAX_TOTAL_UPLOAD_BYTES,
+  UPLOAD_REQUEST_TIMEOUT_MS,
   FILE_TOO_LARGE_ERROR,
   TOTAL_TOO_LARGE_ERROR,
 } = require('./lib/upload-config');
@@ -330,8 +332,6 @@ const {
   createWorkerBus,
 } = events;
 const {
-  cacheGet,
-  cacheSet,
   cacheDrop,
   cacheWrap,
   invalidateSettings,
@@ -347,6 +347,8 @@ const {
   invalidateStats,
   invalidateAll,
 } = createCacheInvalidation({ cache, broadcastLessonChanged, broadcastFeedbackChanged, broadcastShortsChanged });
+
+const { getSetting, trashPurgeDays } = createSettingsService({ pool, cache });
 
 const auth = createAuthService({ pool, cache });
 const {
@@ -389,10 +391,6 @@ const apiKeys = createApiKeyService({ pool, cache, recordFailure, branchScope, l
 const { requireApiKey, apiWrite } = apiKeys;
 
 app.set('trust proxy', 'loopback');
-
-function asyncRoute(fn) {
-  return (req, res, next) => Promise.resolve().then(() => fn(req, res, next)).catch(next);
-}
 
 const { apiLimiter, entryLimiter, fileLimiter, apiKeyLimiter, chatLimiter, aiLimiter } = createRateLimits({ cache });
 const chatBus = createChatBus({ pool, cache });
@@ -485,22 +483,6 @@ app.use('/vendor', express.static(path.join(__dirname, 'public', 'vendor'), { ma
 app.use(express.static(path.join(__dirname, 'public')));
 
 registerTlsRoutes(app);
-
-const UPLOAD_REQUEST_TIMEOUT_MS = Math.max(300000, parseInt(process.env.UPLOAD_REQUEST_TIMEOUT_MS || '0', 10) || UPLOAD_TOTAL_LIMIT_MB * 7500);
-
-async function getSetting(key, def) {
-  const cached = await cacheGet('setting:' + key);
-  if (cached !== undefined) return cached;
-  const { rows } = await pool.query('SELECT value FROM settings WHERE key = $1', [key]);
-  const value = rows.length ? rows[0].value : def;
-  await cacheSet('setting:' + key, value, SETTINGS_TTL_MS);
-  return value;
-}
-
-async function trashPurgeDays() {
-  const v = parseInt(await getSetting('trash_purge_days', '30'), 10);
-  return Number.isFinite(v) && v >= 1 && v <= 3650 ? v : 30;
-}
 
 const { appTimezone, appTodayIso, appHour12 } = createTimezoneService({ pool, getSetting });
 
@@ -602,7 +584,6 @@ registerChatRoutes({
   requireAdmin,
   chatLimiter,
   fileLimiter,
-  asyncRoute,
   loadUserByToken,
   logAudit,
   trashPurgeDays,
@@ -636,7 +617,6 @@ registerFeedbackRoutes({
   requireAuth,
   requireAdmin,
   aiLimiter,
-  asyncRoute,
   reqStr,
   optStr,
   cacheWrap,

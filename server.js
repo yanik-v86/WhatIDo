@@ -121,6 +121,8 @@ const { registerChatRoutes } = require('./lib/chat-routes');
 const { registerShortsRoutes } = require('./lib/shorts-routes');
 const { registerFeedbackRoutes } = require('./lib/feedback-routes');
 const { registerUserRoutes } = require('./lib/user-routes');
+const { registerAuthRoutes } = require('./lib/auth-routes');
+const { registerBanRoutes } = require('./lib/ban-routes');
 const { createApiKeyService, registerApiKeyRoutes } = require('./lib/api-keys');
 const { aiHttpErrorFromResponse, aiHttpErrorText, aiHttpErrorDetail } = require('./lib/ai-errors');
 const { findBrokenFaceRefs, scanAllBrokenFaceRefs, cleanupAllBrokenFaceRefs, deleteFaceRef } = require('./lib/photo-cleanup');
@@ -222,7 +224,7 @@ const {
 } = require('./lib/chat');
 const { BAN_TTL_MS, ipOf, createIpBanService } = require('./lib/ip-bans');
 const { createRateLimits } = require('./lib/rate-limits');
-const { createAuthService, SESSION_TTL_MS } = require('./lib/auth');
+const { createAuthService } = require('./lib/auth');
 const {
   createCacheInvalidation,
   scopeKey,
@@ -559,75 +561,24 @@ async function onDigestPublished(d) {
 }
 
 // --- Auth ---
-app.post('/api/auth/login', apiLimiter, async (req, res) => {
-  const rawUsername = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
-  const password = String(req.body?.password || '');
-  if (typeof req.body?.website === 'string' && req.body.website) {
-    await recordFailure(req, 'honeypot', 1, BAN_TTL_MS);
-    return res.status(401).json({ error: 'Неверный логин или пароль' });
-  }
-  if (!rawUsername || rawUsername.length > 100 || !password) {
-    return res.status(401).json({ error: 'Неверный логин или пароль' });
-  }
-  const username = rawUsername;
-  const { rows } = await pool.query('SELECT * FROM users WHERE username = $1', [username]);
-  const user = rows[0];
-  if (!user || !user.is_active) {
-    await recordFailure(req, 'login-bruteforce', 10, BAN_TTL_MS);
-    return res.status(401).json({ error: 'Неверный логин или пароль' });
-  }
-  const valid = await bcrypt.compare(password, user.password_hash || '');
-  if (!valid) {
-    await recordFailure(req, 'login-bruteforce', 10, BAN_TTL_MS);
-    return res.status(401).json({ error: 'Неверный логин или пароль' });
-  }
-  const token = crypto.randomBytes(32).toString('hex');
-  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-  await pool.query('INSERT INTO sessions (user_id, token, expires_at) VALUES ($1, $2, $3)', [user.id, token, expiresAt.toISOString()]);
-  await logAudit({ ip: req.ip, user: { id: user.id } }, 'auth.login', { username: user.username });
-  res.json({ token, expires_at: expiresAt.toISOString() });
+registerAuthRoutes({
+  app,
+  pool,
+  cache,
+  apiLimiter,
+  requireAuth,
+  recordFailure,
+  logAudit,
 });
 
-app.post('/api/auth/logout', requireAuth, async (req, res) => {
-  await pool.query('DELETE FROM sessions WHERE token = $1', [req.authToken]);
-  await cache.del('session:' + req.authToken);
-  res.json({ ok: true });
-});
-
-app.get('/api/auth/me', requireAuth, async (req, res) => {
-  res.json(safeUser(req.user));
-});
-
-app.get('/api/bans', requireAuth, requireAdmin, async (_, res) => {
-  const { rows } = await pool.query(
-    'SELECT ip, reason, banned_until, created_at FROM banned_ips WHERE banned_until > now() ORDER BY banned_until DESC'
-  );
-  res.json(rows);
-});
-
-app.post('/api/bans', requireAuth, requireAdmin, async (req, res) => {
-  const ip = String(req.body?.ip || '').trim();
-  if (!ip || ip.length > 64 || !/^[0-9a-fA-F:.]+$/.test(ip)) {
-    return res.status(400).json({ error: 'Некорректный IP' });
-  }
-  const reason = (typeof req.body?.reason === 'string' && req.body.reason.trim())
-    ? req.body.reason.trim().slice(0, 100)
-    : 'manual';
-  const hours = Math.min(Math.max(parseInt(req.body?.hours, 10) || 24, 1), 24 * 30);
-  const bannedUntil = new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
-  await banIpAddr(ip, reason, hours * 60 * 60 * 1000, req);
-  res.json({ ok: true, ip, reason, banned_until: bannedUntil });
-});
-
-app.delete('/api/bans/:ip', requireAuth, requireAdmin, async (req, res) => {
-  const ip = String(req.params.ip || '').trim();
-  if (!ip || ip.length > 64 || !/^[0-9a-fA-F:.]+$/.test(ip)) {
-    return res.status(400).json({ error: 'Некорректный IP' });
-  }
-  await pool.query('DELETE FROM banned_ips WHERE ip = $1', [ip]);
-  await unbanIpAddr(ip);
-  await logAudit(req, 'ip.unban', { ip });
-  res.json({ ok: true });
+registerBanRoutes({
+  app,
+  pool,
+  requireAuth,
+  requireAdmin,
+  banIpAddr,
+  unbanIpAddr,
+  logAudit,
 });
 
 // --- Notifications ---

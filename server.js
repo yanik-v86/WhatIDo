@@ -2,7 +2,6 @@ const express = require('express');
 const { Pool, types } = require('pg');
 const multer = require('multer');
 const rateLimit = require('express-rate-limit');
-const { ipKeyGenerator } = require('express-rate-limit');
 const helmet = require('helmet');
 const bcrypt = require('bcrypt');
 const heicConvert = require('heic-convert');
@@ -210,6 +209,7 @@ const {
   normalizeVoiceTranscript,
 } = require('./lib/chat-voice');
 const { BAN_TTL_MS, ipOf, createIpBanService } = require('./lib/ip-bans');
+const { createRateLimits, API_KEY_DEFAULT_RPM, API_KEY_MAX_RPM } = require('./lib/rate-limits');
 const { createAuthService, SESSION_TTL_MS, SESSION_CACHE_TTL_MS } = require('./lib/auth');
 const {
   upload,
@@ -464,32 +464,7 @@ function asyncRoute(fn) {
   return (req, res, next) => Promise.resolve().then(() => fn(req, res, next)).catch(next);
 }
 
-const apiLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 300,
-  standardHeaders: true,
-  legacyHeaders: false,
-  store: cache.rateLimitStore('api', 15 * 60 * 1000),
-  message: { error: 'Слишком много запросов. Попробуйте позже.' },
-});
-
-const entryLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 10,
-  standardHeaders: true,
-  legacyHeaders: false,
-  store: cache.rateLimitStore('entry', 15 * 60 * 1000),
-  message: { error: 'Слишком много запросов. Подождите немного.' },
-});
-
-const fileLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: Math.max(1, parseInt(process.env.FILE_LIMIT_MAX || '1200', 10) || 1200),
-  standardHeaders: true,
-  legacyHeaders: false,
-  store: cache.rateLimitStore('file', 15 * 60 * 1000),
-  message: { error: 'Слишком много запросов. Попробуйте позже.' },
-});
+const { apiLimiter, entryLimiter, fileLimiter, apiKeyLimiter } = createRateLimits({ cache });
 
 const ADMIN_USERNAME = (process.env.ADMIN_USERNAME || 'admin').toLowerCase().trim();
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
@@ -993,22 +968,7 @@ function safeUser(u) {
 const API_KEY_PREFIX = 'wsk';
 const API_KEY_SCOPES = { read: 'Чтение данных', write: 'Изменение данных' };
 const API_KEY_TOUCH_MS = 5 * 60 * 1000;
-const API_KEY_DEFAULT_RPM = 120;
-const API_KEY_MAX_RPM = 10000;
 const API_KEY_MAX_NAME = 150;
-
-const apiKeyLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  limit: (req) => {
-    const rpm = req.apiKey && req.apiKey.rpm;
-    return Number.isInteger(rpm) && rpm > 0 ? Math.min(rpm, API_KEY_MAX_RPM) : API_KEY_DEFAULT_RPM;
-  },
-  standardHeaders: true,
-  legacyHeaders: false,
-  store: cache.rateLimitStore('apikey', 60 * 1000),
-  keyGenerator: (req) => (req.apiKey ? 'k' + req.apiKey.id : 'ip' + ipKeyGenerator(ipOf(req))),
-  message: { error: 'Превышен лимит запросов для API-ключа' },
-});
 
 function hashApiKey(raw) {
   return crypto.createHash('sha256').update(String(raw), 'utf8').digest('hex');

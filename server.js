@@ -4,7 +4,7 @@ const multer = require('multer');
 const helmet = require('helmet');
 const bcrypt = require('bcrypt');
 const { createEntryAutoChecker, createPhotoEnhanceWorker, createLessonReportChecker, createFeedbackWriter, createNoteTitleWorker, createFaceScanWorker, createQuizAiWorker, createDigestPublisher, createFarewellWorker } = require('./worker');
-const { createZipWriter, renderStudentReport } = require('./student-report');
+const { createZipWriter } = require('./student-report');
 const {
   FACE_CANDIDATE_MIN,
   FACE_JOB_STATUSES,
@@ -35,23 +35,18 @@ const { buildEntryDiff, textDiff, normalizeEditSource, stripDiffs } = require('.
 const { DEFAULT_USER_COLOR, normalizeUserColor, randomUserColor, safeUser, ensureFirstAdmin } = require('./lib/users');
 const { ensureUsersAndFirstAdmin } = require('./lib/bootstrap');
 const {
-  PHOTO_JOB_ACTIONS,
   LESSON_REPORT_TEXT_MAX,
   LESSON_REPORT_TOPIC_MAX,
   LESSON_REPORT_COMMENT_MAX,
   SAFE_NAME,
   isSafeUploadPath,
   photoRefKey,
-  sanitizeStudentProfile,
   reqInt,
   optInt,
   reqStr,
   optStr,
   optText,
-  optTs,
-  reqTs,
   optDate,
-  optUploadPath,
   normalizeRestoreData,
   BACKUP_FORMAT_VERSION,
   BACKUP_SEQUENCE_TABLES,
@@ -72,11 +67,8 @@ const {
   BACKUP_TTL_MS,
   BACKUP_HISTORY_LIMIT,
   BACKUP_DIR,
-  ensureBackupTicketsTable,
   hasBuildingJob,
   createBackupJob,
-  finishBackupJob,
-  failBackupJob,
   runBackupJob,
   getBackupTicket,
   listBackupTickets,
@@ -85,10 +77,10 @@ const {
   pruneBackupTickets,
   sweepBackupStorage,
 } = require('./lib/backup-tickets');
-const { normalizeStudentStatus, ensureStudentsTable, ensureStudentPhotosTable, createStudentProfileAccess } = require('./lib/students');
+const { ensureStudentsTable, ensureStudentPhotosTable, createStudentProfileAccess } = require('./lib/students');
 const { registerStudentRoutes, registerStudentFaceRoutes, registerStudentApiRoutes } = require('./lib/student-routes');
 const { ensureStudentAiReportsTable, registerStudentAiReportRoutes } = require('./lib/student-ai-reports');
-const { ensureSoftwareTable, isSoftwareFilePath, registerSoftwareRoutes, SOFTWARE_FILE_LIMIT_MB } = require('./lib/software');
+const { isSoftwareFilePath, registerSoftwareRoutes, SOFTWARE_FILE_LIMIT_MB } = require('./lib/software');
 const { lessonReportWriteBlocked, findCurrentLessonTopic, ensureLessonReportsTable } = require('./lib/lesson-reports');
 const {
   LESSON_ATTACH_MAX_FILES,
@@ -113,9 +105,8 @@ const { createPurgeService } = require('./lib/purge');
 const { ensureBranchesTable } = require('./lib/branches');
 const { ensureProjectFileSizeColumn, backfillProjectFileSizes } = require('./lib/file-sizes');
 const { ensureFeedbacksTable } = require('./lib/feedbacks');
-const { ensureFarewellTable, createFarewell, listFarewells, listFarewellTemplates, findFarewell, setFarewellStatus, updateFarewellText, setFarewellSent, farewellForUser, deleteFarewell, restoreFarewell, deleteFarewellPermanent, FAREWELL_AI_DEFAULT_PROMPT } = require('./lib/farewell');
-const { ensureQuizTables, studentQuizResults, normalizeQuizPins } = require('./lib/quizzes');
-const { ensureQuizAiJobsTable } = require('./lib/quiz-ai-jobs');
+const { createFarewell, listFarewells, listFarewellTemplates, findFarewell, setFarewellStatus, updateFarewellText, setFarewellSent, farewellForUser, deleteFarewell, restoreFarewell, deleteFarewellPermanent, FAREWELL_AI_DEFAULT_PROMPT } = require('./lib/farewell');
+const { normalizeQuizPins } = require('./lib/quizzes');
 const { registerQuizRoutes } = require('./lib/quiz-routes');
 const { registerChatRoutes } = require('./lib/chat-routes');
 const { registerShortsRoutes } = require('./lib/shorts-routes');
@@ -125,11 +116,10 @@ const { registerAuthRoutes } = require('./lib/auth-routes');
 const { registerBanRoutes } = require('./lib/ban-routes');
 const { createApiKeyService, registerApiKeyRoutes } = require('./lib/api-keys');
 const { aiHttpErrorFromResponse, aiHttpErrorText, aiHttpErrorDetail } = require('./lib/ai-errors');
-const { findBrokenFaceRefs, scanAllBrokenFaceRefs, cleanupAllBrokenFaceRefs, deleteFaceRef } = require('./lib/photo-cleanup');
+const { findBrokenFaceRefs, scanAllBrokenFaceRefs, deleteFaceRef } = require('./lib/photo-cleanup');
 const { ensurePhotoJobsTable } = require('./lib/photo-jobs');
 const { brokenImageSource, scanBrokenImages, quarantineBrokenReference, restoreBrokenImage, ensureBrokenImagesTable } = require('./lib/broken-images');
 const {
-  ensureDocsTables,
   docsTree,
   getArticle: getDocArticle,
   createSection: createDocSection,
@@ -159,27 +149,17 @@ const {
 } = require('./lib/docs');
 const {
   achError,
-  normAchDate,
-  achRecordFields,
-  achFieldsError,
   ACH_TYPE_NAME_MAX,
-  ACH_VALUE_MAX,
-  ACH_NOTE_MAX,
   listTypes: achListTypes,
   createType: achCreateType,
   updateType: achUpdateType,
   deleteType: achDeleteType,
   reorderTypes: achReorderTypes,
-  listForStudent: achListForStudent,
-  createRecord: achCreateRecord,
-  updateRecord: achUpdateRecord,
-  deleteRecord: achDeleteRecord,
 } = require('./lib/achievements');
-const { ensureSidebarItemsTable, listSidebarItems, normalizeSidebarPayload, normalizeSidebarMarks } = require('./lib/sidebar');
+const { listSidebarItems, normalizeSidebarPayload, normalizeSidebarMarks } = require('./lib/sidebar');
 const { normalizeDockSettings } = require('./lib/dock');
-const { ensureDigestTable, listDigests, createDigest, updateDigest, softDeleteDigest, restoreDigest, deleteDigestPermanent, toggleDigestPin, listDigestImages, addDigestImage, deleteDigestImage, publishDueDigests } = require('./lib/digest');
+const { listDigests, createDigest, updateDigest, softDeleteDigest, restoreDigest, deleteDigestPermanent, toggleDigestPin, listDigestImages, addDigestImage, deleteDigestImage } = require('./lib/digest');
 const {
-  ensureCalendarEventsTable,
   normalizeCalendarRange,
   normalizeCalendarWeekStart,
   normalizeCalendarDayTime,
@@ -202,7 +182,7 @@ const {
   listWorkspaceSources,
   createCalendarReminderWorker,
 } = require('./lib/calendar');
-const { parseTaskKey, getTaskStates, getClosures, saveStepState, closeTask, reopenTask, ensurePostLessonTaskTables } = require('./lib/post-lesson-tasks');
+const { getTaskStates, getClosures, saveStepState, closeTask, reopenTask, ensurePostLessonTaskTables } = require('./lib/post-lesson-tasks');
 const { normalizeEntryClientId, findEntryByClientId, entryExistsByClientId } = require('./lib/entry-submit');
 const { entryCreatedAt, updateEntryDate } = require('./lib/entry-date');
 const { ensureEntryPhotosTable, ensurePhotoOriginalColumn, ensureEntryAiColumns } = require('./lib/entries');
@@ -222,11 +202,10 @@ const {
   purgeOldChat,
   createChatBus,
 } = require('./lib/chat');
-const { BAN_TTL_MS, ipOf, createIpBanService } = require('./lib/ip-bans');
+const { BAN_TTL_MS, createIpBanService } = require('./lib/ip-bans');
 const { createRateLimits } = require('./lib/rate-limits');
 const { createAuthService } = require('./lib/auth');
 const { createSettingsService } = require('./lib/settings');
-const { asyncRoute } = require('./lib/async-route');
 const {
   createCacheInvalidation,
   scopeKey,
@@ -237,14 +216,9 @@ const {
 } = require('./lib/cache-invalidation');
 const {
   upload,
-  adminUpload,
   docFileUpload,
   fixFilename,
-  BLOCKED_EXT,
   ALLOWED_IMAGE_EXT,
-  ADMIN_ALLOWED_EXT,
-  DOC_FILE_ALLOWED_EXT,
-  CHAT_ALLOWED_EXT,
   UPLOAD_FILE_LIMIT_MB,
   UPLOAD_TOTAL_LIMIT_MB,
   MAX_FILE_UPLOAD_BYTES,
@@ -491,11 +465,11 @@ const { purgeScheduledDeletions } = createPurgeService({
   safeUnlink,
   removeEntryFiles,
   invalidateLessonReports,
-  publishChat,
+  publishChat: (p) => publishChat(p),
   invalidateEntries,
   invalidateGroups,
   invalidateStats,
-  invalidateShorts,
+  invalidateShorts: () => invalidateShorts(),
   invalidateFeedbacks,
   invalidateStudents,
   invalidateAll,
@@ -5241,11 +5215,6 @@ const {
 } = require('./lib/lesson-report-versions');
 
 const LESSON_AI_VERSION_LIMIT = LESSON_VERSION_LIMIT;
-const LESSON_AI_TIMEOUT_MS = 120000;
-
-const { saveFeedbackVersion, FEEDBACK_VERSIONS_LIMIT } = require('./lib/feedback-versions');
-const FEEDBACK_AI_VERSION_LIMIT = FEEDBACK_VERSIONS_LIMIT;
-const FEEDBACK_AI_TIMEOUT_MS = 120000;
 const FEEDBACK_AI_DEFAULT_PROMPT = [
   'Ты — помощник по написанию коротких деловых отзывов тьютора детской IT-школы.',
   '',

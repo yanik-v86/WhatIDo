@@ -10268,7 +10268,7 @@ if (fs.existsSync(certPath) && fs.existsSync(keyPath)) {
   try { await ensurePhotoJobsTable(pool, { faceModel: PHOTO_AI_FACE_MODEL }); } catch (err) { console.error('Photo jobs table:', err); }
   try { await ensureLessonReportsTable(pool, { defaultPrompt: LESSON_AI_DEFAULT_PROMPT }); } catch (err) { console.error('Lesson reports table:', err); }
   try { await ensureNotificationsTable(); } catch (err) { console.error('Notifications table:', err); }
-  try { await ensureChatTables(); } catch (err) { console.error('Chat tables:', err); }
+  try { await ensureChatTables(pool); } catch (err) { console.error('Chat tables:', err); }
   try { await ensureShortMessagesTable(pool); } catch (err) { console.error('Short messages table:', err); }
   try { await ensureStudentWorkMarksTable(pool); } catch (err) { console.error('Student work marks table:', err); }
   try { await ensureFeedbacksTable(pool, { defaultPrompt: FEEDBACK_AI_DEFAULT_PROMPT }); } catch (err) { console.error('Feedbacks table:', err); }

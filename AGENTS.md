@@ -659,7 +659,7 @@ docker compose exec -T app node scripts/migrate-to-s3.js --dry-run
 docker compose exec -T app node scripts/migrate-to-s3.js --verify-only
 
 # Redis checks
-node redis.selftest.js                                  # unit + degradation, needs redis on 127.0.0.1:6379
+node redis.selftest.js                                  # unit + degradation, needs redis on 127.0.0.1:6380
 node storage.selftest.js                                # unit, no stack needed (S3 stub in-process: head/headRemote/persist/localFallback)
 node api.smoketest.js                                   # e2e, needs running stack
 docker compose exec redis redis-cli -a "$REDIS_PASSWORD" --no-auth-warning INFO

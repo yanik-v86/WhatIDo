@@ -14,7 +14,7 @@ function loadEnv() {
 
 async function main() {
   loadEnv();
-  const url = process.env.REDIS_URL || `redis://:${process.env.REDIS_PASSWORD || ''}@127.0.0.1:6379`;
+  const url = process.env.REDIS_URL || `redis://:${process.env.REDIS_PASSWORD || ''}@127.0.0.1:6380`;
   const prefix = 'test-' + Date.now();
   const cache = createRedis({ url, prefix });
 

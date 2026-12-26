@@ -110,12 +110,13 @@ const {
   normalizeAttachmentName,
 } = require('./lib/lesson-attachments');
 const { groupOwnedBy } = require('./lib/groups');
+const { createPurgeService } = require('./lib/purge');
 const { ensureBranchesTable } = require('./lib/branches');
 const { ensureProjectFileSizeColumn, backfillProjectFileSizes } = require('./lib/file-sizes');
 const { resolveImgbbEndpoint, friendlyApiError } = require('./lib/feedback-imgbb');
 const { ensureFeedbacksTable } = require('./lib/feedbacks');
 const { ensureFarewellTable, createFarewell, listFarewells, listFarewellTemplates, findFarewell, setFarewellStatus, updateFarewellText, setFarewellSent, farewellForUser, deleteFarewell, restoreFarewell, deleteFarewellPermanent, FAREWELL_AI_DEFAULT_PROMPT } = require('./lib/farewell');
-const { ensureQuizTables, studentQuizResults, purgeQuizzes, normalizeQuizPins } = require('./lib/quizzes');
+const { ensureQuizTables, studentQuizResults, normalizeQuizPins } = require('./lib/quizzes');
 const { ensureQuizAiJobsTable } = require('./lib/quiz-ai-jobs');
 const { registerQuizRoutes } = require('./lib/quiz-routes');
 const { aiHttpErrorFromResponse, aiHttpErrorText, aiHttpErrorDetail } = require('./lib/ai-errors');
@@ -645,61 +646,20 @@ async function trashPurgeDays() {
 
 const { appTimezone, appTodayIso, appHour12 } = createTimezoneService({ pool, getSetting });
 
-async function purgeScheduledDeletions() {
-  const erefs = await pool.query('SELECT id FROM entries WHERE purge_at IS NOT NULL AND purge_at <= now()');
-  for (const r of erefs.rows) {
-    await removeEntryFiles(r.id);
-    await pool.query('DELETE FROM entries WHERE id = $1', [r.id]);
-  }
-  const grefs = await pool.query('SELECT id FROM groups WHERE purge_at IS NOT NULL AND purge_at <= now()');
-  let gcount = 0;
-  for (const g of grefs.rows) {
-    if (await hardDeleteGroup(g.id)) gcount++;
-  }
-  const crefs = await pool.query('SELECT id FROM chat_threads WHERE purge_at IS NOT NULL AND purge_at <= now()');
-  let ccount = 0;
-  for (const c of crefs.rows) {
-    if (await hardDeleteChatThread(pool, c.id, safeUnlink)) {
-      ccount++;
-      publishChat({ type: 'thread_update', thread_id: c.id, tutor_id: null, deleted: true });
-    }
-  }
-  const sres = await pool.query('DELETE FROM short_messages WHERE purge_at IS NOT NULL AND purge_at <= now()');
-  const scount = sres.rowCount;
-  await pool.query('DELETE FROM user_notes WHERE purge_at IS NOT NULL AND purge_at <= now()');
-  const fbres = await pool.query('DELETE FROM feedbacks WHERE purge_at IS NOT NULL AND purge_at <= now()');
-  const fbcount = fbres.rowCount;
-  const fwres = await pool.query('DELETE FROM farewell_messages WHERE purge_at IS NOT NULL AND purge_at <= now()');
-  const fwcount = fwres.rowCount;
-  const calres = await pool.query('DELETE FROM calendar_events WHERE purge_at IS NOT NULL AND purge_at <= now()');
-  const calCount = calres.rowCount;
-  const quizPurge = await purgeQuizzes(pool);
-  quizPurge.paths.forEach(p => safeUnlink(p));
-  const qcount = quizPurge.count;
-  const bires = await pool.query('DELETE FROM broken_images WHERE purge_at IS NOT NULL AND purge_at <= now()');
-  const bicount = bires.rowCount;
-  const strefs = await pool.query('SELECT id FROM students WHERE purge_at IS NOT NULL AND purge_at <= now()');
-  let stcount = 0;
-  for (const s of strefs.rows) {
-    const { rows: spRows } = await pool.query('SELECT photo_path AS p FROM student_photos WHERE student_id = $1', [s.id]);
-    spRows.forEach(r => safeUnlink(r.p));
-    await pool.query('DELETE FROM student_photos WHERE student_id = $1', [s.id]);
-    const { rows: sRows } = await pool.query('SELECT photo_path AS p FROM students WHERE id = $1 AND photo_path IS NOT NULL', [s.id]);
-    sRows.forEach(r => safeUnlink(r.p));
-    await pool.query('DELETE FROM students WHERE id = $1', [s.id]);
-    stcount++;
-  }
-  if (erefs.rowCount || gcount || ccount || scount || fbcount || stcount || bicount) {
-    invalidateEntries();
-    invalidateGroups();
-    invalidateStats();
-  }
-  if (scount) invalidateShorts();
-  if (fbcount) invalidateFeedbacks();
-  if (stcount) invalidateStudents();
-  if (bicount) invalidateAll();
-  return { entries: erefs.rowCount, groups: gcount, chat_threads: ccount, short_messages: scount, feedbacks: fbcount, farewell_messages: fwcount, students: stcount, broken_images: bicount, calendar_events: calCount, quizzes: qcount };
-}
+const { purgeScheduledDeletions } = createPurgeService({
+  pool,
+  safeUnlink,
+  removeEntryFiles,
+  invalidateLessonReports,
+  publishChat,
+  invalidateEntries,
+  invalidateGroups,
+  invalidateStats,
+  invalidateShorts,
+  invalidateFeedbacks,
+  invalidateStudents,
+  invalidateAll,
+});
 
 const faceScan = createFaceScanService({
   pool,
@@ -6688,56 +6648,6 @@ app.post('/api/groups', requireAuth, async (req, res) => {
     throw e;
   }
 });
-
-async function hardDeleteGroup(groupId) {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const g = await client.query('SELECT id FROM groups WHERE id = $1', [groupId]);
-    if (!g.rowCount) { await client.query('ROLLBACK'); return null; }
-    const gres = await client.query(`SELECT photo_path AS p FROM group_photos WHERE group_id = $1
-      UNION ALL
-      SELECT photo_original_path AS p FROM group_photos WHERE group_id = $1 AND photo_original_path IS NOT NULL`, [groupId]);
-    const eres = await client.query(
-      `SELECT photo_path AS p FROM entries WHERE group_id = $1
-       UNION ALL
-       SELECT pf.path AS p FROM project_files pf JOIN entries e ON e.id = pf.entry_id WHERE e.group_id = $1
-       UNION ALL
-       SELECT ep.photo_path AS p FROM entry_photos ep JOIN entries e ON e.id = ep.entry_id WHERE e.group_id = $1`,
-      [groupId]
-    );
-    const lres = await client.query(
-      `SELECT a.path AS p FROM lesson_report_attachments a
-         JOIN lesson_reports lr ON lr.id = a.lesson_report_id
-        WHERE lr.group_id = $1 AND a.path IS NOT NULL`,
-      [groupId]
-    );
-    const files = eres.rows.concat(gres.rows, lres.rows);
-    await client.query(
-      `DELETE FROM photo_faces WHERE source_type = 'group' AND source_id IN (SELECT id FROM group_photos WHERE group_id = $1)`,
-      [groupId]
-    );
-    await client.query(
-      `DELETE FROM photo_faces WHERE source_type = 'entry' AND source_id IN (SELECT ep.id FROM entry_photos ep JOIN entries e ON e.id = ep.entry_id WHERE e.group_id = $1)`,
-      [groupId]
-    );
-    await client.query('DELETE FROM group_photos WHERE group_id = $1', [groupId]);
-    await client.query('DELETE FROM lesson_reports WHERE group_id = $1', [groupId]);
-    await client.query('DELETE FROM entries WHERE group_id = $1', [groupId]);
-    await client.query('UPDATE students SET group_id = NULL WHERE group_id = $1', [groupId]);
-    await client.query('DELETE FROM share_links WHERE group_id = $1', [groupId]);
-    const d = await client.query('DELETE FROM groups WHERE id = $1', [groupId]);
-    await client.query('COMMIT');
-    files.forEach(r => safeUnlink(r.p));
-    invalidateLessonReports();
-    return { entries: eres.rowCount, photos: gres.rowCount };
-  } catch (e) {
-    await client.query('ROLLBACK');
-    throw e;
-  } finally {
-    client.release();
-  }
-}
 
 app.put('/api/groups/:id/hidden', requireAuth, async (req, res) => {
   if (req.user.role !== 'admin') {

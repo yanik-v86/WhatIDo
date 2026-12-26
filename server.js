@@ -4,7 +4,6 @@ const multer = require('multer');
 const rateLimit = require('express-rate-limit');
 const helmet = require('helmet');
 const bcrypt = require('bcrypt');
-const heicConvert = require('heic-convert');
 const { createEntryAutoChecker, createPhotoEnhanceWorker, createLessonReportChecker, createFeedbackWriter, createNoteTitleWorker, createFaceScanWorker, createQuizAiWorker, createDigestPublisher, createFarewellWorker } = require('./worker');
 const { createZipWriter, renderStudentReport } = require('./student-report');
 const {
@@ -269,6 +268,8 @@ const {
   tlsPackageReadme,
   registerTlsRoutes,
 } = require('./lib/tls-info');
+const { createAuditTools } = require('./lib/audit');
+const { createPhotoConvert } = require('./lib/photo-convert');
 
 const https = require('https');
 const path = require('path');
@@ -281,6 +282,7 @@ types.setTypeParser(1082, v => v);
 const app = express();
 app.set('etag', false);
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 20, connectionTimeoutMillis: 10000 });
+const { logAudit, apiAudit, ensureAuditTable } = createAuditTools(pool);
 const UPLOADS_DIR = path.join(__dirname, 'uploads');
 const storage = createStorage({ dir: UPLOADS_DIR });
 
@@ -438,6 +440,7 @@ app.use((req, res, next) => {
 const { thumbUnlinkFor, createFileTools } = require('./lib/files');
 const { createUploadServing } = require('./lib/upload-serving');
 const { safeUnlink, unlinkMedia } = createFileTools(storage);
+const { convertPhoto } = createPhotoConvert({ safeUnlink });
 let sharp = null;
 try { sharp = require('sharp'); } catch {}
 const uploadServing = createUploadServing({
@@ -619,11 +622,6 @@ function requireApiKey(scope) {
   };
 }
 
-function apiAudit(req, action, target) {
-  const merged = { ...(target || {}), via_api_key: req.apiKey ? req.apiKey.id : null };
-  return logAudit(req, action, merged);
-}
-
 const UPLOAD_REQUEST_TIMEOUT_MS = Math.max(300000, parseInt(process.env.UPLOAD_REQUEST_TIMEOUT_MS || '0', 10) || UPLOAD_TOTAL_LIMIT_MB * 7500);
 
 async function getSetting(key, def) {
@@ -696,47 +694,6 @@ async function purgeScheduledDeletions() {
   if (stcount) invalidateStudents();
   if (bicount) invalidateAll();
   return { entries: erefs.rowCount, groups: gcount, chat_threads: ccount, short_messages: scount, feedbacks: fbcount, farewell_messages: fwcount, students: stcount, broken_images: bicount, calendar_events: calCount, quizzes: qcount };
-}
-
-async function convertPhoto(file) {
-  if (!file || !file.path) return;
-  const ext = (path.extname(file.originalname || '') || '').toLowerCase();
-  if (ext !== '.heic' && ext !== '.heif' && ext !== '.jfif') return;
-  try {
-    if (ext === '.jfif') {
-      // JFIF is already JPEG, just rename to .jpg for consistency
-      const outName = `${path.basename(file.path, path.extname(file.path))}.jpg`;
-      const outPath = path.join(path.dirname(file.path), outName);
-      fs.renameSync(file.path, outPath);
-      file.path = outPath;
-      file.filename = outName;
-      file.originalname = outName;
-      return;
-    }
-    // HEIC/HEIF conversion
-    const outName = `${path.basename(file.path, path.extname(file.path))}.jpg`;
-    const outPath = path.join(path.dirname(file.path), outName);
-    const jpeg = await heicConvert({ buffer: fs.readFileSync(file.path), format: 'JPEG', quality: 0.92 });
-    fs.writeFileSync(outPath, jpeg);
-    safeUnlink(file.path);
-    file.path = outPath;
-    file.filename = outName;
-    file.originalname = outName;
-  } catch (e) {
-    console.error('Photo convert failed:', e);
-  }
-}
-
-async function ensureAuditTable() {
-  await pool.query(`CREATE TABLE IF NOT EXISTS audit_log (
-    id SERIAL PRIMARY KEY,
-    action VARCHAR(100) NOT NULL,
-    target JSONB,
-    ip VARCHAR(45),
-    created_at TIMESTAMPTZ DEFAULT now()
-  )`);
-  await pool.query('CREATE INDEX IF NOT EXISTS idx_audit_log_created_at ON audit_log(created_at DESC)');
-  await pool.query('ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS user_id INT REFERENCES users(id) ON DELETE SET NULL');
 }
 
 async function ensureBranchesTable() {
@@ -1111,17 +1068,6 @@ async function ensureUsersAndFirstAdmin() {
   await ensureQuizTables(pool);
   await ensureQuizAiJobsTable(pool);
   await ensureFirstAdmin();
-}
-
-async function logAudit(req, action, target) {
-  try {
-    await pool.query(
-      'INSERT INTO audit_log (user_id, action, target, ip) VALUES ($1, $2, $3, $4)',
-      [req?.user?.id || null, action, target ?? null, req?.ip?.slice(0, 45) || null]
-    );
-  } catch (e) {
-    console.error('audit log failed:', e);
-  }
 }
 
 // --- Auth ---

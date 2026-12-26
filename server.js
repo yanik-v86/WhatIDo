@@ -33,7 +33,8 @@ const {
 const { createStorage, mimeFor } = require('./storage');
 const { createRedis } = require('./redis');
 const { buildEntryDiff, textDiff, normalizeEditSource, stripDiffs } = require('./diff');
-const { DEFAULT_USER_COLOR, normalizeUserColor, randomUserColor } = require('./lib/users');
+const { DEFAULT_USER_COLOR, normalizeUserColor, randomUserColor, ensureFirstAdmin } = require('./lib/users');
+const { ensureUsersAndFirstAdmin } = require('./lib/bootstrap');
 const {
   PHOTO_JOB_ACTIONS,
   LESSON_REPORT_TEXT_MAX,
@@ -89,14 +90,13 @@ const { normalizeStudentStatus, ensureStudentsTable, ensureStudentPhotosTable, c
 const { registerStudentRoutes, registerStudentFaceRoutes, registerStudentApiRoutes } = require('./lib/student-routes');
 const { ensureStudentAiReportsTable, registerStudentAiReportRoutes } = require('./lib/student-ai-reports');
 const { ensureSoftwareTable, isSoftwareFilePath, registerSoftwareRoutes, SOFTWARE_FILE_LIMIT_MB } = require('./lib/software');
-const { lessonReportWriteBlocked, findCurrentLessonTopic } = require('./lib/lesson-reports');
+const { lessonReportWriteBlocked, findCurrentLessonTopic, ensureLessonReportsTable } = require('./lib/lesson-reports');
 const {
   LESSON_ATTACH_MAX_FILES,
   LESSON_ATTACH_TOTAL_MAX,
   LESSON_ATTACH_VIEW_MAX,
   attachmentViewable,
   decodeAttachmentText,
-  ensureLessonReportAttachmentsTable,
   attachmentVisible,
   listLessonAttachments,
   attachLessonAttachments,
@@ -110,14 +110,17 @@ const {
   normalizeAttachmentName,
 } = require('./lib/lesson-attachments');
 const { groupOwnedBy } = require('./lib/groups');
+const { ensureBranchesTable } = require('./lib/branches');
 const { ensureProjectFileSizeColumn, backfillProjectFileSizes } = require('./lib/file-sizes');
 const { resolveImgbbEndpoint, friendlyApiError } = require('./lib/feedback-imgbb');
+const { ensureFeedbacksTable } = require('./lib/feedbacks');
 const { ensureFarewellTable, createFarewell, listFarewells, listFarewellTemplates, findFarewell, setFarewellStatus, updateFarewellText, setFarewellSent, farewellForUser, deleteFarewell, restoreFarewell, deleteFarewellPermanent, FAREWELL_AI_DEFAULT_PROMPT } = require('./lib/farewell');
 const { ensureQuizTables, studentQuizResults, purgeQuizzes, normalizeQuizPins } = require('./lib/quizzes');
 const { ensureQuizAiJobsTable } = require('./lib/quiz-ai-jobs');
 const { registerQuizRoutes } = require('./lib/quiz-routes');
 const { aiHttpErrorFromResponse, aiHttpErrorText, aiHttpErrorDetail } = require('./lib/ai-errors');
 const { findBrokenFaceRefs, scanAllBrokenFaceRefs, cleanupAllBrokenFaceRefs, deleteFaceRef } = require('./lib/photo-cleanup');
+const { ensurePhotoJobsTable } = require('./lib/photo-jobs');
 const { brokenImageSource, scanBrokenImages, quarantineBrokenReference, restoreBrokenImage, ensureBrokenImagesTable } = require('./lib/broken-images');
 const {
   ensureDocsTables,
@@ -196,6 +199,8 @@ const {
 const { parseTaskKey, getTaskStates, getClosures, saveStepState, closeTask, reopenTask, ensurePostLessonTaskTables } = require('./lib/post-lesson-tasks');
 const { normalizeEntryClientId, findEntryByClientId, entryExistsByClientId } = require('./lib/entry-submit');
 const { entryCreatedAt, updateEntryDate } = require('./lib/entry-date');
+const { ensureEntryPhotosTable, ensurePhotoOriginalColumn, ensureEntryAiColumns } = require('./lib/entries');
+const { ensureShortMessagesTable, ensureStudentWorkMarksTable } = require('./lib/shorts');
 const { createNotificationService, registerNotificationRoutes } = require('./lib/notifications');
 const {
   DEFAULT_TIMEZONE,
@@ -696,109 +701,6 @@ async function purgeScheduledDeletions() {
   return { entries: erefs.rowCount, groups: gcount, chat_threads: ccount, short_messages: scount, feedbacks: fbcount, farewell_messages: fwcount, students: stcount, broken_images: bicount, calendar_events: calCount, quizzes: qcount };
 }
 
-async function ensureBranchesTable() {
-  await pool.query(`CREATE TABLE IF NOT EXISTS branches (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(200) NOT NULL UNIQUE,
-    address TEXT,
-    phone VARCHAR(50),
-    color VARCHAR(7) NOT NULL DEFAULT '#2563eb',
-    created_at TIMESTAMPTZ DEFAULT now()
-  )`);
-  await pool.query('ALTER TABLE branches ADD COLUMN IF NOT EXISTS color VARCHAR(7) NOT NULL DEFAULT \'#2563eb\'');
-  await pool.query(`ALTER TABLE groups ADD COLUMN IF NOT EXISTS branch_id INTEGER REFERENCES branches(id) ON DELETE SET NULL`);
-  await pool.query(`ALTER TABLE groups ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ`);
-  await pool.query(`ALTER TABLE groups ADD COLUMN IF NOT EXISTS purge_at TIMESTAMPTZ`);
-  await pool.query(`ALTER TABLE groups ADD COLUMN IF NOT EXISTS hidden BOOLEAN NOT NULL DEFAULT false`);
-}
-
-async function ensureModulesTable() {
-  await pool.query(`CREATE TABLE IF NOT EXISTS modules (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(200) NOT NULL UNIQUE,
-    description TEXT,
-    lessons_count INT NOT NULL DEFAULT 0,
-    is_active BOOLEAN NOT NULL DEFAULT true,
-    has_attachments BOOLEAN NOT NULL DEFAULT false,
-    created_at TIMESTAMPTZ DEFAULT now()
-  )`);
-  await pool.query('ALTER TABLE modules ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true');
-  await pool.query('ALTER TABLE modules ADD COLUMN IF NOT EXISTS has_attachments BOOLEAN NOT NULL DEFAULT false');
-  await pool.query('ALTER TABLE modules ADD COLUMN IF NOT EXISTS photo_path VARCHAR(255)');
-  await pool.query('ALTER TABLE modules ADD COLUMN IF NOT EXISTS description TEXT');
-  await pool.query('ALTER TABLE entries ADD COLUMN IF NOT EXISTS module_id INT REFERENCES modules(id) ON DELETE SET NULL');
-  await pool.query('ALTER TABLE entries ADD COLUMN IF NOT EXISTS rating SMALLINT');
-  await pool.query('CREATE INDEX IF NOT EXISTS idx_entries_module_id ON entries(module_id)');
-}
-
-async function ensureEntryPhotosTable() {
-  await pool.query(`CREATE TABLE IF NOT EXISTS entry_photos (
-    id SERIAL PRIMARY KEY,
-    entry_id INT NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
-    photo_path VARCHAR(255) NOT NULL,
-    caption TEXT,
-    sort_order INT DEFAULT 0,
-    created_at TIMESTAMPTZ DEFAULT now()
-  )`);
-  await pool.query('CREATE INDEX IF NOT EXISTS idx_entry_photos_entry_id ON entry_photos(entry_id)');
-}
-
-async function ensureLessonReportsTable() {
-  await pool.query(`CREATE TABLE IF NOT EXISTS lesson_reports (
-    id SERIAL PRIMARY KEY,
-    group_id INT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
-    lesson_date DATE NOT NULL,
-    lesson_time TIME,
-    topic TEXT,
-    internal_comment TEXT,
-    text TEXT NOT NULL,
-    text_original TEXT,
-    text_ai TEXT,
-    ai_status VARCHAR(20) NOT NULL DEFAULT 'none',
-    ai_checked_at TIMESTAMPTZ,
-    ai_error TEXT,
-    author_id INT REFERENCES users(id) ON DELETE SET NULL,
-    branch_id INT REFERENCES branches(id) ON DELETE SET NULL,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
-  )`);
-  await pool.query('ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS author_id INT REFERENCES users(id) ON DELETE SET NULL');
-  await pool.query('ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS branch_id INT REFERENCES branches(id) ON DELETE SET NULL');
-  await pool.query('ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS lesson_time TIME');
-  await pool.query('ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT now()');
-  await pool.query('ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS text_original TEXT');
-  await pool.query('ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS text_ai TEXT');
-  await pool.query("ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS ai_status VARCHAR(20) NOT NULL DEFAULT 'none'");
-  await pool.query('ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS ai_checked_at TIMESTAMPTZ');
-  await pool.query('ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS ai_error TEXT');
-  await pool.query('ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS topic TEXT');
-  await pool.query('ALTER TABLE lesson_reports ADD COLUMN IF NOT EXISTS internal_comment TEXT');
-  await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_lesson_reports_group_date ON lesson_reports(group_id, lesson_date)');
-  await pool.query('CREATE INDEX IF NOT EXISTS idx_lesson_reports_date ON lesson_reports(lesson_date DESC)');
-  await pool.query(`CREATE TABLE IF NOT EXISTS lesson_report_versions (
-    id SERIAL PRIMARY KEY,
-    lesson_report_id INT NOT NULL REFERENCES lesson_reports(id) ON DELETE CASCADE,
-    text TEXT NOT NULL,
-    source VARCHAR(20) NOT NULL DEFAULT 'manual',
-    author_id INT REFERENCES users(id) ON DELETE SET NULL,
-    changes JSONB NOT NULL DEFAULT '[]'::jsonb,
-    created_at TIMESTAMPTZ DEFAULT now()
-  )`);
-  await pool.query("ALTER TABLE lesson_report_versions ADD COLUMN IF NOT EXISTS changes JSONB NOT NULL DEFAULT '[]'::jsonb");
-  await pool.query('CREATE INDEX IF NOT EXISTS idx_lesson_report_versions_report ON lesson_report_versions(lesson_report_id, id DESC)');
-  await ensureLessonReportAttachmentsTable(pool);
-  await pool.query("INSERT INTO settings (key, value) VALUES ('lesson_ai_enabled', 'true') ON CONFLICT (key) DO NOTHING");
-  await pool.query(
-    'INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING',
-    ['lesson_ai_prompt', LESSON_AI_DEFAULT_PROMPT]
-  );
-}
-
-async function ensurePhotoOriginalColumn() {
-  await pool.query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS photo_original_path VARCHAR(255)`);
-  await pool.query(`ALTER TABLE group_photos ADD COLUMN IF NOT EXISTS photo_original_path VARCHAR(255)`);
-}
-
 const faceScan = createFaceScanService({
   pool,
   storage,
@@ -838,236 +740,6 @@ async function onDigestPublished(d) {
   } catch (e) {
     console.error('Digest published notification:', e.message);
   }
-}
-
-async function ensureEntryAiColumns() {
-  await pool.query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS description_original TEXT`);
-  await pool.query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS description_ai TEXT`);
-  await pool.query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS ai_status VARCHAR(20) NOT NULL DEFAULT 'pending'`);
-  await pool.query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS ai_checked_at TIMESTAMPTZ`);
-  await pool.query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS ai_error TEXT`);
-  await pool.query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS purge_at TIMESTAMPTZ`);
-  await pool.query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS client_id VARCHAR(64)`);
-  await pool.query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS rating SMALLINT`);
-  await pool.query(`CREATE INDEX IF NOT EXISTS idx_entries_ai_pending ON entries(id) WHERE ai_status = 'pending' AND deleted_at IS NULL`);
-  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_entries_client_id ON entries(client_id) WHERE client_id IS NOT NULL`);
-  await pool.query(`
-    CREATE OR REPLACE FUNCTION notify_entries_changed() RETURNS trigger AS $$
-    BEGIN
-      IF (TG_OP = 'INSERT') THEN
-        PERFORM pg_notify('entries_changed', json_build_object('type', 'entry_created', 'id', NEW.id)::text);
-      ELSIF (TG_OP = 'UPDATE' AND OLD.ai_status IS DISTINCT FROM NEW.ai_status) THEN
-        PERFORM pg_notify('entries_changed', json_build_object('type', 'ai_status', 'id', NEW.id, 'status', NEW.ai_status, 'error', NEW.ai_error, 'description', NEW.description, 'description_ai', NEW.description_ai, 'description_original', NEW.description_original)::text);
-      END IF;
-      RETURN NULL;
-    END;
-    $$ LANGUAGE plpgsql
-  `);
-  await pool.query(`DROP TRIGGER IF EXISTS trg_entries_notify ON entries`);
-  await pool.query(`CREATE TRIGGER trg_entries_notify AFTER INSERT OR UPDATE OF ai_status ON entries FOR EACH ROW EXECUTE FUNCTION notify_entries_changed()`);
-  await pool.query(`INSERT INTO settings (key, value) VALUES ('ai_autocheck_enabled', 'true') ON CONFLICT (key) DO NOTHING`);
-  const marker = await getSetting('ai_autocheck_migrated', '');
-  if (marker !== '1') {
-    await pool.query(`UPDATE entries SET description_original = description WHERE description_original IS NULL`);
-    await pool.query(`UPDATE entries SET ai_status = 'skipped' WHERE ai_status = 'pending'`);
-    await pool.query(`INSERT INTO settings (key, value) VALUES ('ai_autocheck_migrated', '1') ON CONFLICT (key) DO UPDATE SET value = '1'`);
-  }
-}
-
-async function ensurePhotoJobsTable() {
-  await pool.query(`CREATE TABLE IF NOT EXISTS photo_jobs (
-    id SERIAL PRIMARY KEY,
-    entry_id INT REFERENCES entries(id) ON DELETE CASCADE,
-    group_photo_id INT REFERENCES group_photos(id) ON DELETE CASCADE,
-    action VARCHAR(20) NOT NULL DEFAULT 'ai',
-    params JSONB,
-    before_path VARCHAR(255),
-    after_path VARCHAR(255),
-    status VARCHAR(20) NOT NULL DEFAULT 'pending',
-    applied BOOLEAN NOT NULL DEFAULT false,
-    attempts INT NOT NULL DEFAULT 0,
-    error TEXT,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    finished_at TIMESTAMPTZ
-  )`);
-  await pool.query(`ALTER TABLE photo_jobs ADD COLUMN IF NOT EXISTS applied BOOLEAN NOT NULL DEFAULT false`);
-  await pool.query(`ALTER TABLE photo_jobs ADD COLUMN IF NOT EXISTS group_photo_id INT REFERENCES group_photos(id) ON DELETE CASCADE`);
-  await pool.query(`ALTER TABLE photo_jobs ALTER COLUMN entry_id DROP NOT NULL`);
-  await pool.query(`CREATE INDEX IF NOT EXISTS idx_photo_jobs_pending ON photo_jobs(id) WHERE status = 'pending'`);
-  await pool.query(`CREATE INDEX IF NOT EXISTS idx_photo_jobs_entry_id ON photo_jobs(entry_id)`);
-  await pool.query(`CREATE INDEX IF NOT EXISTS idx_photo_jobs_group_photo_id ON photo_jobs(group_photo_id)`);
-  await pool.query(`INSERT INTO settings (key, value) VALUES ('photo_worker_enabled', 'true') ON CONFLICT (key) DO NOTHING`);
-  await pool.query(`INSERT INTO settings (key, value) VALUES ('photo_ai_face_mode', 'off') ON CONFLICT (key) DO NOTHING`);
-  await pool.query(`INSERT INTO settings (key, value) VALUES ('photo_ai_face_model', $1) ON CONFLICT (key) DO NOTHING`, [PHOTO_AI_FACE_MODEL]);
-  await pool.query(`INSERT INTO settings (key, value) VALUES ('photo_ai_device_pref', 'auto') ON CONFLICT (key) DO NOTHING`);
-}
-
-async function ensureUserTables() {
-  await pool.query(`CREATE TABLE IF NOT EXISTS users (
-    id SERIAL PRIMARY KEY,
-    username VARCHAR(100) NOT NULL UNIQUE,
-    password_hash VARCHAR(255) NOT NULL,
-    name VARCHAR(150),
-    email VARCHAR(255),
-    phone VARCHAR(50),
-    avatar VARCHAR(255),
-    color VARCHAR(7) NOT NULL DEFAULT '#2563eb',
-    role VARCHAR(20) NOT NULL DEFAULT 'tutor' CHECK (role IN ('admin','tutor')),
-    is_active BOOLEAN DEFAULT true,
-    created_at TIMESTAMPTZ DEFAULT now()
-  )`);
-  await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(255)');
-  await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(50)');
-  await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar VARCHAR(255)');
-  await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS color VARCHAR(7) NOT NULL DEFAULT \'#2563eb\'');
-  await pool.query(`CREATE TABLE IF NOT EXISTS user_branches (
-    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    branch_id INT NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
-    PRIMARY KEY (user_id, branch_id)
-  )`);
-  await pool.query(`CREATE TABLE IF NOT EXISTS user_settings (
-    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    key TEXT NOT NULL,
-    value TEXT,
-    updated_at TIMESTAMPTZ DEFAULT now(),
-    PRIMARY KEY (user_id, key)
-  )`);
-  await pool.query(`CREATE TABLE IF NOT EXISTS sessions (
-    id SERIAL PRIMARY KEY,
-    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    token VARCHAR(64) NOT NULL UNIQUE,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    expires_at TIMESTAMPTZ NOT NULL
-  )`);
-  await pool.query(`CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token)`);
-  await pool.query(`CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at)`);
-  await pool.query('ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS user_id INT REFERENCES users(id) ON DELETE SET NULL');
-  await pool.query('ALTER TABLE groups ADD COLUMN IF NOT EXISTS tutor_id INT REFERENCES users(id) ON DELETE SET NULL');
-  await pool.query('ALTER TABLE groups ADD COLUMN IF NOT EXISTS hidden BOOLEAN NOT NULL DEFAULT false');
-}
-
-async function ensureUserNotesTable() {
-  await pool.query(`CREATE TABLE IF NOT EXISTS user_notes (
-    id SERIAL PRIMARY KEY,
-    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    title VARCHAR(200) NOT NULL DEFAULT '',
-    note TEXT NOT NULL DEFAULT '',
-    tags TEXT NOT NULL DEFAULT '',
-    color VARCHAR(7) NOT NULL DEFAULT '#2563eb',
-    sort_order INT NOT NULL DEFAULT 0,
-    ai_status VARCHAR(20) NOT NULL DEFAULT 'none',
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now(),
-    deleted_at TIMESTAMPTZ,
-    purge_at TIMESTAMPTZ
-  )`);
-  await pool.query('ALTER TABLE user_notes ADD COLUMN IF NOT EXISTS sort_order INT NOT NULL DEFAULT 0');
-  await pool.query("ALTER TABLE user_notes ADD COLUMN IF NOT EXISTS ai_status VARCHAR(20) NOT NULL DEFAULT 'none'");
-  await pool.query('ALTER TABLE user_notes ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ');
-  await pool.query('ALTER TABLE user_notes ADD COLUMN IF NOT EXISTS purge_at TIMESTAMPTZ');
-  await pool.query('CREATE INDEX IF NOT EXISTS idx_user_notes_user_id ON user_notes(user_id)');
-  await pool.query(`CREATE INDEX IF NOT EXISTS idx_user_notes_pending ON user_notes(ai_status, id) WHERE ai_status = 'pending'`);
-  await pool.query('CREATE INDEX IF NOT EXISTS idx_user_notes_deleted ON user_notes(deleted_at)');
-  await pool.query("INSERT INTO settings (key, value) VALUES ('notes_ai_enabled', 'true') ON CONFLICT (key) DO NOTHING");
-}
-
-async function ensureBookmarksTable() {
-  await pool.query(`CREATE TABLE IF NOT EXISTS bookmarks (
-    id SERIAL PRIMARY KEY,
-    title VARCHAR(200) NOT NULL,
-    url VARCHAR(500) NOT NULL,
-    description TEXT NOT NULL DEFAULT '',
-    photo_path TEXT,
-    image_mode VARCHAR(10) NOT NULL DEFAULT 'logo',
-    open_new_tab BOOLEAN NOT NULL DEFAULT true,
-    is_active BOOLEAN NOT NULL DEFAULT true,
-    sort_order INT NOT NULL DEFAULT 0,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
-  )`);
-  await pool.query("ALTER TABLE bookmarks ADD COLUMN IF NOT EXISTS image_mode VARCHAR(10) NOT NULL DEFAULT 'logo'");
-  await pool.query('ALTER TABLE bookmarks ADD COLUMN IF NOT EXISTS open_new_tab BOOLEAN NOT NULL DEFAULT true');
-  await pool.query('ALTER TABLE bookmarks ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true');
-  await pool.query('ALTER TABLE bookmarks ADD COLUMN IF NOT EXISTS sort_order INT NOT NULL DEFAULT 0');
-  await pool.query('CREATE INDEX IF NOT EXISTS idx_bookmarks_sort ON bookmarks(sort_order, id)');
-}
-
-async function ensureAchievementsTables() {
-  await pool.query(`CREATE TABLE IF NOT EXISTS achievement_types (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(150) NOT NULL,
-    sort_order INT NOT NULL DEFAULT 0,
-    is_active BOOLEAN NOT NULL DEFAULT true,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
-  )`);
-  await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_achievement_types_name ON achievement_types(lower(name))');
-  await pool.query('CREATE INDEX IF NOT EXISTS idx_achievement_types_order ON achievement_types(sort_order, id)');
-  await pool.query(`CREATE TABLE IF NOT EXISTS student_achievements (
-    id SERIAL PRIMARY KEY,
-    student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-    type_name VARCHAR(150) NOT NULL,
-    value VARCHAR(200) NOT NULL DEFAULT '',
-    achieved_at DATE,
-    note TEXT NOT NULL DEFAULT '',
-    author_id INT REFERENCES users(id) ON DELETE SET NULL,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
-  )`);
-  await pool.query('CREATE INDEX IF NOT EXISTS idx_student_achievements_student ON student_achievements(student_id)');
-}
-
-async function ensureApiKeysTable() {
-  await pool.query(`CREATE TABLE IF NOT EXISTS api_keys (
-    id SERIAL PRIMARY KEY,
-    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    name VARCHAR(150) NOT NULL,
-    prefix VARCHAR(16) NOT NULL,
-    key_hash VARCHAR(64) NOT NULL UNIQUE,
-    scopes TEXT[] NOT NULL DEFAULT ARRAY['read']::TEXT[],
-    branch_ids INT[] NOT NULL DEFAULT ARRAY[]::INT[],
-    rate_limit_per_min INT,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    last_used_at TIMESTAMPTZ,
-    last_used_ip VARCHAR(45),
-    expires_at TIMESTAMPTZ,
-    revoked_at TIMESTAMPTZ
-  )`);
-  await pool.query('CREATE INDEX IF NOT EXISTS idx_api_keys_key_hash ON api_keys(key_hash)');
-  await pool.query('CREATE INDEX IF NOT EXISTS idx_api_keys_user_id ON api_keys(user_id)');
-  await pool.query('CREATE INDEX IF NOT EXISTS idx_api_keys_revoked_at ON api_keys(revoked_at)');
-}
-
-async function ensureFirstAdmin() {
-  if (!ADMIN_PASSWORD) return;
-  const { rows } = await pool.query('SELECT id FROM users WHERE role = \'admin\' LIMIT 1');
-  if (rows.length) return;
-  const exists = await pool.query('SELECT id FROM users WHERE username = $1', [ADMIN_USERNAME]);
-  const username = exists.rows.length ? (ADMIN_USERNAME + '-' + Date.now()) : ADMIN_USERNAME;
-  const hash = await bcrypt.hash(ADMIN_PASSWORD, 10);
-  await pool.query(
-    'INSERT INTO users (username, password_hash, name, role) VALUES ($1, $2, $3, $4)',
-    [username, hash, 'Администратор', 'admin']
-  );
-  console.log(`Создан первый администратор: ${username}`);
-}
-
-async function ensureUsersAndFirstAdmin() {
-  await ensureUserTables();
-  await ensureApiKeysTable();
-  await ensureUserNotesTable();
-  await ensureBookmarksTable();
-  await ensureSoftwareTable(pool);
-  await ensureAchievementsTables();
-  await ensureSidebarItemsTable(pool);
-  await ensureDocsTables(pool);
-  await ensureBackupTicketsTable(pool);
-  await ensureDigestTable(pool);
-  await ensureCalendarEventsTable(pool);
-  await ensureFarewellTable(pool);
-  await ensureQuizTables(pool);
-  await ensureQuizAiJobsTable(pool);
-  await ensureFirstAdmin();
 }
 
 // --- Auth ---
@@ -2040,43 +1712,6 @@ app.get('/api/chat/files/:token', fileLimiter, async (req, res) => {
 // --- Short messages (admin only) ---
 const SHORTS_PAGE_SIZE = 50;
 
-async function ensureShortMessagesTable() {
-  await pool.query(`CREATE TABLE IF NOT EXISTS short_messages (
-    id SERIAL PRIMARY KEY,
-    resident VARCHAR(200) NOT NULL,
-    lesson_date DATE NOT NULL,
-    topic VARCHAR(500),
-    message TEXT NOT NULL,
-    used BOOLEAN NOT NULL DEFAULT false,
-    used_at DATE,
-    author_id INT REFERENCES users(id) ON DELETE SET NULL,
-    deleted_at TIMESTAMPTZ,
-    purge_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
-  )`);
-  await pool.query(`ALTER TABLE short_messages ADD COLUMN IF NOT EXISTS used BOOLEAN NOT NULL DEFAULT false`);
-  await pool.query(`ALTER TABLE short_messages ADD COLUMN IF NOT EXISTS used_at DATE`);
-  await pool.query(`ALTER TABLE short_messages ADD COLUMN IF NOT EXISTS author_id INT REFERENCES users(id) ON DELETE SET NULL`);
-  await pool.query(`CREATE INDEX IF NOT EXISTS idx_short_messages_date ON short_messages(lesson_date DESC)`);
-  await pool.query(`CREATE INDEX IF NOT EXISTS idx_short_messages_deleted ON short_messages(deleted_at)`);
-}
-
-async function ensureStudentWorkMarksTable() {
-  await pool.query(`CREATE TABLE IF NOT EXISTS student_work_marks (
-    id SERIAL PRIMARY KEY,
-    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-    group_id INTEGER REFERENCES groups(id) ON DELETE SET NULL,
-    author_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    short_message_id INTEGER NOT NULL REFERENCES short_messages(id) ON DELETE CASCADE,
-    delta SMALLINT NOT NULL CHECK (delta IN (-1, 0, 1)),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`);
-  await pool.query(`CREATE INDEX IF NOT EXISTS idx_swm_student_created ON student_work_marks(student_id, created_at DESC)`);
-  await pool.query(`CREATE INDEX IF NOT EXISTS idx_swm_shortmsg ON student_work_marks(short_message_id)`);
-  await pool.query(`ALTER TABLE student_work_marks ALTER COLUMN author_id DROP NOT NULL`);
-}
-
 function shortDateParam(v) {
   const s = v ? String(v).trim() : '';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
@@ -2110,69 +1745,6 @@ async function syncShortMessageMark(shortMessageId, resident, delta, authorId) {
      VALUES ($1, $2, $3, $4, $5)`,
     [rows[0].id, rows[0].group_id || null, authorId, shortMessageId, delta]
   );
-}
-
-async function ensureFeedbacksTable() {
-  await pool.query(`CREATE TABLE IF NOT EXISTS feedbacks (
-    id SERIAL PRIMARY KEY,
-    feedback_date DATE NOT NULL,
-    group_id INT REFERENCES groups(id) ON DELETE SET NULL,
-    resident VARCHAR(200) NOT NULL,
-    topic VARCHAR(500),
-    past_review TEXT,
-    short_message_ids INT[] DEFAULT '{}'::int[],
-    text TEXT NOT NULL DEFAULT '',
-    ai_status VARCHAR(20) NOT NULL DEFAULT 'none',
-    ai_checked_at TIMESTAMPTZ,
-    ai_error TEXT,
-    ai_profile VARCHAR(100),
-    ai_prompt TEXT,
-    ai_model VARCHAR(200),
-    ai_duration_ms INT,
-    author_id INT REFERENCES users(id) ON DELETE SET NULL,
-    branch_id INT REFERENCES branches(id) ON DELETE SET NULL,
-    deleted_at TIMESTAMPTZ,
-    purge_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
-  )`);
-  await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS feedback_date DATE`);
-  await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS group_id INT`);
-  await pool.query(`ALTER TABLE feedbacks ALTER COLUMN group_id DROP NOT NULL`);
-  await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS resident VARCHAR(200)`);
-  await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS topic VARCHAR(500)`);
-  await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS past_review TEXT`);
-  await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS short_message_ids INT[] DEFAULT '{}'::int[]`);
-  await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS text TEXT NOT NULL DEFAULT ''`);
-  await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS ai_status VARCHAR(20) NOT NULL DEFAULT 'none'`);
-  await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS ai_checked_at TIMESTAMPTZ`);
-  await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS ai_error TEXT`);
-  await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS ai_profile VARCHAR(100)`);
-  await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS ai_prompt TEXT`);
-  await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS ai_model VARCHAR(200)`);
-  await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS ai_duration_ms INT`);
-  await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS sent_at TIMESTAMPTZ`);
-  await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS author_id INT REFERENCES users(id) ON DELETE SET NULL`);
-  await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS branch_id INT REFERENCES branches(id) ON DELETE SET NULL`);
-  await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ`);
-  await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS purge_at TIMESTAMPTZ`);
-  await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT now()`);
-  await pool.query(`ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT now()`);
-  await pool.query(`CREATE INDEX IF NOT EXISTS idx_feedbacks_date ON feedbacks(feedback_date DESC)`);
-  await pool.query(`CREATE INDEX IF NOT EXISTS idx_feedbacks_deleted ON feedbacks(deleted_at)`);
-  await pool.query(`CREATE INDEX IF NOT EXISTS idx_feedbacks_pending ON feedbacks(ai_status, id)`);
-  await pool.query(`CREATE TABLE IF NOT EXISTS feedback_versions (
-    id SERIAL PRIMARY KEY,
-    feedback_id INT NOT NULL REFERENCES feedbacks(id) ON DELETE CASCADE,
-    text TEXT NOT NULL,
-    source VARCHAR(20) NOT NULL DEFAULT 'manual',
-    author_id INT REFERENCES users(id) ON DELETE SET NULL,
-    created_at TIMESTAMPTZ DEFAULT now()
-  )`);
-  await pool.query('CREATE INDEX IF NOT EXISTS idx_feedback_versions_feedback ON feedback_versions(feedback_id, id DESC)');
-  await pool.query(`INSERT INTO settings (key,value) VALUES ('feedback_ai_enabled','true') ON CONFLICT (key) DO NOTHING`);
-  await pool.query(`INSERT INTO settings (key,value) VALUES ('feedback_ai_prompt','${FEEDBACK_AI_DEFAULT_PROMPT.replace(/'/g,"''")}') ON CONFLICT (key) DO NOTHING`);
-  await pool.query(`INSERT INTO settings (key,value) VALUES ('notify_feedback_ai_ready','false') ON CONFLICT (key) DO NOTHING`);
 }
 
 function invalidateShorts() {
@@ -6591,7 +6163,7 @@ app.post('/api/restore', requireAdmin, backupUploadGuard, uploadBackup.single('b
     await sweepOrphanedUploads().catch(err => console.error('Upload sweep:', err));
     await backfillProjectFileSizes(pool, storage).catch(err => console.error('Project file sizes:', err));
     await loadBans().catch(err => console.error('Bans reload:', err));
-    await ensureFirstAdmin().catch(err => console.error('First admin:', err));
+    await ensureFirstAdmin(pool, { username: ADMIN_USERNAME, password: ADMIN_PASSWORD }).catch(err => console.error('First admin:', err));
     await logAudit(req, 'backup.restore', { format_version: formatVersion });
     await pushNotification({
       type: 'backup.restore',
@@ -7871,7 +7443,7 @@ app.post('/api/groups/:id/photos/:photoId/jobs/:jobId/rollback', requireAuth, as
 });
 
 // --- Modules (темы модулей) ---
-const { moduleOverview, normalizeModuleDescription } = require('./lib/modules');
+const { moduleOverview, normalizeModuleDescription, ensureModulesTable } = require('./lib/modules');
 
 app.get('/api/modules', apiLimiter, async (req, res) => {
   const { limit, offset, search, active } = req.query;
@@ -13128,28 +12700,28 @@ if (fs.existsSync(certPath) && fs.existsSync(keyPath)) {
     if (removed) console.log('Stale restore temp dirs removed:', removed);
   } catch (err) { console.error('Restore temp sweep:', err); }
   try { await cache.connect(); } catch (err) { console.error('Redis connect:', err); }
-  try { await ensureBranchesTable(); } catch (err) { console.error('Branches table:', err); }
-  try { await ensureUsersAndFirstAdmin(); } catch (err) { console.error('Users table:', err); }
+  try { await ensureBranchesTable(pool); } catch (err) { console.error('Branches table:', err); }
+  try { await ensureUsersAndFirstAdmin(pool, { username: ADMIN_USERNAME, password: ADMIN_PASSWORD }); } catch (err) { console.error('Users table:', err); }
   try { await ensureAuditTable(); } catch (err) { console.error('Audit table:', err); }
   try { await ensureBannedIpsTable(); } catch (err) { console.error('Banned IPs table:', err); }
   try { await loadBans(); } catch (err) { console.error('Load bans:', err); }
   setInterval(() => { loadBans().catch(err => console.error('Load bans:', err)); }, 60 * 1000).unref();
-  try { await ensureModulesTable(); } catch (err) { console.error('Modules table:', err); }
-  try { await ensureEntryPhotosTable(); } catch (err) { console.error('Entry photos table:', err); }
+  try { await ensureModulesTable(pool); } catch (err) { console.error('Modules table:', err); }
+  try { await ensureEntryPhotosTable(pool); } catch (err) { console.error('Entry photos table:', err); }
   try { await ensureStudentPhotosTable(pool); } catch (err) { console.error('Student photos table:', err); }
   try { await ensureStudentsTable(pool); } catch (err) { console.error('Students table:', err); }
   try { await ensureStudentAiReportsTable(pool); } catch (err) { console.error('Student AI reports table:', err); }
-  try { await ensurePhotoOriginalColumn(); } catch (err) { console.error('Entry original photo column:', err); }
+  try { await ensurePhotoOriginalColumn(pool); } catch (err) { console.error('Entry original photo column:', err); }
   try { await ensureProjectFileSizeColumn(pool); } catch (err) { console.error('Project file size column:', err); }
   try { await ensureFaceTables(); } catch (err) { console.error('Face tables:', err); }
-  try { await ensureEntryAiColumns(); } catch (err) { console.error('Entry AI columns:', err); }
-  try { await ensurePhotoJobsTable(); } catch (err) { console.error('Photo jobs table:', err); }
-  try { await ensureLessonReportsTable(); } catch (err) { console.error('Lesson reports table:', err); }
+  try { await ensureEntryAiColumns(pool, { getSetting }); } catch (err) { console.error('Entry AI columns:', err); }
+  try { await ensurePhotoJobsTable(pool, { faceModel: PHOTO_AI_FACE_MODEL }); } catch (err) { console.error('Photo jobs table:', err); }
+  try { await ensureLessonReportsTable(pool, { defaultPrompt: LESSON_AI_DEFAULT_PROMPT }); } catch (err) { console.error('Lesson reports table:', err); }
   try { await ensureNotificationsTable(); } catch (err) { console.error('Notifications table:', err); }
   try { await ensureChatTables(); } catch (err) { console.error('Chat tables:', err); }
-  try { await ensureShortMessagesTable(); } catch (err) { console.error('Short messages table:', err); }
-  try { await ensureStudentWorkMarksTable(); } catch (err) { console.error('Student work marks table:', err); }
-try { await ensureFeedbacksTable(); } catch (err) { console.error('Feedbacks table:', err); }
+  try { await ensureShortMessagesTable(pool); } catch (err) { console.error('Short messages table:', err); }
+  try { await ensureStudentWorkMarksTable(pool); } catch (err) { console.error('Student work marks table:', err); }
+  try { await ensureFeedbacksTable(pool, { defaultPrompt: FEEDBACK_AI_DEFAULT_PROMPT }); } catch (err) { console.error('Feedbacks table:', err); }
   try { await ensureBrokenImagesTable(pool); } catch (err) { console.error('Broken images table:', err); }
   try { await ensurePostLessonTaskTables(pool); } catch (err) { console.error('Post lesson task tables:', err); }
   try { await purgeOldNotifications(); } catch (err) { console.error('Notifications purge:', err); }

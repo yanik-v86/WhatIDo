@@ -49,8 +49,8 @@
 
         <div class="chat-main" id="chatMain" hidden>
           <div class="chat-head">
-            <span class="chat-avatar" id="chatAvatar"></span>
-            <div class="chat-head-meta">
+            <button type="button" class="chat-avatar chat-avatar-btn" id="chatAvatar" title="Информация о собеседнике"></button>
+            <div class="chat-head-meta chat-head-meta-btn" id="chatPeerMeta" role="button" tabindex="0" title="Информация о собеседнике">
               <div class="chat-head-name" id="chatPeerName"></div>
               <div class="chat-head-sub" id="chatPeerSub"></div>
             </div>
@@ -116,6 +116,24 @@
     <div class="card-foot" style="justify-content:flex-end;gap:8px">
       <button type="button" class="btn-primary ghost" id="chatEditCancel">Отмена</button>
       <button type="submit" class="btn-primary" id="chatEditSave">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="chatUserModal">
+  <div class="edit-modal chat-user-modal">
+    <button type="button" class="chat-user-close" id="chatUserClose" title="Закрыть"><i data-lucide="x"></i></button>
+    <div class="chat-user-top">
+      <div class="chat-user-photo" id="chatUserPhoto"></div>
+      <div class="chat-user-main">
+        <div class="chat-user-name" id="chatUserName">—</div>
+        <div class="chat-user-login" id="chatUserLogin"></div>
+        <div class="chat-user-badges" id="chatUserBadges"></div>
+      </div>
+    </div>
+    <div class="chat-user-rows" id="chatUserRows"></div>
+    <div class="card-foot" style="justify-content:flex-end;gap:8px">
+      <button type="button" class="btn-primary ghost" id="chatUserOk">Закрыть</button>
     </div>
   </div>
 </div>

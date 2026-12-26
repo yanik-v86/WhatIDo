@@ -33,6 +33,8 @@ const chatVoiceStt = new Map();
 let chatVoiceSttClient = null;
 let chatVoiceSttClientPromise = null;
 let chatVoiceSttQueue = Promise.resolve();
+const chatPeerProfiles = new Map();
+let chatUserModalReq = 0;
 
 function chatHumanSize(b) {
   const n = Number(b) || 0;
@@ -455,12 +457,12 @@ function chatThreadPeer(t) {
   const amA = me != null && Number(me) === Number(t.tutor_id);
   if (amA) {
     if (t.peer_id != null) {
-      return { name: t.peer_name || t.peer_username, username: t.peer_username, active: t.peer_active !== false };
+      return { id: t.peer_id, name: t.peer_name || t.peer_username, username: t.peer_username, active: t.peer_active !== false };
     }
-    return { name: 'Администратор', username: '', active: true };
+    return { id: null, name: 'Администратор', username: '', active: true };
   }
   // current user is B or admin: show participant A
-  return { name: t.tutor_name || t.tutor_username, username: t.tutor_username, active: t.tutor_active !== false };
+  return { id: t.tutor_id != null ? t.tutor_id : null, name: t.tutor_name || t.tutor_username, username: t.tutor_username, active: t.tutor_active !== false };
 }
 function chatThreadCardHtml(t) {
   const active = t.id === chatActiveId ? ' active' : '';
@@ -742,11 +744,98 @@ function renderChatHeader() {
   const av = document.getElementById('chatAvatar');
   const nm = document.getElementById('chatPeerName');
   const sub = document.getElementById('chatPeerSub');
-  if (av) av.textContent = (peer.name || '?').slice(0, 1).toUpperCase();
+  if (av) av.innerHTML = chatPeerAvatarHtml(chatPeerProfiles.get(peer.id) || peer);
   if (nm) nm.textContent = peer.name || peer.username || 'диалог';
   if (sub) {
     sub.textContent = `@${peer.username || ''}${peer.active === false ? ' · отключён' : ''}`;
   }
+}
+
+function chatUserRowHtml(icon, label, value, href) {
+  const body = `<i data-lucide="${icon}"></i><span class="chat-user-row-text"><span class="chat-user-row-label">${esc(label)}</span><span class="chat-user-row-val">${esc(value)}</span></span>`;
+  return href ? `<a class="chat-user-row" href="${attrEsc(href)}">${body}</a>` : `<div class="chat-user-row">${body}</div>`;
+}
+
+function chatUserStateRowHtml(icon, text, loading) {
+  const ic = loading ? '<span class="spinner dark"></span>' : `<i data-lucide="${icon}"></i>`;
+  return `<div class="chat-user-row muted">${ic}<span class="chat-user-row-text"><span class="chat-user-row-val">${esc(text)}</span></span></div>`;
+}
+
+function renderChatUserModal(peer, profile, state) {
+  const photo = document.getElementById('chatUserPhoto');
+  const nameEl = document.getElementById('chatUserName');
+  const loginEl = document.getElementById('chatUserLogin');
+  const badges = document.getElementById('chatUserBadges');
+  const rows = document.getElementById('chatUserRows');
+  const p = profile || {};
+  const name = p.name || peer.name || p.username || peer.username || 'Пользователь';
+  const username = p.username || peer.username || '';
+  if (photo) photo.innerHTML = chatPeerAvatarHtml({ name, username, avatar: p.avatar });
+  if (nameEl) nameEl.textContent = name;
+  if (loginEl) loginEl.textContent = username ? `@${username}` : '';
+  if (badges) {
+    const parts = [];
+    if (profile) {
+      parts.push(`<span class="chat-user-badge ${profile.role === 'admin' ? 'admin' : 'tutor'}"><i data-lucide="${profile.role === 'admin' ? 'shield-check' : 'user'}"></i>${profile.role === 'admin' ? 'Администратор' : 'Тьютор'}</span>`);
+      parts.push(profile.is_active
+        ? '<span class="chat-user-badge"><i data-lucide="check"></i>Активен</span>'
+        : '<span class="chat-user-badge off"><i data-lucide="ban"></i>Отключён</span>');
+    } else if (peer.active === false) {
+      parts.push('<span class="chat-user-badge off"><i data-lucide="ban"></i>Отключён</span>');
+    }
+    badges.innerHTML = parts.join('');
+  }
+  if (rows) {
+    if (!profile) {
+      if (state && state.error) rows.innerHTML = chatUserStateRowHtml('lock', state.error, false);
+      else if (state && state.loading) rows.innerHTML = chatUserStateRowHtml('contact', 'Загрузка…', true);
+      else rows.innerHTML = chatUserStateRowHtml('lock', 'Полная информация недоступна', false);
+    } else {
+      const list = [];
+      if (profile.phone) list.push(chatUserRowHtml('phone', 'Телефон', profile.phone, `tel:${String(profile.phone).replace(/[^\d+]/g, '')}`));
+      if (profile.email) list.push(chatUserRowHtml('mail', 'Email', profile.email, `mailto:${profile.email}`));
+      const branches = Array.isArray(profile.branches) ? profile.branches : [];
+      if (profile.role !== 'admin' && branches.length) list.push(chatUserRowHtml('building-2', 'Филиалы', branches.join(', ')));
+      if (profile.created_at) list.push(chatUserRowHtml('calendar', 'В системе с', fmtDateFull(profile.created_at)));
+      if (!list.length) list.push(chatUserStateRowHtml('contact', 'Дополнительных данных нет', false));
+      rows.innerHTML = list.join('');
+    }
+  }
+  if (typeof renderIcons === 'function') renderIcons();
+}
+
+function closeChatUserModal() {
+  chatUserModalReq++;
+  const modal = document.getElementById('chatUserModal');
+  if (modal) modal.classList.remove('open');
+}
+
+async function openChatUserModal() {
+  const thread = chatThreads.find(t => t.id === chatActiveId);
+  if (!thread) return;
+  const modal = document.getElementById('chatUserModal');
+  if (modal) modal.classList.add('open');
+  const peer = chatThreadPeer(thread);
+  const reqId = ++chatUserModalReq;
+  const cached = peer.id != null ? chatPeerProfiles.get(peer.id) : null;
+  renderChatUserModal(peer, cached, { loading: true });
+  if (peer.id == null) return;
+  try {
+    const profile = await chatApi(`/api/chat/peers/${peer.id}`, { headers: hdr() });
+    if (reqId !== chatUserModalReq) return;
+    chatPeerProfiles.set(peer.id, profile);
+    renderChatUserModal(peer, profile);
+    renderChatHeader();
+  } catch (e) {
+    if (reqId !== chatUserModalReq) return;
+    if (!cached) renderChatUserModal(peer, null, { error: e.message || 'Не удалось загрузить информацию' });
+  }
+}
+
+function chatPeerAvatarHtml(p) {
+  const name = (p && (p.name || p.username)) || '?';
+  if (p && p.avatar) return `<img src="${attrEsc(thumbSrc(p.avatar))}" alt="${attrEsc(name)}">`;
+  return esc(name.slice(0, 1).toUpperCase());
 }
 
 async function loadChatMessages() {
@@ -1419,6 +1508,25 @@ function initChatPage() {
   const editInput = document.getElementById('chatEditText');
   const editCancel = document.getElementById('chatEditCancel');
   const editSave = document.getElementById('chatEditSave');
+  const userModal = document.getElementById('chatUserModal');
+  const userAvatarBtn = document.getElementById('chatAvatar');
+  const userMetaBtn = document.getElementById('chatPeerMeta');
+  const userCloseBtn = document.getElementById('chatUserClose');
+  const userOkBtn = document.getElementById('chatUserOk');
+  if (userAvatarBtn) userAvatarBtn.addEventListener('click', openChatUserModal);
+  if (userMetaBtn) {
+    userMetaBtn.addEventListener('click', openChatUserModal);
+    userMetaBtn.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      openChatUserModal();
+    });
+  }
+  if (userCloseBtn) userCloseBtn.addEventListener('click', closeChatUserModal);
+  if (userOkBtn) userOkBtn.addEventListener('click', closeChatUserModal);
+  if (userModal) {
+    userModal.addEventListener('click', e => { if (e.target === userModal) closeChatUserModal(); });
+  }
 
   if (box) {
     box.addEventListener('click', e => {
@@ -1619,6 +1727,7 @@ function initChatPage() {
     if (chatVoiceRec) { stopChatVoice(true); return; }
     if (editModal && editModal.classList.contains('open')) { closeChatEditModal(); return; }
     if (chatReplyTo) { clearChatReply(); return; }
+    if (userModal && userModal.classList.contains('open')) { closeChatUserModal(); return; }
     if (imgModal && imgModal.classList.contains('open')) { imgModal.classList.remove('open'); return; }
     if (newModal && newModal.classList.contains('open')) newModal.classList.remove('open');
   });

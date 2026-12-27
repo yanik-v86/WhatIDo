@@ -252,7 +252,12 @@ async function chatVoiceSttTranscribe(voiceToken, onStage) {
   if (!chatVoiceSttAvailable()) throw new Error('Браузер не поддерживает расшифровку голосовых');
   if (onStage) onStage('Загружаем модель…');
   const loadPromise = chatVoiceSttLoad();
-  const res = await fetch(`${API}/api/chat/files/${encodeURIComponent(voiceToken)}`, { headers: hdr() });
+  let res;
+  try {
+    res = await fetch(`${API}/api/chat/files/${encodeURIComponent(voiceToken)}`, { headers: hdr() });
+  } catch {
+    throw new Error('Нет связи с сервером');
+  }
   if (!res.ok) {
     let msg = '';
     try { const data = await res.json(); msg = data && data.error; } catch {}
@@ -647,8 +652,22 @@ function chatMessageTime(ts) {
   if (Number.isNaN(d.getTime())) return '';
   return `${fmtDateShort(d)} ${fmtTimeOnly(d)}`;
 }
-async function chatApi(path, options) {
-  const res = await fetch(`${API}${path}`, options);
+async function chatApi(path, options, attempt = 0) {
+  const method = String((options && options.method) || 'GET').toUpperCase();
+  let res;
+  try {
+    res = await fetch(`${API}${path}`, options);
+  } catch (e) {
+    if (method === 'GET' && attempt < 1) {
+      await new Promise(resolve => setTimeout(resolve, 600));
+      return chatApi(path, options, attempt + 1);
+    }
+    throw new Error('Нет связи с сервером');
+  }
+  if (!res.ok && method === 'GET' && attempt < 1 && (res.status === 502 || res.status === 503 || res.status === 504)) {
+    await new Promise(resolve => setTimeout(resolve, 600));
+    return chatApi(path, options, attempt + 1);
+  }
   let data = null;
   try { data = await res.json(); } catch {}
   if (!res.ok) throw new Error((data && data.error) || `Ошибка ${res.status}`);
@@ -663,8 +682,10 @@ async function loadChatThreads() {
     setChatUnread(data.unread);
     renderChatHiddenBtn();
     renderChatThreads();
+    return true;
   } catch {
     showToast('Не удалось загрузить диалоги', true);
+    return false;
   }
 }
 
@@ -1064,11 +1085,19 @@ function chatIsMobile() {
 }
 
 function chatSetMobileOpen(open) {
+  if (!open) {
+    const input = document.getElementById('chatInput');
+    if (input && document.activeElement === input) input.blur();
+  }
   const layout = document.getElementById('chatLayout');
   if (layout) layout.classList.toggle('chat-mobile-open', !!open);
 }
 
 function chatSetNavOpen(open) {
+  if (open) {
+    const input = document.getElementById('chatInput');
+    if (input && document.activeElement === input) input.blur();
+  }
   document.body.classList.toggle('chat-nav-open', !!open);
   const overlay = document.getElementById('chatNavOverlay');
   if (overlay) overlay.hidden = !open;
@@ -1819,7 +1848,12 @@ function initChatPage() {
   if (mobileMq.addEventListener) mobileMq.addEventListener('change', syncChatViewport);
   syncChatViewport();
 
-  loadChatThreads().then(async () => {
+  loadChatThreads().then(async ok => {
+    if (!ok) {
+      renderChatHeader();
+      renderChatMessages();
+      return;
+    }
     if (!isAdmin()) {
       const id = chatThreads[0] ? chatThreads[0].id : await ensureOwnThread();
       if (id) selectChatThread(id);

@@ -134,15 +134,31 @@
 
   function clearDockSpace() {
     document.documentElement.style.removeProperty('--dock-bottom-space');
+    document.documentElement.style.removeProperty('--dock-top-space');
   }
 
   function syncDockSpace(dock, pos) {
-    if (pos !== 'bottom' || !dock) {
+    if (dock && dock.classList.contains('dock--inline')) {
+      clearDockSpace();
+      return;
+    }
+    if ((pos !== 'bottom' && pos !== 'top') || !dock) {
       clearDockSpace();
       return;
     }
     const h = dock.offsetHeight || dock.getBoundingClientRect().height || 60;
-    document.documentElement.style.setProperty('--dock-bottom-space', `${Math.round(h) + 20}px`);
+    const varName = pos === 'bottom' ? '--dock-bottom-space' : '--dock-top-space';
+    document.documentElement.style.setProperty(varName, `${Math.round(h) + 20}px`);
+    document.documentElement.style.removeProperty(pos === 'bottom' ? '--dock-top-space' : '--dock-bottom-space');
+  }
+
+  function clearDockBodyClasses() {
+    document.body.classList.remove('has-dock-top', 'has-dock-bottom', 'has-dock-right', 'has-dock-free', 'has-dock-inline');
+  }
+
+  function isMobileChat() {
+    return !!(document.body && document.body.dataset && document.body.dataset.page === 'chat')
+      && window.matchMedia('(max-width: 900px)').matches;
   }
 
   function saveConfig() {
@@ -241,7 +257,7 @@
     const old = document.getElementById('dock');
     if (!config.enabled) {
       if (old) old.remove();
-      document.body.classList.remove('has-dock-bottom');
+      clearDockBodyClasses();
       clearDockSpace();
       return;
     }
@@ -250,11 +266,12 @@
       .filter(Boolean);
     if (!items.length) {
       if (old) old.remove();
-      document.body.classList.remove('has-dock-bottom');
+      clearDockBodyClasses();
       clearDockSpace();
       return;
     }
-    const pos = POSITIONS.includes(config.position) ? config.position : 'bottom';
+    const inline = isMobileChat();
+    const pos = inline ? 'bottom' : (POSITIONS.includes(config.position) ? config.position : 'bottom');
     const labels = !!config.show_labels;
     let size = SIZE_MAP[config.size] || SIZE_MAP.normal;
     if (config.size === 'free') {
@@ -262,7 +279,7 @@
       size = { item: itemPx, icon: Math.max(12, Math.round(itemPx * 0.48)) };
     }
     const active = activePage || (document.body && document.body.dataset ? document.body.dataset.page : '') || '';
-    const handleHtml = pos === 'free'
+    const handleHtml = pos === 'free' && !inline
       ? '<button type="button" class="dock-handle" data-dock-drag title="Перетащить панель" aria-label="Перетащить панель"><i data-lucide="grip-vertical"></i></button>'
       : '';
     const itemsHtml = items.map(it => {
@@ -272,16 +289,26 @@
     }).join('');
     const dock = document.createElement('div');
     dock.id = 'dock';
-    dock.className = `dock dock--${pos}${labels ? ' dock--labels' : ''}`;
+    dock.className = `dock dock--${pos}${inline ? ' dock--inline' : ''}${labels ? ' dock--labels' : ''}`;
     dock.setAttribute('role', 'navigation');
     dock.setAttribute('aria-label', 'Быстрая панель');
     dock.style.setProperty('--dock-item-size', `${size.item}px`);
     dock.style.setProperty('--dock-icon-size', `${size.icon}px`);
     dock.innerHTML = handleHtml + itemsHtml;
-    if (old) old.replaceWith(dock);
-    else document.body.appendChild(dock);
-    document.body.classList.toggle('has-dock-bottom', pos === 'bottom');
-    if (pos === 'free') placeFree(dock);
+    const inlineTarget = inline ? document.querySelector('.main') : null;
+    if (inlineTarget) {
+      if (old) old.remove();
+      inlineTarget.appendChild(dock);
+    } else if (old && old.parentElement === document.body) {
+      old.replaceWith(dock);
+    } else {
+      if (old) old.remove();
+      document.body.appendChild(dock);
+    }
+    clearDockBodyClasses();
+    if (inline) document.body.classList.add('has-dock-inline');
+    else document.body.classList.add(`has-dock-${pos}`);
+    if (pos === 'free' && !inline) placeFree(dock);
     syncDockSpace(dock, pos);
     bindDrag(dock);
     if (typeof renderIcons === 'function') renderIcons();
@@ -290,10 +317,17 @@
   window.addEventListener('resize', () => {
     if (!config.enabled || config.position !== 'free') return;
     const dock = document.getElementById('dock');
-    if (!dock) return;
+    if (!dock || dock.classList.contains('dock--inline')) return;
     clampFree(dock);
     writeCache(config);
   });
+
+  const mobileChatMq = window.matchMedia('(max-width: 900px)');
+  const onMobileChatChange = () => {
+    if (document.body && document.body.dataset.page === 'chat' && config.enabled) render();
+  };
+  if (mobileChatMq.addEventListener) mobileChatMq.addEventListener('change', onMobileChatChange);
+  else if (mobileChatMq.addListener) mobileChatMq.addListener(onMobileChatChange);
 
   window.addEventListener('storage', e => {
     const key = cacheKey();

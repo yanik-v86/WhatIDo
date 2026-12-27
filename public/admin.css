@@ -1805,4 +1805,17 @@ a.chat-user-row:hover{border-color:var(--accent)}
 .dock.dragging .dock-handle{cursor:grabbing}
 body.has-dock-bottom .main{padding-bottom:calc(32px + var(--dock-bottom-space,80px))}
 body.has-dock-bottom .save-bar{bottom:calc(16px + var(--dock-bottom-space,80px))}
-@media(max-width:640px){.dock--top,.dock--bottom{max-width:calc(100vw - var(--sidebar) - 16px)}}
+@media(max-width:900px){
+  .dock{gap:4px;padding:6px;border-radius:15px;max-width:calc(100vw - 16px)}
+  .dock--top,.dock--bottom{left:8px;right:8px;margin-left:auto;margin-right:auto;max-width:calc(100vw - 16px)}
+  .dock--top{top:calc(8px + env(safe-area-inset-top))}
+  .dock--bottom{bottom:calc(8px + env(safe-area-inset-bottom))}
+  .dock--right{right:calc(8px + env(safe-area-inset-right));max-height:calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+  .dock--free{max-width:calc(100vw - 16px)}
+  .dock-item{width:auto;min-width:max(44px,var(--dock-item-size,42px));height:auto;min-height:max(44px,var(--dock-item-size,42px))}
+  .dock--labels .dock-item{padding:5px 8px}
+  .dock-label{font-size:9.5px;max-width:56px}
+  .dock--right.dock--labels .dock-item{padding:0 10px 0 8px}
+  .dock-handle{width:26px;min-height:42px}
+  body[data-page="chat"] .main > .dock--inline{position:static;left:auto;right:auto;top:auto;bottom:auto;width:100%;max-width:none;margin:0;flex:0 0 auto;transform:none;justify-content:space-evenly;border-radius:0;border-left:0;border-right:0;border-bottom:0;border-top:1px solid var(--border);padding:6px 8px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -6px 18px rgba(15,23,42,.06)}
+}

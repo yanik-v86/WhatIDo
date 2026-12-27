@@ -1693,10 +1693,6 @@ a.chat-user-row:hover{border-color:var(--accent)}
 .chat-attach-btn svg{width:17px;height:17px}
 .chat-input{flex:1;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:10px 13px;font-size:.88rem;outline:none;font-family:inherit;resize:none;line-height:1.45;max-height:160px;min-height:40px}
 .chat-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
-.chat-composer .btn-primary{padding:11px 17px}
-.chat-composer .btn-primary:disabled{opacity:.55;cursor:not-allowed}
-.chat-composer .btn-primary svg{width:15px;height:15px}
-.chat-hint{font-size:.75rem;margin:0}
 .chat-new-modal{max-width:420px}
 .chat-voice-btn.recording{color:#ef4444;border-color:#ef4444;background:rgba(239,68,68,.08)}
 .chat-voice-rec{display:flex;align-items:center;gap:9px;background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.35);border-radius:9px;padding:7px 10px;font-size:.8rem}

@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Чаты — Админ-панель</title>
 <link rel="stylesheet" href="admin.css">
 <link rel="stylesheet" href="/admin-dark.css" disabled id="themeCss">
@@ -15,9 +15,68 @@
 .chat-new-user-item .cn-name{font-weight:600}
 .chat-new-user-item .cn-sub{font-size:12px;opacity:.7}
 .chat-new-modal .settings-field{position:relative}
+.chat-back-btn,.chat-mobile-icon-btn,.chat-nav-overlay{display:none}
+.chat-back-btn{align-items:center;justify-content:center;width:38px;height:38px;flex-shrink:0;border:none;border-radius:50%;background:transparent;color:var(--text);cursor:pointer;padding:0}
+.chat-back-btn:hover{background:var(--bg)}
+.chat-back-btn svg,.chat-mobile-icon-btn svg{width:20px;height:20px}
+.chat-mobile-icon-btn{align-items:center;justify-content:center;width:38px;height:38px;flex-shrink:0;border:none;border-radius:50%;background:transparent;color:var(--muted);cursor:pointer;padding:0}
+.chat-mobile-icon-btn:hover{color:var(--text);background:var(--bg)}
+@media(max-width:900px){
+  html,body[data-page="chat"]{height:100%;overflow:hidden;overscroll-behavior:none}
+  body[data-page="chat"] .layout{display:block;min-height:0;height:100dvh}
+  body[data-page="chat"] .sidebar{width:min(84vw,300px)!important;transform:translateX(-105%);transition:transform .22s ease;z-index:80;box-shadow:0 18px 48px rgba(0,0,0,.35);padding-bottom:env(safe-area-inset-bottom)}
+  body[data-page="chat"].chat-nav-open .sidebar{transform:translateX(0)}
+  body[data-page="chat"] .main{margin-left:0;padding:0;height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+  body[data-page="chat"] .page-head{display:none}
+  body[data-page="chat"] .chat-layout{flex:1;display:flex;height:100%;min-height:0;gap:0;align-items:stretch}
+  body[data-page="chat"] .chat-side{flex:1;width:100%;max-height:none;height:100%;border:0;border-radius:0}
+  body[data-page="chat"] .chat-pane{display:none;flex:1;width:100%;height:100%;min-height:0;border:0;border-radius:0}
+  body[data-page="chat"] .chat-layout.chat-mobile-open .chat-pane{display:flex}
+  body[data-page="chat"] .chat-layout.chat-mobile-open .chat-side{display:none}
+  .chat-nav-overlay:not([hidden]){display:block;position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+  .chat-side-head{padding:calc(8px + env(safe-area-inset-top)) 10px 8px;gap:6px;min-height:54px;flex-shrink:0}
+  .chat-side-title{font-size:1.05rem;font-weight:700}
+  .chat-thread-list{flex:1;min-height:0}
+  .chat-mobile-icon-btn,.chat-back-btn{display:inline-flex}
+  .chat-back-btn{margin-left:-6px}
+  .chat-new-btn{width:40px;height:40px;padding:0;justify-content:center;border-radius:50%}
+  .chat-new-btn .chat-new-btn-text{display:none}
+  .chat-side-toggle{padding:0;width:36px;height:36px;justify-content:center;border-radius:50%;position:relative}
+  .chat-side-toggle .chat-hidden-count{margin-left:0;position:absolute;top:-2px;right:-2px}
+  .chat-thread{padding:12px 14px;gap:12px;align-items:center}
+  .chat-thread-avatar{width:46px;height:46px;border-radius:50%;font-size:1rem}
+  .chat-thread-body{gap:3px}
+  .chat-thread-name{font-size:.95rem}
+  .chat-thread-preview{font-size:.82rem}
+  .chat-thread-time{font-size:.7rem}
+  .chat-thread-acts{gap:2px}
+  .chat-thread-act{width:34px;height:34px;background:transparent;border-color:transparent}
+  .chat-main{flex:1;height:100%;min-height:0}
+  .chat-head{padding:calc(8px + env(safe-area-inset-top)) 12px 8px;gap:9px;min-height:54px;flex-shrink:0}
+  .chat-avatar{width:38px;height:38px;border-radius:50%}
+  .chat-head-name{font-size:.96rem}
+  .chat-head-sub{font-size:.74rem}
+  .chat-messages{flex:1;min-height:0;max-height:none;padding:12px 10px 14px;gap:8px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+  .msg{max-width:88%;border-radius:16px;padding:8px 11px}
+  .msg:not(.msg-mine){border-bottom-left-radius:5px}
+  .msg-mine{border-bottom-right-radius:5px}
+  .msg-body{font-size:.92rem}
+  .msg-file{max-width:min(240px,74vw)}
+  .msg-file-img{max-width:min(200px,65vw)}
+  .msg-voice,.msg-voice-wrap{min-width:0;max-width:100%;width:100%}
+  .msg-voice{min-width:0}
+  .chat-composer{padding:8px 10px calc(10px + env(safe-area-inset-bottom));gap:6px;flex-shrink:0;background:var(--card)}
+  .chat-compose-row{align-items:flex-end;gap:6px}
+  .chat-attach-btn{width:42px;height:42px;border-radius:50%}
+  .chat-input{min-height:42px;max-height:130px;padding:10px 14px;border-radius:21px;font-size:16px;line-height:1.35}
+  .chat-attach-list{gap:6px}
+  .chat-reply-bar{padding:6px 8px;border-radius:12px}
+  .chat-empty{padding:40px 20px}
+}
 </style>
 </head>
 <body data-page="chat">
+<div class="chat-nav-overlay" id="chatNavOverlay" hidden></div>
 <div class="layout">
   <div class="sidebar" id="sidebar"></div>
   <div class="main">
@@ -31,10 +90,12 @@
     <div class="chat-layout" id="chatLayout">
       <div class="chat-side" id="chatSide">
         <div class="chat-side-head">
+          <button type="button" class="chat-mobile-icon-btn" id="chatMobileMenuBtn" title="Меню" aria-label="Открыть меню"><i data-lucide="panel-left"></i></button>
           <span class="chat-side-title">Диалоги</span>
           <span class="grow"></span>
+          <button type="button" class="chat-mobile-icon-btn" id="chatMobileReloadBtn" title="Обновить диалоги" aria-label="Обновить диалоги"><i data-lucide="rotate-ccw"></i></button>
           <button class="btn-primary ghost chat-side-toggle" id="chatHiddenBtn" type="button" hidden title="Показать скрытые диалоги"><i data-lucide="archive"></i><span class="chat-hidden-count" id="chatHiddenCount" hidden></span></button>
-          <button class="btn-primary ghost chat-new-btn" id="chatNewBtn" type="button" title="Начать диалог"><i data-lucide="user-plus"></i> Начать диалог</button>
+          <button class="btn-primary ghost chat-new-btn" id="chatNewBtn" type="button" title="Начать диалог"><i data-lucide="user-plus"></i><span class="chat-new-btn-text">Начать диалог</span></button>
         </div>
         <div class="chat-side-hint" id="chatHiddenHint" hidden>Скрытые диалоги. Новое сообщение от тьютора вернёт диалог в список.</div>
         <div class="chat-thread-list" id="chatThreadList"></div>
@@ -49,6 +110,7 @@
 
         <div class="chat-main" id="chatMain" hidden>
           <div class="chat-head">
+            <button type="button" class="chat-back-btn" id="chatMobileBack" title="К диалогам" aria-label="К диалогам"><i data-lucide="chevron-left"></i></button>
             <button type="button" class="chat-avatar chat-avatar-btn" id="chatAvatar" title="Информация о собеседнике"></button>
             <div class="chat-head-meta chat-head-meta-btn" id="chatPeerMeta" role="button" tabindex="0" title="Информация о собеседнике">
               <div class="chat-head-name" id="chatPeerName"></div>
@@ -81,10 +143,8 @@
               <button class="chat-attach-btn" id="chatAttachBtn" type="button" title="Прикрепить файл или фото"><i data-lucide="paperclip"></i></button>
               <button class="chat-attach-btn chat-voice-btn" id="chatVoiceBtn" type="button" title="Записать голосовое сообщение"><i data-lucide="mic"></i></button>
               <input type="file" id="chatFileInput" multiple hidden>
-              <textarea class="chat-input" id="chatInput" rows="1" placeholder="Сообщение… (Ctrl+V — вставить фото)" maxlength="5000"></textarea>
-              <button class="btn-primary" id="chatSendBtn" type="button"><i data-lucide="send"></i> Отправить</button>
+              <textarea class="chat-input" id="chatInput" rows="1" placeholder="Сообщение…" maxlength="5000"></textarea>
             </div>
-            <div class="hint chat-hint" id="chatHint">Голосовое — кнопка с микрофоном, до 5 минут: запись можно прослушать до отправки, а отправленную — расшифровать кнопкой под плеером (расшифровка идёт в браузере, текст нигде не сохраняется). Скриншот или фото можно вставить из буфера — Ctrl+V. Файлы до 10 штук.</div>
           </div>
         </div>
       </div>

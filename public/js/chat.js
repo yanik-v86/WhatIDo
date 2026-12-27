@@ -758,6 +758,7 @@ function renderChatHeader() {
   if (!thread) {
     if (empty) empty.hidden = false;
     if (main) main.hidden = true;
+    chatSetMobileOpen(false);
     return;
   }
   if (empty) empty.hidden = true;
@@ -1058,11 +1059,28 @@ function clearChatReply() {
   renderChatReplyBar();
 }
 
+function chatIsMobile() {
+  return window.matchMedia('(max-width: 900px)').matches;
+}
+
+function chatSetMobileOpen(open) {
+  const layout = document.getElementById('chatLayout');
+  if (layout) layout.classList.toggle('chat-mobile-open', !!open);
+}
+
+function chatSetNavOpen(open) {
+  document.body.classList.toggle('chat-nav-open', !!open);
+  const overlay = document.getElementById('chatNavOverlay');
+  if (overlay) overlay.hidden = !open;
+}
+
 function selectChatThread(id) {
   if (chatVoiceRec) stopChatVoice(true);
   chatActiveId = Number(id) || 0;
   chatVoicePlay = { id: 0, time: 0, playing: false };
   clearChatReply();
+  chatSetNavOpen(false);
+  if (chatActiveId) chatSetMobileOpen(true);
   renderChatThreads();
   loadChatMessages();
   markChatRead();
@@ -1307,8 +1325,6 @@ async function sendChatMessage() {
   const voice = chatPendingVoice;
   if (!body && !files.length && !voice) return;
   chatSending = true;
-  const sendBtn = document.getElementById('chatSendBtn');
-  if (sendBtn) sendBtn.disabled = true;
   try {
     const fd = new FormData();
     fd.append('body', body);
@@ -1343,7 +1359,6 @@ async function sendChatMessage() {
     showToast(e.message || 'Сообщение не отправлено', true);
   } finally {
     chatSending = false;
-    if (sendBtn) sendBtn.disabled = false;
     input.focus();
   }
 }
@@ -1541,8 +1556,11 @@ function initChatPage() {
   const input = document.getElementById('chatInput');
   const fileInput = document.getElementById('chatFileInput');
   const attachBtn = document.getElementById('chatAttachBtn');
-  const sendBtn = document.getElementById('chatSendBtn');
   const reloadBtn = document.getElementById('chatReloadBtn');
+  const mobileReloadBtn = document.getElementById('chatMobileReloadBtn');
+  const mobileMenuBtn = document.getElementById('chatMobileMenuBtn');
+  const mobileBackBtn = document.getElementById('chatMobileBack');
+  const navOverlay = document.getElementById('chatNavOverlay');
   const newBtn = document.getElementById('chatNewBtn');
   const hiddenBtn = document.getElementById('chatHiddenBtn');
   const newModal = document.getElementById('chatNewModal');
@@ -1688,8 +1706,11 @@ function initChatPage() {
   if (voiceBtn) voiceBtn.addEventListener('click', startChatVoice);
   if (voiceStop) voiceStop.addEventListener('click', () => stopChatVoice(false));
   if (voiceCancel) voiceCancel.addEventListener('click', () => stopChatVoice(true));
-  if (sendBtn) sendBtn.addEventListener('click', sendChatMessage);
   if (reloadBtn) reloadBtn.addEventListener('click', () => { loadChatThreads(); loadChatMessages(); });
+  if (mobileReloadBtn) mobileReloadBtn.addEventListener('click', () => { loadChatThreads(); loadChatMessages(); });
+  if (mobileBackBtn) mobileBackBtn.addEventListener('click', () => chatSetMobileOpen(false));
+  if (mobileMenuBtn) mobileMenuBtn.addEventListener('click', () => chatSetNavOpen(!document.body.classList.contains('chat-nav-open')));
+  if (navOverlay) navOverlay.addEventListener('click', () => chatSetNavOpen(false));
   if (attachBtn) attachBtn.addEventListener('click', () => fileInput && fileInput.click());
   if (fileInput) {
     fileInput.addEventListener('change', () => {
@@ -1710,6 +1731,7 @@ function initChatPage() {
   if (hiddenBtn) hiddenBtn.addEventListener('click', () => {
     chatHiddenMode = !chatHiddenMode;
     chatActiveId = 0;
+    chatSetMobileOpen(false);
     renderChatHiddenBtn();
     loadChatThreads();
   });
@@ -1769,6 +1791,7 @@ function initChatPage() {
 
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
+    if (document.body.classList.contains('chat-nav-open')) { chatSetNavOpen(false); return; }
     if (chatVoiceRec) { stopChatVoice(true); return; }
     if (editModal && editModal.classList.contains('open')) { closeChatEditModal(); return; }
     if (chatReplyTo) { clearChatReply(); return; }
@@ -1788,12 +1811,27 @@ function initChatPage() {
   if (layout) layout.classList.remove('chat-layout-solo');
   const emptySub = document.querySelector('#chatEmpty .chat-empty-sub');
   if (emptySub && !isAdmin()) emptySub.textContent = 'Выберите диалог или начните новый — можно писать любому пользователю';
+  const mobileMq = window.matchMedia('(max-width: 900px)');
+  const syncChatViewport = () => {
+    if (mobileMq.matches) document.documentElement.classList.remove('sidebar-collapsed');
+    else chatSetNavOpen(false);
+  };
+  if (mobileMq.addEventListener) mobileMq.addEventListener('change', syncChatViewport);
+  syncChatViewport();
 
   loadChatThreads().then(async () => {
     if (!isAdmin()) {
       const id = chatThreads[0] ? chatThreads[0].id : await ensureOwnThread();
       if (id) selectChatThread(id);
-      else renderChatHeader();
+      else {
+        chatSetMobileOpen(false);
+        renderChatHeader();
+      }
+    } else if (chatIsMobile()) {
+      chatActiveId = 0;
+      chatSetMobileOpen(false);
+      renderChatHeader();
+      renderChatMessages();
     } else if (chatThreads[0]) {
       selectChatThread(chatThreads[0].id);
     } else {

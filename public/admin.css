@@ -1717,6 +1717,10 @@ a.chat-user-row:hover{border-color:var(--accent)}
 .chat-voice-chip-title{font-weight:600;white-space:nowrap}
 .chat-voice-chip-head .chat-attach-size{margin-left:auto}
 .chat-voice-chip-wave{width:100%;height:30px;display:block}
+.msg-voice.chat-voice-chip-player{min-width:0;max-width:none;width:100%;padding:0;border:none;background:none;gap:8px}
+.chat-voice-chip-player .msg-voice-play{width:30px;height:30px}
+.chat-voice-chip-player .msg-voice-wave{height:30px}
+.chat-voice-chip-player .msg-voice-body{gap:2px}
 .msg-voice{display:flex;align-items:center;gap:9px;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:7px 10px;width:100%;min-width:240px;max-width:360px}
 .msg-voice-play{width:34px;height:34px;border-radius:50%;border:none;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;padding:0}
 .msg-voice-play:hover{filter:brightness(1.07)}

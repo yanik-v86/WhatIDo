@@ -19,6 +19,7 @@ let chatActiveId = 0;
 let chatMessages = [];
 let chatPendingFiles = [];
 let chatPendingVoice = null;
+let chatPendingVoiceUrl = '';
 let chatLoading = false;
 let chatSending = false;
 let chatEditId = 0;
@@ -357,9 +358,7 @@ function chatSetVoiceIcon(btn, name) {
 }
 
 function chatPauseOtherVoices(audio) {
-  const box = document.getElementById('chatMessages');
-  if (!box) return;
-  box.querySelectorAll('audio[data-voice-audio]').forEach(a => {
+  document.querySelectorAll('audio[data-voice-audio]').forEach(a => {
     if (a !== audio && !a.paused) a.pause();
   });
 }
@@ -367,7 +366,10 @@ function chatPauseOtherVoices(audio) {
 function chatUpdateVoiceProgress(wrap, audio) {
   if (!wrap || !audio) return;
   const wave = String(wrap.dataset.wave || '').split(',').map(Number).filter(n => Number.isFinite(n));
-  const progress = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.currentTime / audio.duration : 0;
+  const total = Number.isFinite(audio.duration) && audio.duration > 0
+    ? audio.duration
+    : (Number(wrap.dataset.duration) || 0) / 1000;
+  const progress = total > 0 ? (audio.currentTime || 0) / total : 0;
   chatDrawWave(wrap.querySelector('canvas'), wave.length ? wave : [0], progress);
   const cur = wrap.querySelector('[data-voice-cur]');
   if (cur) cur.textContent = chatDuration((audio.currentTime || 0) * 1000);
@@ -438,6 +440,26 @@ function chatSeekVoice(wrap, fraction) {  if (!wrap) return;
   const pos = Math.max(0, Math.min(total - 0.05, fraction * total));
   try { audio.currentTime = pos; } catch {}
   if (audio.paused) audio.play().catch(() => {});
+  chatUpdateVoiceProgress(wrap, audio);
+}
+
+function chatVoiceSeekKeydown(e) {
+  const wave = e.target.closest('[data-voice-seek]');
+  if (!wave) return;
+  const wrap = wave.closest('.msg-voice');
+  const audio = wrap && wrap.querySelector('audio');
+  if (!audio) return;
+  if (e.key === ' ' || e.key === 'Enter') {
+    e.preventDefault();
+    chatToggleVoice(wrap);
+    return;
+  }
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  e.preventDefault();
+  const total = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (Number(wrap.dataset.duration) || 0) / 1000;
+  if (!total) return;
+  const step = e.key === 'ArrowLeft' ? -5 : 5;
+  audio.currentTime = Math.max(0, Math.min(total, (audio.currentTime || 0) + step));
   chatUpdateVoiceProgress(wrap, audio);
 }
 
@@ -885,9 +907,25 @@ function chatPasteFileName(file) {
   return `Вставка ${todayIso()} ${nowHm().replace(':', '-')}-${pad(d.getSeconds())}${chatExt(file.name) || '.png'}`;
 }
 
+function chatRevokePendingVoiceUrl() {
+  if (chatPendingVoiceUrl) {
+    try { URL.revokeObjectURL(chatPendingVoiceUrl); } catch {}
+    chatPendingVoiceUrl = '';
+  }
+}
+
+function chatPendingVoiceSrc(v) {
+  if (!chatPendingVoiceUrl && v && v.file) {
+    try { chatPendingVoiceUrl = URL.createObjectURL(v.file); } catch { chatPendingVoiceUrl = ''; }
+  }
+  return chatPendingVoiceUrl;
+}
+
 function chatPendingVoiceHtml() {
   const v = chatPendingVoice;
   if (!v) return '';
+  const src = chatPendingVoiceSrc(v);
+  const wave = (v.waveform || []).join(',');
   return `<div class="chat-voice-chip" data-voice-chip>
     <div class="chat-voice-chip-head">
       <i data-lucide="audio-lines"></i>
@@ -895,7 +933,14 @@ function chatPendingVoiceHtml() {
       <span class="chat-attach-size">${chatHumanSize(v.file.size)}</span>
       <button type="button" class="chat-attach-del" data-voice-remove title="Убрать">✕</button>
     </div>
-    <canvas class="chat-voice-chip-wave" data-voice-chip-wave></canvas>
+    <div class="msg-voice chat-voice-chip-player" data-voice-id="pending" data-duration="${Number(v.durationMs) || 0}" data-wave="${esc(wave)}">
+      <button type="button" class="msg-voice-play" data-voice-toggle title="Слушать"><i data-lucide="play"></i></button>
+      <div class="msg-voice-body">
+        <div class="msg-voice-wave" data-voice-seek tabindex="0" role="slider" aria-label="Перемотка"><canvas class="chat-voice-chip-wave" data-voice-chip-wave></canvas></div>
+        <div class="msg-voice-meta"><span data-voice-cur>0:00</span> / <span data-voice-total>${chatDuration(v.durationMs)}</span></div>
+      </div>
+      <audio preload="metadata" src="${esc(src)}" data-voice-audio></audio>
+    </div>
   </div>`;
 }
 
@@ -1278,6 +1323,7 @@ async function sendChatMessage() {
     const data = await chatApi(`/api/chat/threads/${chatActiveId}/messages`, { method: 'POST', headers: hdr(), body: fd });
     chatPendingFiles = [];
     chatPendingVoice = null;
+    chatRevokePendingVoiceUrl();
     renderChatAttach();
     clearChatReply();
     input.value = '';
@@ -1372,6 +1418,7 @@ function finalizeChatVoice(st) {
   }
   const ext = chatVoiceExtForMime(st.mimeType || blob.type);
   const file = new File([blob], `voice${ext}`, { type: blob.type || st.mimeType || 'audio/webm' });
+  chatRevokePendingVoiceUrl();
   chatPendingVoice = {
     file,
     durationMs: st.durationMs || 0,
@@ -1567,25 +1614,7 @@ function initChatPage() {
     ['timeupdate', 'play', 'pause', 'ended', 'loadedmetadata', 'durationchange'].forEach(type => {
       box.addEventListener(type, chatVoiceAudioEvent, true);
     });
-    box.addEventListener('keydown', e => {
-      const wave = e.target.closest('[data-voice-seek]');
-      if (!wave) return;
-      const wrap = wave.closest('.msg-voice');
-      const audio = wrap && wrap.querySelector('audio');
-      if (!audio) return;
-      if (e.key === ' ' || e.key === 'Enter') {
-        e.preventDefault();
-        chatToggleVoice(wrap);
-        return;
-      }
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      e.preventDefault();
-      const total = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (Number(wrap.dataset.duration) || 0) / 1000;
-      if (!total) return;
-      const step = e.key === 'ArrowLeft' ? -5 : 5;
-      audio.currentTime = Math.max(0, Math.min(total, (audio.currentTime || 0) + step));
-      chatUpdateVoiceProgress(wrap, audio);
-    });
+    box.addEventListener('keydown', chatVoiceSeekKeydown);
   }
   window.addEventListener('resize', chatRenderVoiceWaves);
   const replyCancel = document.getElementById('chatReplyCancel');
@@ -1629,13 +1658,29 @@ function initChatPage() {
   if (attachBox) {
     attachBox.addEventListener('click', e => {
       if (e.target.closest('[data-voice-remove]')) {
+        chatRevokePendingVoiceUrl();
         chatPendingVoice = null;
         renderChatAttach();
+        return;
+      }
+      const voiceToggle = e.target.closest('[data-voice-toggle]');
+      if (voiceToggle) {
+        chatToggleVoice(voiceToggle.closest('.msg-voice'));
+        return;
+      }
+      const voiceWave = e.target.closest('[data-voice-seek]');
+      if (voiceWave) {
+        const rect = voiceWave.getBoundingClientRect();
+        chatSeekVoice(voiceWave.closest('.msg-voice'), rect.width ? (e.clientX - rect.left) / rect.width : 0);
         return;
       }
       const btn = e.target.closest('[data-remove]');
       if (btn) removeChatFile(Number(btn.dataset.remove));
     });
+    ['timeupdate', 'play', 'pause', 'ended', 'loadedmetadata', 'durationchange'].forEach(type => {
+      attachBox.addEventListener(type, chatVoiceAudioEvent, true);
+    });
+    attachBox.addEventListener('keydown', chatVoiceSeekKeydown);
   }
   const voiceBtn = document.getElementById('chatVoiceBtn');
   const voiceStop = document.getElementById('chatVoiceStop');

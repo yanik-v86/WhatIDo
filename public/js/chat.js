@@ -557,7 +557,12 @@ function chatMessageHtml(m) {
   const role = mine ? '' : (m.sender_role === 'admin' ? 'администратор' : 'тьютор');
   if (m.deleted_at) return '';
   const canDeleteAll = mine || isAdmin();
-  return `<div class="msg ${mine ? 'msg-mine' : ''}" data-msg="${m.id}">
+  const files = Array.isArray(m.files) ? m.files : [];
+  const isVoiceFile = f => f && f.kind === 'voice';
+  const isImageFile = f => f && CHAT_IMAGE_EXT.test(f.name || '');
+  const mediaOnly = !!files.length && !String(m.body || '').trim()
+    && files.every(f => isVoiceFile(f) || isImageFile(f));
+  return `<div class="msg ${mine ? 'msg-mine' : ''}${mediaOnly ? ' msg-media' : ''}" data-msg="${m.id}">
     <div class="msg-head">
       <span class="msg-who">${esc(who)}</span>
       ${role ? `<span class="msg-role">${esc(role)}</span>` : ''}

@@ -3635,6 +3635,37 @@ document.getElementById('linkCreateCloseBtn').addEventListener('click', closeLin
 document.getElementById('linkCreateSaveBtn').addEventListener('click', createLink);
 document.getElementById('linkCopyBtn').addEventListener('click', copyLink);
 
+function setJournalNavOpen(open) {
+  document.body.classList.toggle('journal-nav-open', !!open);
+  const overlay = document.getElementById('journalNavOverlay');
+  if (overlay) overlay.hidden = !open;
+  const btn = document.getElementById('journalMenuBtn');
+  if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+const journalMenuBtn = document.getElementById('journalMenuBtn');
+const journalNavOverlay = document.getElementById('journalNavOverlay');
+const journalSidebar = document.getElementById('sidebar');
+if (journalMenuBtn) journalMenuBtn.addEventListener('click', () => setJournalNavOpen(!document.body.classList.contains('journal-nav-open')));
+if (journalNavOverlay) journalNavOverlay.addEventListener('click', () => setJournalNavOpen(false));
+if (journalSidebar) {
+  journalSidebar.addEventListener('click', e => {
+    if (!document.body.classList.contains('journal-nav-open')) return;
+    if (e.target.closest('.nav-dot')) return;
+    if (e.target.closest('a')) setJournalNavOpen(false);
+  });
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.body.classList.contains('journal-nav-open')) setJournalNavOpen(false);
+});
+const journalMobileMq = window.matchMedia('(max-width: 900px)');
+const syncJournalViewport = () => {
+  if (journalMobileMq.matches) document.documentElement.classList.remove('sidebar-collapsed');
+  else setJournalNavOpen(false);
+};
+if (journalMobileMq.addEventListener) journalMobileMq.addEventListener('change', syncJournalViewport);
+syncJournalViewport();
+
 (async () => {
   if (await checkAuth()) {
     buildSidebar(document.body.dataset.page);

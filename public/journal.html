@@ -152,24 +152,86 @@
   .enhance-body { flex-direction: column; }
   .enhance-sliders { flex: 1 1 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 }
+.journal-head { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+.journal-head h2 { margin-bottom: 0; }
+.journal-menu-btn { display: none; align-items: center; justify-content: center; width: 40px; height: 40px; flex-shrink: 0; padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text); cursor: pointer; }
+.journal-menu-btn svg { width: 20px; height: 20px; }
+.journal-nav-overlay { display: none; }
+@media (max-width: 900px) {
+  body[data-page="journal"].journal-nav-open { overflow: hidden; }
+  body[data-page="journal"] .layout { display: block; min-height: 100dvh; }
+  body[data-page="journal"] .sidebar { width: min(84vw, 300px) !important; transform: translateX(-105%); transition: transform .22s ease; z-index: 80; box-shadow: 0 18px 48px rgba(0,0,0,.35); padding-bottom: env(safe-area-inset-bottom); }
+  body[data-page="journal"].journal-nav-open .sidebar { transform: translateX(0); }
+  body[data-page="journal"] .sidebar .sidebar-rail-btn { display: none; }
+  body[data-page="journal"] .main { margin-left: 0; padding: 14px 12px calc(24px + env(safe-area-inset-bottom)); min-width: 0; }
+  body.has-dock-bottom[data-page="journal"] .main { padding-bottom: calc(24px + var(--dock-bottom-space, 80px)); }
+  .journal-menu-btn { display: inline-flex; }
+  .journal-head { margin-bottom: 14px; }
+  .journal-head h2 { font-size: 1.2rem; }
+  .journal-nav-overlay:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 78; background: rgba(0,0,0,.45); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+  .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: end; margin-bottom: 14px; }
+  .filters > div { min-width: 0; }
+  .filters > .filter-field--full { grid-column: 1 / -1; }
+  .filters input:not([type=checkbox]), .filters select { width: 100%; max-width: none !important; min-width: 0; font-size: 16px; }
+  .filters label { margin-bottom: 3px; }
+  .filters .filter-field > button { width: 100%; min-height: 40px; padding: 8px 10px !important; font-size: .82rem !important; white-space: normal !important; line-height: 1.2; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+  .filters .view-toggle { display: flex; width: 100%; }
+  .filters .view-toggle button { flex: 1; padding: 9px 10px; }
+  .card { flex-wrap: wrap; align-items: flex-start; gap: 8px 10px; padding: 12px; }
+  .card > .img-media { width: 64px; height: 64px; }
+  .card > .info { flex: 1 1 calc(100% - 74px); min-width: 0; }
+  .card > .edit, .card > .del { flex: 1 1 40px; min-width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--border); border-radius: 8px; }
+  .journal-card .foot { flex-wrap: wrap; gap: 6px; padding: 8px 12px; }
+  .journal-card .foot > span:last-child { display: inline-flex; align-items: center; gap: 2px; }
+  .journal-card .foot .edit, .journal-card .foot .del { width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+  .pager button { padding: 8px 13px; }
+  .entry-date-pop { max-width: calc(100vw - 16px); }
+  .modal-overlay:not(.report-overlay) { padding: 12px; }
+  .edit-modal { width: 94vw; max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain; padding: 16px; gap: 12px; border-radius: 14px; }
+  .edit-modal input, .edit-modal select, .edit-modal textarea { font-size: 16px; }
+  .edit-modal #linkStudent { max-width: none; }
+  .edit-modal .card-foot { gap: 8px; }
+  .edit-modal .card-foot > .btn-primary { flex: 1 1 44%; justify-content: center; text-align: center; }
+  .edit-rating { grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .video-modal { width: 94vw; padding: 12px; }
+  .video-dl { padding: 5px 10px; }
+  .video-close { width: 36px; height: 36px; }
+  #videoPlayer { max-height: 70dvh; }
+  .enhance-foot { justify-content: stretch; }
+  .enhance-ai-mode { width: 100%; min-width: 0; }
+  .enhance-ai-hint { max-width: none; }
+  .cpu-enhance-head { padding: 12px; gap: 8px; }
+  .cpu-enhance-bodywrap { padding: 12px; }
+  .cpu-enhance-footwrap { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+  .cpu-enhance-compare { min-height: 200px; }
+  .cpu-enhance-tools { top: 8px; right: 8px; gap: 4px; }
+  .cpu-enhance-seg button { padding: 7px 8px; font-size: .76rem; }
+  .cpu-enhance-zoom-level { min-width: 48px; }
+  #imgModal > img { max-width: 100%; max-height: 84dvh; }
+  .img-modal-arrow { width: 38px; height: 38px; }
+}
 </style>
 </head>
 <body data-page="journal">
+<div class="journal-nav-overlay" id="journalNavOverlay" hidden></div>
 <div class="layout">
   <div class="sidebar" id="sidebar"></div>
   <div class="main">
-    <h2>Журнал</h2>
+    <div class="journal-head">
+      <button type="button" class="journal-menu-btn" id="journalMenuBtn" title="Меню" aria-label="Открыть меню" aria-controls="sidebar" aria-expanded="false"><i data-lucide="panel-left"></i></button>
+      <h2>Журнал</h2>
+    </div>
     <div class="filters">
-      <div><label>Поиск</label><input type="text" id="searchInput" class="search-input" placeholder="Имя или описание"></div>
-      <div><label>Студент</label><input type="text" id="studentFilter" list="studentFilterList" placeholder="Все / введите имя..."><datalist id="studentFilterList"></datalist></div>
-      <div><label>Группа</label><select id="groupFilter"><option value="">Все группы</option></select></div>
-      <div><label>Модуль</label><input type="text" id="moduleFilter" list="moduleFilterList" placeholder="Все модули" autocomplete="off"><datalist id="moduleFilterList"></datalist></div>
-      <div><label>С</label><input type="date" id="dateFrom"></div>
-      <div><label>По</label><input type="date" id="dateTo"></div>
-      <div><label>&nbsp;</label><button type="button" id="exportCsvBtn" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 16px;font-size:.85rem;cursor:pointer;white-space:nowrap">Экспорт CSV</button></div>
-      <div><label>&nbsp;</label><button type="button" id="createLinkBtn" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 16px;font-size:.85rem;cursor:pointer;white-space:nowrap">Ссылка</button></div>
-      <div><label>&nbsp;</label><button type="button" id="lessonReportBtn" style="background:var(--card);border:1px solid var(--border);color:var(--accent);border-radius:8px;padding:8px 16px;font-size:.85rem;font-weight:600;cursor:pointer;white-space:nowrap">Что прошли на занятии</button></div>
-      <div><label>&nbsp;</label>
+      <div class="filter-field filter-field--full"><label>Поиск</label><input type="text" id="searchInput" class="search-input" placeholder="Имя или описание"></div>
+      <div class="filter-field"><label>Студент</label><input type="text" id="studentFilter" list="studentFilterList" placeholder="Все / введите имя..."><datalist id="studentFilterList"></datalist></div>
+      <div class="filter-field"><label>Группа</label><select id="groupFilter"><option value="">Все группы</option></select></div>
+      <div class="filter-field filter-field--full"><label>Модуль</label><input type="text" id="moduleFilter" list="moduleFilterList" placeholder="Все модули" autocomplete="off"><datalist id="moduleFilterList"></datalist></div>
+      <div class="filter-field"><label>С</label><input type="date" id="dateFrom"></div>
+      <div class="filter-field"><label>По</label><input type="date" id="dateTo"></div>
+      <div class="filter-field"><label>&nbsp;</label><button type="button" id="exportCsvBtn" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 16px;font-size:.85rem;cursor:pointer;white-space:nowrap">Экспорт CSV</button></div>
+      <div class="filter-field"><label>&nbsp;</label><button type="button" id="createLinkBtn" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 16px;font-size:.85rem;cursor:pointer;white-space:nowrap">Ссылка</button></div>
+      <div class="filter-field filter-field--full"><label>&nbsp;</label><button type="button" id="lessonReportBtn" style="background:var(--card);border:1px solid var(--border);color:var(--accent);border-radius:8px;padding:8px 16px;font-size:.85rem;font-weight:600;cursor:pointer;white-space:nowrap">Что прошли на занятии</button></div>
+      <div class="filter-field filter-field--full"><label>&nbsp;</label>
         <div class="view-toggle" id="viewToggle">
           <button data-view="list" type="button">Список</button>
           <button data-view="cards" type="button">Карточки</button>

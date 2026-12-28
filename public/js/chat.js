@@ -982,6 +982,7 @@ function renderChatAttach() {
   if (!chatPendingFiles.length && !chatPendingVoice) {
     box.hidden = true;
     box.innerHTML = '';
+    updateChatSendButton();
     return;
   }
   box.hidden = false;
@@ -993,6 +994,7 @@ function renderChatAttach() {
   </span>`).join('');
   renderIcons();
   chatRenderPendingVoiceWave();
+  updateChatSendButton();
 }
 
 function addChatFiles(list) {
@@ -1030,6 +1032,22 @@ function autoGrowChatInput(el) {
   if (!input) return;
   input.style.height = 'auto';
   input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
+}
+
+function updateChatSendButton() {
+  const input = document.getElementById('chatInput');
+  const btn = document.getElementById('chatSendBtn');
+  const attachBtn = document.getElementById('chatAttachBtn');
+  const hasText = !!(input && input.value.trim());
+  const hasAttach = chatPendingFiles.length > 0 || !!chatPendingVoice;
+  const row = document.querySelector('.chat-compose-row');
+  if (row) row.classList.toggle('has-text', hasText);
+  if (attachBtn) attachBtn.classList.toggle('has-files', hasAttach);
+  if (!btn) return;
+  const disabled = !!chatSending || !!chatVoiceRec || !chatActiveId || (!hasText && !hasAttach);
+  btn.disabled = disabled;
+  btn.classList.toggle('sending', !!chatSending);
+  btn.setAttribute('aria-busy', chatSending ? 'true' : 'false');
 }
 
 function renderChatReplyBar() {
@@ -1115,6 +1133,7 @@ function selectChatThread(id) {
   clearChatReply();
   chatSetNavOpen(false);
   if (chatActiveId) chatSetMobileOpen(true);
+  updateChatSendButton();
   renderChatThreads();
   loadChatMessages();
   markChatRead();
@@ -1359,6 +1378,7 @@ async function sendChatMessage() {
   const voice = chatPendingVoice;
   if (!body && !files.length && !voice) return;
   chatSending = true;
+  updateChatSendButton();
   try {
     const fd = new FormData();
     fd.append('body', body);
@@ -1378,6 +1398,7 @@ async function sendChatMessage() {
     clearChatReply();
     input.value = '';
     autoGrowChatInput();
+    updateChatSendButton();
     const stick = chatAtBottom();
     if (data.message) addChatMessage(data.message);
     const thread = chatThreads.find(t => t.id === chatActiveId);
@@ -1393,6 +1414,7 @@ async function sendChatMessage() {
     showToast(e.message || 'Сообщение не отправлено', true);
   } finally {
     chatSending = false;
+    updateChatSendButton();
     input.focus();
   }
 }
@@ -1444,6 +1466,7 @@ function renderChatVoiceRec() {
     btn.title = on ? 'Остановить запись' : 'Записать голосовое сообщение';
     renderIcons();
   }
+  updateChatSendButton();
 }
 
 function finalizeChatVoice(st) {
@@ -1590,6 +1613,7 @@ function initChatPage() {
   const input = document.getElementById('chatInput');
   const fileInput = document.getElementById('chatFileInput');
   const attachBtn = document.getElementById('chatAttachBtn');
+  const sendBtn = document.getElementById('chatSendBtn');
   const reloadBtn = document.getElementById('chatReloadBtn');
   const mobileReloadBtn = document.getElementById('chatMobileReloadBtn');
   const mobileMenuBtn = document.getElementById('chatMobileMenuBtn');
@@ -1746,6 +1770,7 @@ function initChatPage() {
   if (mobileMenuBtn) mobileMenuBtn.addEventListener('click', () => chatSetNavOpen(!document.body.classList.contains('chat-nav-open')));
   if (navOverlay) navOverlay.addEventListener('click', () => chatSetNavOpen(false));
   if (attachBtn) attachBtn.addEventListener('click', () => fileInput && fileInput.click());
+  if (sendBtn) sendBtn.addEventListener('click', () => sendChatMessage());
   if (fileInput) {
     fileInput.addEventListener('change', () => {
       addChatFiles([...fileInput.files]);
@@ -1753,7 +1778,10 @@ function initChatPage() {
     });
   }
   if (input) {
-    input.addEventListener('input', autoGrowChatInput);
+    input.addEventListener('input', () => {
+      autoGrowChatInput();
+      updateChatSendButton();
+    });
     input.addEventListener('keydown', e => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
@@ -1761,6 +1789,7 @@ function initChatPage() {
       }
     });
   }
+  updateChatSendButton();
   if (newBtn) newBtn.addEventListener('click', openChatNewModal);
   if (hiddenBtn) hiddenBtn.addEventListener('click', () => {
     chatHiddenMode = !chatHiddenMode;

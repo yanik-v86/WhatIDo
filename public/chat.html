@@ -16,6 +16,10 @@
 .chat-new-user-item .cn-sub{font-size:12px;opacity:.7}
 .chat-new-modal .settings-field{position:relative}
 .chat-back-btn,.chat-mobile-icon-btn,.chat-nav-overlay{display:none}
+.chat-compose-divider,.chat-send-btn{display:none}
+.chat-compose-row .chat-file-btn{order:1}
+.chat-compose-row .chat-voice-btn{order:2}
+.chat-compose-row .chat-input{order:3}
 .chat-back-btn{align-items:center;justify-content:center;width:38px;height:38px;flex-shrink:0;border:none;border-radius:50%;background:transparent;color:var(--text);cursor:pointer;padding:0}
 .chat-back-btn:hover{background:var(--bg)}
 .chat-back-btn svg,.chat-mobile-icon-btn svg{width:20px;height:20px}
@@ -68,9 +72,24 @@
   .msg-voice,.msg-voice-wrap{min-width:0;max-width:100%;width:100%}
   .msg-voice{min-width:0}
   .chat-composer{padding:8px 10px calc(10px + env(safe-area-inset-bottom));gap:6px;flex-shrink:0;background:var(--card)}
-  .chat-compose-row{align-items:flex-end;gap:6px}
-  .chat-attach-btn{width:42px;height:42px;border-radius:50%}
-  .chat-input{min-height:42px;max-height:130px;padding:10px 14px;border-radius:21px;font-size:16px;line-height:1.35}
+  .chat-compose-row{align-items:flex-end;gap:6px;width:100%;padding:4px 4px 4px 12px;background:var(--bg);border:1px solid var(--border);border-radius:25px;transition:border-color .18s ease,box-shadow .18s ease}
+  .chat-compose-row:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 14%,transparent)}
+  .chat-compose-row .chat-input{order:1;flex:1 1 auto;width:auto;min-width:0;min-height:42px;max-height:130px;margin:0;padding:10px 0;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:var(--text)!important;font-size:16px;line-height:1.35;overflow-y:auto;resize:none}
+  .chat-compose-row .chat-input:focus{outline:none!important;border:0!important;box-shadow:none!important}
+  .chat-compose-row .chat-input::placeholder{color:var(--muted)!important;opacity:.85}
+  .chat-compose-row .chat-attach-btn{order:2;width:42px;height:42px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted);transition:background-color .16s ease,color .16s ease}
+  .chat-compose-row .chat-attach-btn svg{width:17px;height:17px}
+  .chat-compose-row .chat-attach-btn:hover:not(.recording){background:color-mix(in srgb,var(--text) 7%,transparent);color:var(--text)}
+  .chat-compose-row .chat-attach-btn.has-files{color:var(--accent)}
+  .chat-compose-row .chat-voice-btn{order:4}
+  .chat-compose-row .chat-compose-divider{order:3;display:block;width:1px;height:28px;flex:0 0 1px;background:var(--border);opacity:.75;align-self:center}
+  .chat-compose-row .chat-send-btn{order:5;display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;padding:0;border:0;border-radius:50%;background:var(--accent);color:var(--card);cursor:pointer;flex-shrink:0;box-shadow:0 2px 8px color-mix(in srgb,var(--accent) 30%,transparent);transition:filter .16s ease,transform .16s ease,opacity .16s ease,box-shadow .16s ease}
+  .chat-compose-row .chat-send-btn svg{width:17px;height:17px}
+  .chat-compose-row .chat-send-btn:hover:not(:disabled){filter:brightness(1.06);transform:translateY(-1px);box-shadow:0 4px 12px color-mix(in srgb,var(--accent) 38%,transparent)}
+  .chat-compose-row .chat-send-btn:active:not(:disabled){transform:scale(.96)}
+  .chat-compose-row .chat-send-btn:disabled{opacity:.4;cursor:default;box-shadow:none}
+  .chat-compose-row .chat-send-btn.sending{opacity:.65;pointer-events:none}
+  .chat-compose-row.has-text .chat-file-btn,.chat-compose-row.has-text .chat-compose-divider,.chat-compose-row.has-text .chat-voice-btn{display:none}
   .chat-attach-list{gap:6px}
   .chat-reply-bar{padding:6px 8px;border-radius:12px}
   .chat-empty{padding:40px 20px}
@@ -142,10 +161,12 @@
               <button type="button" class="chat-voice-rec-stop" id="chatVoiceStop" title="Остановить и прикрепить"><i data-lucide="square"></i></button>
             </div>
             <div class="chat-compose-row">
-              <button class="chat-attach-btn" id="chatAttachBtn" type="button" title="Прикрепить файл или фото"><i data-lucide="paperclip"></i></button>
+              <textarea class="chat-input" id="chatInput" rows="1" placeholder="Написать сообщение..." maxlength="5000"></textarea>
+              <button class="chat-attach-btn chat-file-btn" id="chatAttachBtn" type="button" title="Прикрепить файл или фото"><i data-lucide="paperclip"></i></button>
+              <span class="chat-compose-divider" aria-hidden="true"></span>
               <button class="chat-attach-btn chat-voice-btn" id="chatVoiceBtn" type="button" title="Записать голосовое сообщение"><i data-lucide="mic"></i></button>
               <input type="file" id="chatFileInput" multiple hidden>
-              <textarea class="chat-input" id="chatInput" rows="1" placeholder="Сообщение…" maxlength="5000"></textarea>
+              <button class="chat-send-btn" id="chatSendBtn" type="button" title="Отправить сообщение" aria-label="Отправить сообщение" disabled><i data-lucide="send"></i></button>
             </div>
           </div>
         </div>

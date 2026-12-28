@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Группы — Админ-панель</title>
 <link rel="stylesheet" href="admin.css">
 <link rel="stylesheet" href="/admin-dark.css" disabled id="themeCss">
@@ -43,20 +43,81 @@
 .enhance-foot{justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap}
 .enhance-ai-mode{width:auto;min-width:200px;padding:9px 12px;font-size:.85rem}
 .enhance-ai-hint{font-size:.75rem;color:var(--muted);max-width:340px}
+.groups-head{display:flex;align-items:center;gap:12px;margin-bottom:20px}
+.groups-head h2{margin:0}
+.groups-menu-btn{display:none;align-items:center;justify-content:center;width:40px;height:40px;flex-shrink:0;padding:0;border:1px solid var(--border);border-radius:10px;background:var(--card);color:var(--text);cursor:pointer}
+.groups-menu-btn svg{width:20px;height:20px}
+.groups-nav-overlay{display:none}
 @media (max-width:800px){.enhance-body{flex-direction:column}.enhance-sliders{flex:1 1 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+@media (max-width:900px){
+  body[data-page="groups"].groups-nav-open{overflow:hidden}
+  body[data-page="groups"] .layout{display:block;min-height:100dvh}
+  body[data-page="groups"] .sidebar{width:min(84vw,300px) !important;transform:translateX(-105%);transition:transform .22s ease;z-index:80;box-shadow:0 18px 48px rgba(0,0,0,.35);padding-bottom:env(safe-area-inset-bottom)}
+  body[data-page="groups"].groups-nav-open .sidebar{transform:translateX(0)}
+  body[data-page="groups"] .sidebar .sidebar-rail-btn{display:none}
+  body[data-page="groups"] .main{margin-left:0;padding:14px 12px calc(24px + env(safe-area-inset-bottom));min-width:0}
+  body.has-dock-bottom[data-page="groups"] .main{padding-bottom:calc(24px + var(--dock-bottom-space,80px))}
+  .groups-menu-btn{display:inline-flex}
+  .groups-head{margin-bottom:14px}
+  .groups-head h2{font-size:1.2rem}
+  .groups-nav-overlay:not([hidden]){display:block;position:fixed;inset:0;z-index:78;background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+  .groups-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end;margin-bottom:14px}
+  .groups-filters > div{min-width:0}
+  .groups-filters .groups-filter-full{grid-column:1 / -1}
+  .groups-filters input:not([type=checkbox]),.groups-filters select{width:100%;max-width:none;min-width:0;font-size:16px}
+  .groups-filters label{margin-bottom:3px}
+  .groups-filters label.toggle{margin-bottom:0;padding:6px 0}
+  .groups-filters #groupFiltersReset{width:100%;min-height:40px}
+  .add-row{flex-wrap:wrap;margin-bottom:16px}
+  .add-row #newGroup{flex:1 1 100% !important;max-width:none !important;min-width:0;font-size:16px}
+  .add-row select{flex:1 1 calc(50% - 4px);min-width:0 !important;font-size:16px}
+  .add-row #addGroupBtn{flex:1 1 100%;min-height:44px}
+  .group-card{padding:14px}
+  .group-card .del,.group-card .hide-toggle{min-width:32px;min-height:32px;padding:6px}
+  .group-card .group-foot{flex-direction:column;align-items:stretch;gap:8px}
+  .group-card .group-foot > div{flex-wrap:wrap;gap:6px !important}
+  .group-card .group-foot > div > button{flex:1 1 auto;min-height:40px;padding:8px 12px}
+  .modal-overlay:not(#imgModal){padding:12px}
+  .edit-modal{width:94vw !important;max-width:94vw !important;max-height:92dvh !important;overflow-y:auto;overscroll-behavior:contain;padding:16px;gap:12px;border-radius:14px}
+  .edit-modal input,.edit-modal select,.edit-modal textarea{font-size:16px}
+  .gallery-modal{width:94vw;max-width:94vw;max-height:92dvh;padding:14px;gap:12px;border-radius:14px}
+  .gallery-head > div{width:100%}
+  .gallery-head #faceStudentFilter{flex:1 1 100%;width:100% !important;min-width:0 !important;font-size:16px}
+  .gallery-head .upload-btn{flex:1 1 auto;min-height:40px}
+  .photo-grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+  .photo-item .p-actions{flex-wrap:wrap}
+  .photo-item .p-actions button{padding:8px}
+  .gallery-foot .cancel{width:100%;min-height:44px}
+  .enhance-foot{justify-content:stretch}
+  .enhance-ai-mode{width:100%;min-width:0}
+  .enhance-ai-hint{max-width:none}
+  #faceViewerModal .edit-modal > div:first-child{flex-wrap:wrap}
+  #faceViewerModal .edit-modal > div:first-child > div{flex-wrap:wrap;width:100%}
+  #faceViewerModal .edit-modal > div:first-child button{flex:1 1 auto;min-height:40px}
+  #faceViewerModal .face-stage img{max-height:60dvh}
+  #photoHistoryList > div{flex-wrap:wrap}
+  .edit-modal .card-foot .btn-primary{flex:1 1 45%;justify-content:center;text-align:center}
+}
+@media (max-width:640px){
+  .group-grid{gap:12px}
+}
 </style>
 </head>
 <body data-page="groups">
+<div class="groups-nav-overlay" id="groupsNavOverlay" hidden></div>
 <div class="layout">
   <div class="sidebar" id="sidebar"></div>
   <div class="main">
-    <h2>Группы</h2>
-    <div class="filters">
+    <div class="groups-head">
+      <button type="button" class="groups-menu-btn" id="groupsMenuBtn" title="Меню" aria-label="Открыть меню" aria-controls="sidebar" aria-expanded="false"><i data-lucide="panel-left"></i></button>
+      <h2>Группы</h2>
+    </div>
+    <div class="filters groups-filters">
       <div><label>Филиал</label><select id="groupBranchFilter"><option value="">Все филиалы</option></select></div>
       <div><label>Тьютор</label><select id="groupTutorFilter"><option value="">Все тьюторы</option></select></div>
       <div><label>День</label><select id="groupDayFilter"><option value="">Все дни</option></select></div>
       <div><label>&nbsp;</label><button type="button" id="groupFiltersReset" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 16px;font-size:.85rem;cursor:pointer;white-space:nowrap">Сбросить</button></div>
-      <div><label class="toggle"><input type="checkbox" id="groupShowHidden"><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text">Скрытые</span></label></div>
+      <div class="groups-filter-full"><label class="toggle"><input type="checkbox" id="groupShowHidden"><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text">Скрытые</span></label></div>
     </div>
     <div class="add-row" style="align-items:center;gap:8px">
       <input type="text" id="newGroup" placeholder="Название группы" style="flex:1;max-width:300px">

@@ -1037,9 +1037,41 @@ async function populateNewGroupBranch() {
   }
 }
 
+function setGroupsNavOpen(open) {
+  document.body.classList.toggle('groups-nav-open', !!open);
+  const overlay = document.getElementById('groupsNavOverlay');
+  if (overlay) overlay.hidden = !open;
+  const btn = document.getElementById('groupsMenuBtn');
+  if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+const groupsMenuBtn = document.getElementById('groupsMenuBtn');
+const groupsNavOverlay = document.getElementById('groupsNavOverlay');
+const groupsSidebar = document.getElementById('sidebar');
+if (groupsMenuBtn) groupsMenuBtn.addEventListener('click', () => setGroupsNavOpen(!document.body.classList.contains('groups-nav-open')));
+if (groupsNavOverlay) groupsNavOverlay.addEventListener('click', () => setGroupsNavOpen(false));
+if (groupsSidebar) {
+  groupsSidebar.addEventListener('click', e => {
+    if (!document.body.classList.contains('groups-nav-open')) return;
+    if (e.target.closest('.nav-dot')) return;
+    if (e.target.closest('a')) setGroupsNavOpen(false);
+  });
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.body.classList.contains('groups-nav-open')) setGroupsNavOpen(false);
+});
+const groupsMobileMq = window.matchMedia('(max-width: 900px)');
+const syncGroupsViewport = () => {
+  if (groupsMobileMq.matches) document.documentElement.classList.remove('sidebar-collapsed');
+  else setGroupsNavOpen(false);
+};
+if (groupsMobileMq.addEventListener) groupsMobileMq.addEventListener('change', syncGroupsViewport);
+syncGroupsViewport();
+
 (async () => {
   if (await checkAuth()) {
     buildSidebar(document.body.dataset.page);
+    renderIcons();
     await populateNewGroupBranch();
     initGroupFilters();
     loadGroups();
@@ -1472,7 +1504,7 @@ async function loadPhotoHistory() {
       const canRollback = r.status === 'done' && r.before_path && r.action !== 'rollback' && !canApply;
       const err = r.error ? `<div style="color:#ef4444;font-size:.75rem;margin-top:4px">${esc(r.error)}</div>` : '';
       const time = r.finished_at || r.created_at;
-      return `<div style="display:flex;gap:10px;align-items:center;border:1px solid var(--border);border-radius:10px;padding:10px">
+      return `<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;border:1px solid var(--border);border-radius:10px;padding:10px">
         <div style="display:flex;flex-direction:column;gap:4px;text-align:center">
           ${before}
           <span style="font-size:.65rem;color:var(--muted)">было</span>

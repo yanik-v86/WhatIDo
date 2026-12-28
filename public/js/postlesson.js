@@ -305,7 +305,7 @@ function openPostTaskDetail(taskKey) {
   html += `<div style="display:flex;flex-direction:column;gap:10px">`;
   for (const s of steps) {
     html += `<div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px">`;
-    html += `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">`;
+    html += `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">`;
     html += `<span style="font-weight:600;font-size:13px">${s.done ? '✓' : '○'} ${esc(s.label)}</span>`;
     html += `<a class="btn-xs" href="${esc(s.link)}" title="Открыть раздел">Открыть</a>`;
     html += `</div>`;
@@ -409,9 +409,41 @@ if (plReasonSave) plReasonSave.addEventListener('click', async () => {
 if (plReasonCancel) plReasonCancel.addEventListener('click', closeReasonModal);
 if (plReasonModal) plReasonModal.addEventListener('click', (e) => { if (e.target === plReasonModal) closeReasonModal(); });
 
+function setPostLessonNavOpen(open) {
+  document.body.classList.toggle('pl-nav-open', !!open);
+  const overlay = document.getElementById('plNavOverlay');
+  if (overlay) overlay.hidden = !open;
+  const btn = document.getElementById('plMenuBtn');
+  if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+const plMenuBtn = document.getElementById('plMenuBtn');
+const plNavOverlay = document.getElementById('plNavOverlay');
+const plSidebar = document.getElementById('sidebar');
+if (plMenuBtn) plMenuBtn.addEventListener('click', () => setPostLessonNavOpen(!document.body.classList.contains('pl-nav-open')));
+if (plNavOverlay) plNavOverlay.addEventListener('click', () => setPostLessonNavOpen(false));
+if (plSidebar) {
+  plSidebar.addEventListener('click', e => {
+    if (!document.body.classList.contains('pl-nav-open')) return;
+    if (e.target.closest('.nav-dot')) return;
+    if (e.target.closest('a')) setPostLessonNavOpen(false);
+  });
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.body.classList.contains('pl-nav-open')) setPostLessonNavOpen(false);
+});
+const plMobileMq = window.matchMedia('(max-width: 900px)');
+const syncPostLessonViewport = () => {
+  if (plMobileMq.matches) document.documentElement.classList.remove('sidebar-collapsed');
+  else setPostLessonNavOpen(false);
+};
+if (plMobileMq.addEventListener) plMobileMq.addEventListener('change', syncPostLessonViewport);
+syncPostLessonViewport();
+
 (async () => {
   if (await checkAuth()) {
     buildSidebar(document.body.dataset.page);
+    renderIcons();
     loadPostLessonTasks();
   }
 })();

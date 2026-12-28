@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Задачи после занятия — Админ-панель</title>
 <link rel="stylesheet" href="admin.css">
 <link rel="stylesheet" href="/admin-dark.css" disabled id="themeCss">
@@ -77,11 +77,46 @@
   .pl-toolbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:14px; }
   .pl-toolbar input, .pl-toolbar select { padding:6px 10px; border:1px solid var(--border); border-radius:8px; font-size:13px; }
   .pl-summary { font-size:13px; color:var(--muted); margin-bottom:10px; }
+  .pl-menu-btn { display:none; align-items:center; justify-content:center; width:40px; height:40px; flex-shrink:0; padding:0; border:1px solid var(--border); border-radius:10px; background:var(--card); color:var(--text); cursor:pointer; }
+  .pl-menu-btn svg { width:20px; height:20px; }
+  .pl-nav-overlay { display:none; }
   @media (max-width: 900px) {
+    body[data-page="postlesson"].pl-nav-open { overflow:hidden; }
+    body[data-page="postlesson"] .layout { display:block; min-height:100dvh; }
+    body[data-page="postlesson"] .sidebar { width:min(84vw,300px) !important; transform:translateX(-105%); transition:transform .22s ease; z-index:80; box-shadow:0 18px 48px rgba(0,0,0,.35); padding-bottom:env(safe-area-inset-bottom); }
+    body[data-page="postlesson"].pl-nav-open .sidebar { transform:translateX(0); }
+    body[data-page="postlesson"] .sidebar .sidebar-rail-btn { display:none; }
+    body[data-page="postlesson"] .main { margin-left:0; padding:14px 12px calc(24px + env(safe-area-inset-bottom)); min-width:0; }
+    body.has-dock-bottom[data-page="postlesson"] .main { padding-bottom:calc(24px + var(--dock-bottom-space, 80px)); }
+    .pl-menu-btn { display:inline-flex; }
+    .pl-head { flex-wrap:wrap; align-items:center; gap:10px 12px; margin-bottom:14px; }
+    .pl-head h2 { font-size:1.2rem; }
+    .pl-head .page-sub { flex:1 0 100%; margin:0; }
+    .pl-nav-overlay:not([hidden]) { display:block; position:fixed; inset:0; z-index:78; background:rgba(0,0,0,.45); -webkit-backdrop-filter:blur(2px); backdrop-filter:blur(2px); }
     #plList { grid-template-columns:1fr; }
+    .pl-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; align-items:end; margin-bottom:14px; }
+    .pl-filters > div { min-width:0; }
+    .pl-filters .pl-filter-full { grid-column:1 / -1; }
+    .pl-filters input:not([type=checkbox]), .pl-filters select { width:100%; max-width:none; min-width:0; font-size:16px; }
+    .pl-filters label { margin-bottom:3px; }
+    .pl-filters label.toggle { margin-bottom:0; padding:6px 0; }
+    .pl-filters .pl-filter-toggle > label:first-child { display:none; }
+    .post-task-head { flex-wrap:wrap; gap:6px 10px; }
+    .post-task-badge { max-width:100%; }
+    .post-task-title, .post-task-meta, .post-task-badge, .post-task-hint, .post-task-basis-item, #plDetailTitle, #plDetailBody { overflow-wrap:anywhere; }
+    .post-task-step { white-space:normal; min-height:36px; }
+    .post-task-actions .btn-xs { flex:1 1 auto; min-height:40px; justify-content:center; text-align:center; display:inline-flex; align-items:center; }
+    .pager button { padding:8px 13px; }
+    .modal-overlay:not(#imgModal) { padding:12px; }
+    .edit-modal { width:94vw !important; max-width:94vw !important; max-height:92dvh !important; overflow-y:auto; overscroll-behavior:contain; padding:16px; gap:12px; border-radius:14px; }
+    .edit-modal input, .edit-modal select, .edit-modal textarea { font-size:16px; }
+    #imgModalSrc { max-width:100%; max-height:84dvh; }
   }
-  @media (max-width: 560px) {
-    .post-task-photo { flex:0 0 120px; width:120px; height:80px; }
+  @media (max-width: 640px) {
+    .post-task { padding:12px; }
+    .post-task-body { flex-direction:column; gap:10px; align-items:stretch; }
+    .post-task-photo { flex:none; width:100%; height:150px; }
+    .post-task-photo--empty { height:64px; }
   }
   @media (prefers-reduced-motion: reduce) {
     .post-task-step.next { animation:none; }
@@ -91,16 +126,18 @@
 </style>
 </head>
 <body data-page="postlesson">
+<div class="pl-nav-overlay" id="plNavOverlay" hidden></div>
 <div class="layout">
   <div class="sidebar" id="sidebar"></div>
   <div class="main">
-    <div class="page-head">
+    <div class="page-head pl-head">
+      <button type="button" class="pl-menu-btn" id="plMenuBtn" title="Меню" aria-label="Открыть меню" aria-controls="sidebar" aria-expanded="false"><i data-lucide="panel-left"></i></button>
       <h2>Задачи после занятия</h2>
       <p class="page-sub">Полный список задач по занятиям за выбранный период</p>
     </div>
 
-    <div class="filters" id="plFilters">
-      <div>
+    <div class="filters pl-filters" id="plFilters">
+      <div class="pl-filter-full">
         <label for="plSearch">Поиск</label>
         <input type="text" id="plSearch" class="search-input" placeholder="Группа" autocomplete="off">
       </div>
@@ -140,7 +177,7 @@
           <option value="100">100</option>
         </select>
       </div>
-      <div><label>&nbsp;</label>
+      <div class="pl-filter-toggle"><label>&nbsp;</label>
         <label class="toggle">
           <input type="checkbox" id="plShowDismissed">
           <span class="toggle-track"><span class="toggle-thumb"></span></span>

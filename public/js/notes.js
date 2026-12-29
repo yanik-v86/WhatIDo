@@ -287,6 +287,39 @@
     });
   }
 
+  function setNotesNavOpen(open) {
+    document.body.classList.toggle('notes-nav-open', !!open);
+    const overlay = document.getElementById('notesNavOverlay');
+    if (overlay) overlay.hidden = !open;
+    const btn = document.getElementById('notesMenuBtn');
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  function bindMobileNav() {
+    const menuBtn = document.getElementById('notesMenuBtn');
+    const navOverlay = document.getElementById('notesNavOverlay');
+    const sidebar = document.getElementById('sidebar');
+    if (menuBtn) menuBtn.addEventListener('click', () => setNotesNavOpen(!document.body.classList.contains('notes-nav-open')));
+    if (navOverlay) navOverlay.addEventListener('click', () => setNotesNavOpen(false));
+    if (sidebar) {
+      sidebar.addEventListener('click', e => {
+        if (!document.body.classList.contains('notes-nav-open')) return;
+        if (e.target.closest('.nav-dot')) return;
+        if (e.target.closest('a')) setNotesNavOpen(false);
+      });
+    }
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && document.body.classList.contains('notes-nav-open')) setNotesNavOpen(false);
+    });
+    const mobileMq = window.matchMedia('(max-width: 900px)');
+    const syncViewport = () => {
+      if (mobileMq.matches) document.documentElement.classList.remove('sidebar-collapsed');
+      else setNotesNavOpen(false);
+    };
+    if (mobileMq.addEventListener) mobileMq.addEventListener('change', syncViewport);
+    syncViewport();
+  }
+
   function bindPage() {
     bindDrag();
     document.addEventListener('click', async function (e) {
@@ -398,6 +431,7 @@
   async function init() {
     if (!(await checkAuth())) return;
     buildSidebar(document.body.dataset.page);
+    bindMobileNav();
     bindModal();
     bindPage();
     renderIcons();

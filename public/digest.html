@@ -157,26 +157,87 @@
     .digest-check input { width: auto; }
     #digestModal .card-foot { flex: 0 0 auto; margin-top: 10px; justify-content: flex-end; }
 
+    .digest-menu-btn { display: none; align-items: center; justify-content: center; width: 40px; height: 40px; flex: 0 0 auto; padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text); cursor: pointer; }
+    .digest-menu-btn svg { width: 20px; height: 20px; }
+    .digest-nav-overlay { display: none; }
+
     @media (max-width: 900px) {
-      .digest-layout { grid-template-columns: 1fr; gap: 16px; }
-      .digest-side { position: static; max-height: 260px; }
+      body[data-page="digest"].digest-nav-open { overflow: hidden; }
+      body[data-page="digest"] .layout { display: block; min-height: 100dvh; }
+      body[data-page="digest"] .sidebar { width: min(84vw, 300px) !important; transform: translateX(-105%); transition: transform .22s ease; z-index: 80; box-shadow: 0 18px 48px rgba(0,0,0,.35); padding-bottom: env(safe-area-inset-bottom); }
+      body[data-page="digest"].digest-nav-open .sidebar { transform: translateX(0); }
+      body[data-page="digest"] .sidebar .sidebar-rail-btn { display: none; }
+      body[data-page="digest"] .main { margin-left: 0; padding: 14px 12px calc(24px + env(safe-area-inset-bottom)); min-width: 0; }
+      body.has-dock-bottom[data-page="digest"] .main { padding-bottom: calc(24px + var(--dock-bottom-space, 80px)); }
+      .digest-menu-btn { display: inline-flex; }
+      .digest-nav-overlay:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 78; background: rgba(0,0,0,.45); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+      .page-head { flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 14px; }
+      .page-head h2 { font-size: 1.2rem; flex: 1 1 auto; min-width: 0; }
+      .page-head .page-sub { display: none; }
+      .digest-view-toggle { display: none; }
+      .digest-new-btn { margin-left: auto; padding: 9px 14px; font-size: .84rem; min-height: 40px; flex: 0 0 auto; }
+      .digest-layout { grid-template-columns: 1fr; gap: 12px; }
+      .digest-side { position: static; max-height: none; border-radius: 12px; }
+      .digest-side-head { padding: 10px 12px; }
+      .digest-side-search { padding: 8px 10px; border-bottom: none; }
+      .digest-side-search .digest-search { width: 100%; }
+      .digest-search { min-width: 0; max-width: none; }
+      .digest-search > svg { left: 12px; }
+      .digest-search input { font-size: 16px; padding: 10px 12px 10px 38px; }
+      .digest-nav { display: none; }
+      .modal-overlay { padding: 12px; }
+      #digestModal .edit-modal { width: 94vw; max-width: 94vw; max-height: 92dvh; padding: 16px; gap: 12px; border-radius: 14px; overflow: hidden; }
+      #digestModal .bookmark-modal-head { padding: 0 0 10px; }
+      #digestModal .digest-modal-body { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; overscroll-behavior: contain; padding: 0; }
+      #digestModal input, #digestModal textarea, #digestModal select { font-size: 16px; }
+      .digest-modal-grid { gap: 14px; }
+      .digest-modal-col { gap: 10px; }
+      .digest-preview-img { max-height: 180px; }
+      .digest-file-row .btn-primary { flex: 1 1 auto; justify-content: center; min-height: 42px; padding: 9px 12px; font-size: .84rem; }
+      #digestModal .card-foot { gap: 8px; margin-top: 0; }
+      #digestModal .card-foot .btn-primary { flex: 1 1 45%; justify-content: center; min-height: 42px; }
+      .toast { max-width: calc(100vw - 24px); padding: 10px 16px; font-size: .84rem; }
     }
     @media (max-width: 720px) {
-      .digest-list.digest-cards { grid-template-columns: 1fr; }
-      .digest-card-top { padding: 20px 18px 0; }
-      .digest-main { flex-direction: column; gap: 16px; padding: 16px 18px 0; }
-      .digest-cover { flex: none; width: 100%; max-width: none; }
-      .digest-foot { padding: 12px 18px; }
-      .digest-title { font-size: 1.18rem; }
+      .digest-list { gap: 12px; }
+      .digest-list.digest-cards { grid-template-columns: 1fr; gap: 12px; }
+      .digest-card { border-radius: 14px; }
+      .digest-card-top { padding: 14px 14px 0; gap: 8px; }
+      .digest-title { font-size: 1.05rem; }
+      .digest-main { flex-direction: column; gap: 12px; padding: 12px 14px 0; }
+      .digest-cover { flex: none; width: 100%; max-width: none; min-width: 0; }
+      .digest-content { gap: 10px; }
+      .digest-body { font-size: .94rem; line-height: 1.58; }
+      .digest-body.clamp { max-height: 200px; }
+      .digest-shot { width: 58px; }
+      .digest-gallery { gap: 5px; }
+      .digest-foot { padding: 10px 14px; gap: 8px; margin-top: 14px; }
+      .digest-actions { width: 100%; margin-left: 0; gap: 6px; }
+      .digest-act { flex: 1 1 auto; justify-content: center; min-height: 38px; padding: 8px 10px; font-size: .78rem; }
+      .digest-foot-note { font-size: .74rem; }
+      .digest-empty { padding: 36px 16px; }
+      .digest-cards .digest-card-top { padding: 14px 14px 0; }
+      .digest-cards .digest-content { padding: 10px 14px 0; }
+      .digest-cards .digest-title { font-size: 1rem; }
+      .digest-cards .digest-foot { padding: 10px 12px; }
+      .digest-cards .digest-act { min-width: 40px; min-height: 40px; padding: 8px; justify-content: center; }
       .digest-modal-grid { grid-template-columns: 1fr; }
+      .digest-image { width: calc(50% - 3px); }
+      .digest-images { gap: 6px; }
+    }
+    @media (max-width: 420px) {
+      .digest-new-btn { padding: 8px 11px; font-size: .8rem; gap: 6px; }
+      .digest-new-btn svg { width: 15px; height: 15px; }
     }
   </style>
 </head>
 <body data-page="digest">
+  <div class="digest-nav-overlay" id="digestNavOverlay" hidden></div>
   <div class="layout">
     <div class="sidebar" id="sidebar"></div>
     <div class="main">
       <div class="page-head">
+        <button type="button" class="digest-menu-btn" id="digestMenuBtn" title="Меню" aria-label="Открыть меню" aria-controls="sidebar" aria-expanded="false"><i data-lucide="panel-left"></i></button>
         <h2>Дайджест</h2>
         <p class="page-sub">Важные сообщения для команды</p>
         <label class="toggle digest-view-toggle" title="Показывать сообщения карточками">

@@ -38,3 +38,6 @@ __pycache__/
 
 # --- Internal audit (not for commit) ---
 SECURITY_AUDIT.md
+
+# --- Local AI models ---
+models/*.gguf

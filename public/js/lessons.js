@@ -346,6 +346,37 @@ function connectLessonLive() {
 
 connectLessonLive();
 
+function setLessonsNavOpen(open) {
+  document.body.classList.toggle('lessons-nav-open', !!open);
+  const overlay = document.getElementById('lessonsNavOverlay');
+  if (overlay) overlay.hidden = !open;
+  const btn = document.getElementById('lessonsMenuBtn');
+  if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+const lessonsMenuBtn = document.getElementById('lessonsMenuBtn');
+const lessonsNavOverlay = document.getElementById('lessonsNavOverlay');
+const lessonsSidebar = document.getElementById('sidebar');
+if (lessonsMenuBtn) lessonsMenuBtn.addEventListener('click', () => setLessonsNavOpen(!document.body.classList.contains('lessons-nav-open')));
+if (lessonsNavOverlay) lessonsNavOverlay.addEventListener('click', () => setLessonsNavOpen(false));
+if (lessonsSidebar) {
+  lessonsSidebar.addEventListener('click', e => {
+    if (!document.body.classList.contains('lessons-nav-open')) return;
+    if (e.target.closest('.nav-dot')) return;
+    if (e.target.closest('a')) setLessonsNavOpen(false);
+  });
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.body.classList.contains('lessons-nav-open')) setLessonsNavOpen(false);
+});
+const lessonsMobileMq = window.matchMedia('(max-width: 900px)');
+const syncLessonsViewport = () => {
+  if (lessonsMobileMq.matches) document.documentElement.classList.remove('sidebar-collapsed');
+  else setLessonsNavOpen(false);
+};
+if (lessonsMobileMq.addEventListener) lessonsMobileMq.addEventListener('change', syncLessonsViewport);
+syncLessonsViewport();
+
 (async () => {
   if (!(await checkAuth())) return;
   buildSidebar(document.body.dataset.page);

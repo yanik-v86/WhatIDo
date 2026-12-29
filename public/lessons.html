@@ -1,24 +1,76 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Отчёты о занятиях — Админ-панель</title>
 <link rel="stylesheet" href="admin.css">
 <link rel="stylesheet" href="/admin-dark.css" disabled id="themeCss">
 <script src="js/theme.js"></script>
 <script src="js/rail.js"></script>
+<style>
+.lessons-menu-btn{display:none;align-items:center;justify-content:center;width:40px;height:40px;flex-shrink:0;padding:0;border:1px solid var(--border);border-radius:10px;background:var(--card);color:var(--text);cursor:pointer}
+.lessons-menu-btn svg{width:20px;height:20px}
+.lessons-nav-overlay{display:none}
+@media (max-width:900px){
+  body[data-page="lessons"].lessons-nav-open{overflow:hidden}
+  body[data-page="lessons"] .layout{display:block;min-height:100dvh}
+  body[data-page="lessons"] .sidebar{width:min(84vw,300px) !important;transform:translateX(-105%);transition:transform .22s ease;z-index:80;box-shadow:0 18px 48px rgba(0,0,0,.35);padding-bottom:env(safe-area-inset-bottom)}
+  body[data-page="lessons"].lessons-nav-open .sidebar{transform:translateX(0)}
+  body[data-page="lessons"] .sidebar .sidebar-rail-btn{display:none}
+  body[data-page="lessons"] .main{margin-left:0;padding:14px 12px calc(24px + env(safe-area-inset-bottom));min-width:0}
+  body.has-dock-bottom[data-page="lessons"] .main{padding-bottom:calc(24px + var(--dock-bottom-space,80px))}
+  .lessons-menu-btn{display:inline-flex}
+  .lessons-nav-overlay:not([hidden]){display:block;position:fixed;inset:0;z-index:78;background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+  .page-head{flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:14px}
+  .page-head h2{font-size:1.2rem}
+  .page-head .page-sub{flex:1 1 100%;font-size:.82rem;line-height:1.35;margin:0}
+  .filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end;margin-bottom:14px}
+  .filters > div{min-width:0}
+  .filters > .filter-field--full{grid-column:1 / -1}
+  .filters input:not([type=checkbox]),.filters select{width:100%;max-width:none !important;min-width:0;font-size:16px}
+  .filters label{margin-bottom:3px}
+  .filters .filter-field-add > label{display:none}
+  .filters .filter-field-add > button{width:100%;min-height:44px;padding:8px 10px !important;font-size:.86rem;white-space:normal;line-height:1.2;justify-content:center;text-align:center}
+  .lesson-item{padding:12px;gap:8px}
+  .lesson-item-head{gap:6px 8px}
+  .lesson-actions{margin-left:0;width:100%;gap:6px}
+  .lesson-item .btn-link{flex:1 1 auto;padding:8px 10px;font-size:.78rem;min-height:36px;justify-content:center;text-align:center}
+  .lesson-attach-list--card .lesson-attach-link{max-width:100%}
+  .lesson-text{font-size:.85rem}
+  .pager button{padding:8px 13px}
+  .modal-overlay:not(#imgModal){padding:12px}
+  #lessonFileModal{padding:12px}
+  .edit-modal{width:94vw !important;max-width:94vw !important;max-height:92dvh !important;overflow-y:auto;overscroll-behavior:contain;padding:16px;gap:12px;border-radius:14px}
+  .edit-modal input,.edit-modal select,.edit-modal textarea{font-size:16px}
+  .lesson-modal .hint{text-align:left}
+  .lesson-modal-head{gap:8px}
+  .edit-modal .card-foot .btn-primary{flex:1 1 45%;justify-content:center;text-align:center}
+  .lesson-file-head{padding:12px;gap:8px}
+  .lesson-file-body{padding:12px;font-size:.78rem}
+  #imgModal > img{max-width:100%;max-height:84dvh}
+  .img-modal-arrow{width:38px;height:38px}
+  .toast{max-width:calc(100vw - 24px);padding:10px 16px;font-size:.84rem}
+}
+</style>
 </head>
 <body data-page="lessons">
+<div class="lessons-nav-overlay" id="lessonsNavOverlay" hidden></div>
 <div class="layout">
   <div class="sidebar" id="sidebar"></div>
   <div class="main">
     <div class="page-head">
+      <button type="button" class="lessons-menu-btn" id="lessonsMenuBtn" title="Меню" aria-label="Открыть меню" aria-controls="sidebar" aria-expanded="false"><i data-lucide="panel-left"></i></button>
       <h2>Отчёты о занятиях</h2>
       <p class="page-sub">Что прошли на занятиях — тьютор заполняет в конце занятия</p>
     </div>
 
     <div class="filters">
-      <div><label>Поиск</label><input type="text" id="searchInput" class="search-input" placeholder="Текст отчёта..."></div>
-      <div><label>Группа</label><select id="groupFilter"><option value="">Все группы</option></select></div>
+      <div class="filter-field--full"><label>Поиск</label><input type="text" id="searchInput" class="search-input" placeholder="Текст отчёта..."></div>
+      <div class="filter-field--full"><label>Группа</label><select id="groupFilter"><option value="">Все группы</option></select></div>
       <div><label>С</label><input type="date" id="dateFrom"></div>
       <div><label>По</label><input type="date" id="dateTo"></div>
-      <div><label>&nbsp;</label><button type="button" class="btn-primary" id="addLessonBtn"><i data-lucide="notebook-pen"></i> Что прошли на занятии</button></div>
+      <div class="filter-field--full filter-field-add"><label>&nbsp;</label><button type="button" class="btn-primary" id="addLessonBtn"><i data-lucide="notebook-pen"></i> Что прошли на занятии</button></div>
     </div>
 
     <div class="hint" id="lessonsState" style="margin-bottom:12px"></div>

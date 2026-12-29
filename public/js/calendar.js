@@ -44,6 +44,7 @@
   let calDayEnd = CAL_DAY_END_DEFAULT;
   let nowTimer = null;
   let drag = null;
+  const mobileMq = window.matchMedia ? window.matchMedia('(max-width: 900px)') : { matches: false };
 
   function colorHex(name) {
     if (typeof name === 'string' && /^#[0-9a-f]{6}$/i.test(name)) return name;
@@ -93,6 +94,7 @@
       state.ownerFilter = isAdmin() ? (localStorage.getItem('calOwner') || '') : '';
     } catch {}
     if (VIEWS.includes(view)) state.view = view;
+    else if (mobileMq.matches) state.view = 'agenda';
     if (dtIsoMatch(anchor)) state.anchorIso = anchor;
     if (Array.isArray(hidden)) state.hidden = new Set(hidden.filter(x => typeof x === 'string'));
     if (!state.anchorIso) state.anchorIso = todayIso();
@@ -606,7 +608,7 @@
   function bindGridDrag() {
     document.querySelectorAll('.cal-day').forEach(el => {
       el.addEventListener('pointerdown', e => {
-        if (e.button !== 0 || e.target.closest('.cal-event') || !state.grid) return;
+        if (e.button !== 0 || e.pointerType === 'touch' || e.target.closest('.cal-event') || !state.grid) return;
         drag = {
           pointerId: e.pointerId, el, dayIso: el.dataset.day, startY: e.clientY,
           startMin: snapMinute(e.clientY, el), endMin: snapMinute(e.clientY, el), moved: false, ghost: null,
@@ -1258,6 +1260,7 @@
       if (!el) return;
       state.anchorIso = el.dataset.miniDay;
       saveState();
+      if (mobileMq.matches) setCalSideOpen(false);
       reload();
     });
     document.getElementById('calCalendars').addEventListener('change', e => {
@@ -1285,6 +1288,16 @@
         state.view = 'day';
         saveState();
         reload();
+        return;
+      }
+      const dayCell = e.target.closest('.cal-day');
+      if (dayCell && state.grid && mobileMq.matches && !document.getElementById('calEventModal').classList.contains('open')) {
+        const from = snapMinute(e.clientY, dayCell);
+        const to = Math.min(state.grid.hours.endMin, from + 60);
+        openEditor({
+          dateStart: dayCell.dataset.day, timeStart: hmFromMinutes(from),
+          dateEnd: dayCell.dataset.day, timeEnd: hmFromMinutes(to),
+        });
         return;
       }
       const cell = e.target.closest('[data-day]');
@@ -1339,6 +1352,59 @@
     });
   }
 
+  function setCalNavOpen(open) {
+    if (open) setCalSideOpen(false);
+    document.body.classList.toggle('cal-nav-open', !!open);
+    const overlay = document.getElementById('calNavOverlay');
+    if (overlay) overlay.hidden = !open;
+    const btn = document.getElementById('calMenuBtn');
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  function setCalSideOpen(open) {
+    if (open) setCalNavOpen(false);
+    document.body.classList.toggle('cal-side-open', !!open);
+    const overlay = document.getElementById('calSideOverlay');
+    if (overlay) overlay.hidden = !open;
+    const btn = document.getElementById('calSideToggle');
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  function syncCalViewport() {
+    if (mobileMq.matches) document.documentElement.classList.remove('sidebar-collapsed');
+    else {
+      setCalNavOpen(false);
+      setCalSideOpen(false);
+    }
+  }
+
+  function bindMobileChrome() {
+    const menuBtn = document.getElementById('calMenuBtn');
+    const navOverlay = document.getElementById('calNavOverlay');
+    const sideBtn = document.getElementById('calSideToggle');
+    const sideOverlay = document.getElementById('calSideOverlay');
+    const sidebar = document.getElementById('sidebar');
+    if (menuBtn) menuBtn.addEventListener('click', () => setCalNavOpen(!document.body.classList.contains('cal-nav-open')));
+    if (navOverlay) navOverlay.addEventListener('click', () => setCalNavOpen(false));
+    if (sideBtn) sideBtn.addEventListener('click', () => setCalSideOpen(!document.body.classList.contains('cal-side-open')));
+    if (sideOverlay) sideOverlay.addEventListener('click', () => setCalSideOpen(false));
+    if (sidebar) {
+      sidebar.addEventListener('click', e => {
+        if (!document.body.classList.contains('cal-nav-open')) return;
+        if (e.target.closest('.nav-dot')) return;
+        if (e.target.closest('a')) setCalNavOpen(false);
+      });
+    }
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      if (document.body.classList.contains('cal-side-open')) setCalSideOpen(false);
+      else if (document.body.classList.contains('cal-nav-open')) setCalNavOpen(false);
+    });
+    if (mobileMq.addEventListener) mobileMq.addEventListener('change', syncCalViewport);
+    else if (mobileMq.addListener) mobileMq.addListener(syncCalViewport);
+    syncCalViewport();
+  }
+
   async function init() {
     if (!(await checkAuth())) return;
     await loadCalendarSettings();
@@ -1347,6 +1413,7 @@
     initHistoryUserFilter();
     buildSidebar(document.body.dataset.page);
     bindUi();
+    bindMobileChrome();
     renderUserFilter();
     render();
     await reload();

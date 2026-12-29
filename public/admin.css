@@ -479,10 +479,15 @@ html.sidebar-collapsed .sidebar .bottom-footer .version{display:none}
 @media(max-width:1024px){.group-grid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:640px){
   .group-grid{grid-template-columns:1fr}
-  .group-card .group-schedule{grid-template-columns:1fr 1fr}
+  .group-card .group-schedule{grid-template-columns:repeat(6,1fr)}
+  .group-card .group-schedule > div:nth-child(1),
+  .group-card .group-schedule > div:nth-child(2){grid-column:span 3}
+  .group-card .group-schedule > div:nth-child(3),
+  .group-card .group-schedule > div:nth-child(4),
+  .group-card .group-schedule > div:nth-child(5){grid-column:span 2}
 }
 @media(max-width:480px){
-  .group-card .group-schedule{grid-template-columns:1fr}
+  .group-card .group-schedule{grid-template-columns:repeat(6,1fr)}
 }
 
 .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:100;display:none;align-items:center;justify-content:center}

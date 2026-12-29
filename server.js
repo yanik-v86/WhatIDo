@@ -461,14 +461,6 @@ app.use('/vendor/tinyasr', express.static(path.join(__dirname, 'public', 'vendor
     }
   }
 }));
-app.use('/vendor/whisper', express.static(path.join(__dirname, 'public', 'vendor', 'whisper'), {
-  maxAge: '30d',
-  setHeaders(res, filePath) {
-    if (path.basename(filePath) === 'worker.js') {
-      res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self' blob:");
-    }
-  }
-}));
 app.use('/vendor', express.static(path.join(__dirname, 'public', 'vendor'), { maxAge: '30d' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -2145,8 +2137,8 @@ app.put('/api/settings', requireAdmin, async (req, res) => {
     if (key === 'photo_enhance_engine' && !['auto', 'server', 'client'].includes(String(value))) {
       return res.status(400).json({ error: 'photo_enhance_engine должен быть auto, server или client' });
     }
-    if (key === 'chat_stt_model' && !['vosk', 'whisper', 'tinyasr'].includes(String(value))) {
-      return res.status(400).json({ error: 'chat_stt_model должен быть vosk, whisper или tinyasr' });
+    if (key === 'chat_stt_model' && !['vosk', 'tinyasr'].includes(String(value))) {
+      return res.status(400).json({ error: 'chat_stt_model должен быть vosk или tinyasr' });
     }
     if (key === 'photo_ai_face_mode' && !PHOTO_AI_FACE_MODES.includes(String(value))) {
       return res.status(400).json({ error: `photo_ai_face_mode должен быть одним из: ${PHOTO_AI_FACE_MODES.join(', ')}` });

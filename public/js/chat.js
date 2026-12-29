@@ -169,7 +169,7 @@ async function chatVoiceSttResolveModel() {
   try {
     const res = await fetch(`${API}/api/public-settings`);
     const d = await res.json();
-    if (d && ['vosk', 'whisper', 'tinyasr'].includes(d.chat_stt_model)) chatSttModel = d.chat_stt_model;
+    if (d && ['vosk', 'tinyasr'].includes(d.chat_stt_model)) chatSttModel = d.chat_stt_model;
   } catch {}
   return chatSttModel;
 }
@@ -194,25 +194,6 @@ function chatVoiceSttWorkerRecognize(worker) {
     };
     worker.addEventListener('message', onMsg);
     worker.postMessage({ type: 'transcribe', pcm });
-  });
-}
-
-function chatVoiceSttLoadWhisper() {
-  return new Promise((resolve, reject) => {
-    let worker;
-    try {
-      worker = new Worker('/vendor/whisper/worker.js', { type: 'module' });
-    } catch (e) {
-      reject(new Error('Браузер не поддерживает расшифровку Whisper'));
-      return;
-    }
-    worker.addEventListener('error', () => reject(new Error('Не удалось запустить воркер Whisper')));
-    worker.addEventListener('message', e => {
-      const d = e.data;
-      if (d.type === 'ready') resolve({ recognize: chatVoiceSttWorkerRecognize(worker) });
-      else if (d.type === 'error') reject(new Error(d.text || 'Ошибка загрузки модели Whisper'));
-    });
-    worker.postMessage({ type: 'init' });
   });
 }
 
@@ -242,7 +223,6 @@ function chatVoiceSttLoad() {
   if (!chatVoiceSttClientPromise) {
     chatVoiceSttClientPromise = chatVoiceSttResolveModel()
       .then(model => {
-        if (model === 'whisper') return chatVoiceSttLoadWhisper();
         if (model === 'tinyasr') return chatVoiceSttLoadTinyasr();
         return chatVoiceSttLoadVosk();
       })

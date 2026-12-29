@@ -345,7 +345,7 @@ async function loadSettings() {
   document.getElementById('imgbbUrl').value = s.feedback_imgbb_url || '';
   document.getElementById('imgbbKey').value = s.feedback_imgbb_key || '';
   const sttSel = document.getElementById('chatSttModel');
-  if (sttSel) sttSel.value = ['vosk', 'whisper', 'tinyasr'].includes(s.chat_stt_model) ? s.chat_stt_model : 'vosk';
+  if (sttSel) sttSel.value = ['vosk', 'tinyasr'].includes(s.chat_stt_model) ? s.chat_stt_model : 'vosk';
   const fbe = document.getElementById('facesBrokenScanEnabled');
   const fbi = document.getElementById('facesBrokenScanInterval');
   if (fbe) fbe.checked = s.faces_broken_scan_enabled !== 'false';
@@ -1492,7 +1492,7 @@ const sttStatus = document.getElementById('sttStatus');
 const sttSyncBtn = document.getElementById('sttSyncBtn');
 
 function sttModelName(id) {
-  const names = { tinyasr: 'TinyASR', whisper: 'Whisper', vosk: 'Vosk' };
+  const names = { tinyasr: 'TinyASR', vosk: 'Vosk' };
   return names[id] || id;
 }
 
@@ -1504,11 +1504,10 @@ function sttFmtSize(b) {
   return `${(b / 1048576).toFixed(1)} МБ`;
 }
 
-const STT_TECH_ORDER = ['whisper', 'tinyasr', 'ort', 'other'];
-const STT_TECH_LABELS = { whisper: 'Whisper (tiny)', tinyasr: 'TinyASR', ort: 'onnxruntime WASM', other: 'Прочее' };
+const STT_TECH_ORDER = ['tinyasr', 'ort', 'other'];
+const STT_TECH_LABELS = { tinyasr: 'TinyASR', ort: 'onnxruntime WASM', other: 'Прочее' };
 
 function sttTechKey(dest) {
-  if (dest.indexOf('whisper/') === 0) return 'whisper';
   if (dest.indexOf('tinyasr/') === 0) return 'tinyasr';
   if (dest.indexOf('ort/') === 0) return 'ort';
   return 'other';

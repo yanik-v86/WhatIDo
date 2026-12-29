@@ -1475,6 +1475,36 @@
     if (window.lucide) lucide.createIcons();
   });
 
+  function setFbNavOpen(open) {
+    document.body.classList.toggle('fb-nav-open', !!open);
+    const overlay = document.getElementById('fbNavOverlay');
+    if (overlay) overlay.hidden = !open;
+    const btn = document.getElementById('fbMenuBtn');
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  const fbMenuBtn = document.getElementById('fbMenuBtn');
+  const fbNavOverlay = document.getElementById('fbNavOverlay');
+  const fbSidebar = document.getElementById('sidebar');
+  if (fbMenuBtn) fbMenuBtn.addEventListener('click', () => setFbNavOpen(!document.body.classList.contains('fb-nav-open')));
+  if (fbNavOverlay) fbNavOverlay.addEventListener('click', () => setFbNavOpen(false));
+  if (fbSidebar) {
+    fbSidebar.addEventListener('click', e => {
+      if (!document.body.classList.contains('fb-nav-open')) return;
+      if (e.target.closest('.nav-dot')) return;
+      if (e.target.closest('a')) setFbNavOpen(false);
+    });
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && document.body.classList.contains('fb-nav-open')) setFbNavOpen(false);
+  });
+  const fbMobileMq = window.matchMedia('(max-width: 900px)');
+  const syncFbViewport = () => {
+    if (fbMobileMq.matches) document.documentElement.classList.remove('sidebar-collapsed');
+    else setFbNavOpen(false);
+  };
+  if (fbMobileMq.addEventListener) fbMobileMq.addEventListener('change', syncFbViewport);
+  syncFbViewport();
+
   // --- Прощальное сообщение (farewell) ---
   let fwFbItems = [];
   let fwFbResident = '';

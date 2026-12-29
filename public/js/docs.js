@@ -259,6 +259,7 @@
     if (updateHash !== false) history.replaceState(null, '', '#a=' + encodeURIComponent(current.slug));
     renderArticle();
     markActive();
+    if (window.matchMedia('(max-width: 960px)').matches) window.scrollTo(0, 0);
   }
 
   function fillSectionSelect(selectedId) {
@@ -308,10 +309,12 @@
     const preferred = article ? article.section_id : (presetSectionId || (current && current.section_id));
     fillSectionSelect(preferred);
     hintEl.textContent = '';
+    setDocsTreeOpen(false);
     contentEl.hidden = true;
     editorEl.hidden = false;
     updatePreview();
     renderIconsSafe();
+    if (window.matchMedia('(max-width: 960px)').matches) window.scrollTo(0, 0);
     titleEl.focus();
     titleEl.select();
   }
@@ -926,6 +929,7 @@
       const link = e.target.closest('[data-slug]');
       if (link) {
         e.preventDefault();
+        setDocsTreeOpen(false);
         openArticle(link.dataset.slug).catch(err => showToast(err.message, true));
         return;
       }
@@ -1153,6 +1157,50 @@
     });
   }
 
+  function setDocsNavOpen(open) {
+    document.body.classList.toggle('docs-nav-open', !!open);
+    const overlay = el('docsNavOverlay');
+    if (overlay) overlay.hidden = !open;
+    const btn = el('docsMenuBtn');
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  function setDocsTreeOpen(open) {
+    const wrap = el('docsWrap');
+    if (wrap) wrap.classList.toggle('docs-tree-open', !!open);
+    const btn = el('docsTreeToggle');
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  function bindMobileNav() {
+    const menuBtn = el('docsMenuBtn');
+    const overlay = el('docsNavOverlay');
+    const sidebar = el('sidebar');
+    const treeToggle = el('docsTreeToggle');
+    if (menuBtn) menuBtn.addEventListener('click', () => setDocsNavOpen(!document.body.classList.contains('docs-nav-open')));
+    if (overlay) overlay.addEventListener('click', () => setDocsNavOpen(false));
+    if (sidebar) {
+      sidebar.addEventListener('click', e => {
+        if (!document.body.classList.contains('docs-nav-open')) return;
+        if (e.target.closest('.nav-dot')) return;
+        if (e.target.closest('a')) setDocsNavOpen(false);
+      });
+    }
+    if (treeToggle) treeToggle.addEventListener('click', () => setDocsTreeOpen(!el('docsWrap').classList.contains('docs-tree-open')));
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      if (document.body.classList.contains('docs-nav-open')) setDocsNavOpen(false);
+      else if (el('docsWrap') && el('docsWrap').classList.contains('docs-tree-open')) setDocsTreeOpen(false);
+    });
+    const mobileMq = window.matchMedia('(max-width: 900px)');
+    const syncViewport = () => {
+      if (mobileMq.matches) document.documentElement.classList.remove('sidebar-collapsed');
+      else setDocsNavOpen(false);
+    };
+    if (mobileMq.addEventListener) mobileMq.addEventListener('change', syncViewport);
+    syncViewport();
+  }
+
   function firstSlug(nodes) {
     for (const node of (nodes || [])) {
       if (node.articles && node.articles.length) return node.articles[0].slug;
@@ -1166,6 +1214,7 @@
     if (!(await checkAuth())) return;
     buildSidebar(document.body.dataset.page);
     if (!isAdmin()) el('docsNewSectionBtn').hidden = true;
+    bindMobileNav();
     bindTree();
     bindEditor();
     bindPage();

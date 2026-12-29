@@ -26,6 +26,7 @@
     .docs-search { width: 100%; }
     .docs-side-foot { display: flex; gap: 6px; flex-wrap: wrap; border-top: 1px solid var(--border); padding-top: 8px; margin-top: auto; }
     .docs-side-foot .btn-primary { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; font-size: .8rem; }
+    .docs-side-foot .btn-primary[hidden] { display: none; }
     .docs-side-foot .btn-primary svg { width: 14px; height: 14px; }
 
     .docs-tree { display: flex; flex-direction: column; gap: 1px; }
@@ -184,11 +185,78 @@
     .docs-file-input { display: none; }
     .docs-modal-parent { width: 100%; }
     .docs-check { display: flex; align-items: center; gap: 8px; font-size: .88rem; color: var(--text); cursor: pointer; }
+    .docs-tree-toggle { display: none; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-bottom: 10px; }
+    .docs-tree-toggle svg { width: 16px; height: 16px; }
+    .docs-menu-btn { display: none; align-items: center; justify-content: center; width: 40px; height: 40px; flex-shrink: 0; padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text); cursor: pointer; }
+    .docs-menu-btn svg { width: 20px; height: 20px; }
+    .docs-nav-overlay { display: none; }
+    @media (hover: none) {
+      .docs-row-acts { opacity: 1; visibility: visible; }
+    }
     @media (max-width: 1100px) { .docs-edit-grid { grid-template-columns: 1fr; } }
     @media (max-width: 960px) {
-      .docs-wrap { grid-template-columns: 1fr; }
-      .docs-side { position: static; max-height: none; }
+      .docs-wrap { grid-template-columns: 1fr; gap: 12px; }
+      .docs-tree-toggle { display: inline-flex; }
+      .docs-side { display: none; position: static; max-height: none; }
+      .docs-wrap.docs-tree-open .docs-side { display: flex; max-height: 62dvh; }
       .docs-article { padding: 20px 16px; }
+      .docs-article-head { flex-wrap: wrap; }
+      .docs-editor { padding: 14px 12px; }
+      .docs-title-input { min-width: 0; flex: 1 1 100%; font-size: 16px; }
+      .docs-editor-actions { width: 100%; }
+      .docs-editor-actions .btn-primary { flex: 1; justify-content: center; }
+      .docs-editor-meta select { max-width: none; flex: 1 1 180px; font-size: 16px; }
+      .docs-toolbar { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+      .docs-toolbar::-webkit-scrollbar { display: none; }
+      .docs-toolbar button, .docs-toolbar .sep { flex: none; }
+      #docsEditBody { min-height: 42dvh; font-size: 16px; }
+      .docs-preview { max-height: 46dvh; }
+      .docs-search { font-size: 16px; }
+      .docs-side-foot .btn-primary { width: 100%; justify-content: center; }
+      .docs-row-acts { opacity: 1; visibility: visible; }
+      .docs-row-acts button { padding: 4px; }
+      .docs-row-acts svg { width: 14px; height: 14px; }
+      .docs-section-row { padding-top: 8px; padding-bottom: 8px; }
+      .docs-section-row:has(.docs-row-acts button:nth-child(4)) { padding-right: 128px; }
+      .docs-article-row:has(.docs-row-acts button) { padding-right: 54px; }
+      .docs-article-row a { padding-top: 9px; padding-bottom: 9px; font-size: .88rem; }
+      .docs-search-item { padding: 10px 8px; }
+      .docs-files-actions .btn-primary { flex: 1 1 auto; justify-content: center; }
+      .docs-attach-image { width: 100%; max-width: 300px; }
+      .docs-files .docs-caption-input, .docs-attach-image .docs-caption-input { font-size: 16px; }
+    }
+    @media (max-width: 900px) {
+      body[data-page="docs"].docs-nav-open { overflow: hidden; }
+      body[data-page="docs"] .layout { display: block; min-height: 100dvh; }
+      body[data-page="docs"] .sidebar { width: min(84vw, 300px) !important; transform: translateX(-105%); transition: transform .22s ease; z-index: 80; box-shadow: 0 18px 48px rgba(0,0,0,.35); padding-bottom: env(safe-area-inset-bottom); }
+      body[data-page="docs"].docs-nav-open .sidebar { transform: translateX(0); }
+      body[data-page="docs"] .sidebar .sidebar-rail-btn { display: none; }
+      body[data-page="docs"] .main { margin-left: 0; padding: 14px 12px calc(24px + env(safe-area-inset-bottom)); min-width: 0; }
+      body.has-dock-bottom[data-page="docs"] .main { padding-bottom: calc(24px + var(--dock-bottom-space, 80px)); }
+      .docs-menu-btn { display: inline-flex; }
+      .docs-nav-overlay:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 78; background: rgba(0,0,0,.45); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+      .page-head { flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 14px; }
+      .page-head h2 { font-size: 1.2rem; }
+      .page-head .page-sub { flex: 1 1 100%; font-size: .82rem; line-height: 1.35; margin: 0; }
+      .page-head .btn-primary { margin-left: auto; }
+      .modal-overlay:not(#imgModal) { padding: 12px; }
+      .edit-modal { width: 94vw !important; max-width: 94vw !important; max-height: 92dvh !important; overflow-y: auto; overscroll-behavior: contain; padding: 16px; gap: 12px; border-radius: 14px; }
+      .edit-modal input, .edit-modal select, .edit-modal textarea { font-size: 16px; }
+      .edit-modal .card-foot .btn-primary { flex: 1 1 45%; justify-content: center; text-align: center; }
+      #imgModal > img { max-width: 100%; max-height: 84dvh; }
+      .toast { max-width: calc(100vw - 24px); padding: 10px 16px; font-size: .84rem; }
+    }
+    @media (max-width: 640px) {
+      .page-head .page-sub { display: none; }
+      .docs-article { padding: 14px 12px; }
+      .docs-article h1 { font-size: 1.35rem; }
+      .docs-body { font-size: .9rem; }
+      .docs-body th, .docs-body td { padding: 5px 7px; font-size: .82rem; }
+      .docs-files-table th:nth-child(2), .docs-files-table td:nth-child(2) { display: none; }
+      .docs-files-table th, .docs-files-table td { padding: 6px; }
+      .docs-files-actions { width: 100%; }
+      .docs-files-actions .btn-primary { flex: 1 1 100%; }
+      .docs-imglib-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
     }
     .docs-files { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
     .docs-files-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
@@ -227,17 +295,20 @@
   </style>
 </head>
 <body data-page="docs">
+  <div class="docs-nav-overlay" id="docsNavOverlay" hidden></div>
   <div class="layout">
     <div class="sidebar" id="sidebar"></div>
     <div class="main">
       <div class="page-head">
+        <button type="button" class="docs-menu-btn" id="docsMenuBtn" title="Меню" aria-label="Открыть меню" aria-controls="sidebar" aria-expanded="false"><i data-lucide="panel-left"></i></button>
         <h2>Документация</h2>
         <p class="page-sub">Справочник по работе с системой</p>
         <button type="button" class="btn-primary" id="docsNewArticleBtn"><i data-lucide="file-plus"></i> Новая статья</button>
       </div>
 
-      <div class="docs-wrap">
-        <aside class="docs-side">
+      <button type="button" class="btn-primary ghost docs-tree-toggle" id="docsTreeToggle" aria-expanded="false" aria-controls="docsSide"><i data-lucide="list-tree"></i> Содержание</button>
+      <div class="docs-wrap" id="docsWrap">
+        <aside class="docs-side" id="docsSide">
           <input type="text" id="docsSearch" class="settings-input docs-search" placeholder="Поиск по документации..." autocomplete="off">
           <div id="docsTree" class="docs-tree"></div>
           <div class="docs-side-foot" id="docsSideFoot">

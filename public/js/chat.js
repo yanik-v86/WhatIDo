@@ -344,7 +344,7 @@ async function chatVoiceSttTranscribe(voiceToken, onStage) {
   try {
     client = await loadPromise;
   } catch (e) {
-    throw new Error('Не удалось загрузить модель расшифровки');
+    throw new Error('Не удалось загрузить модель расшифровки' + (e && e.message ? `: ${e.message}` : ''));
   }
   if (onStage) onStage('Расшифровываем…');
   return chatVoiceSttQueueRun(() => client.recognize(pcm));

@@ -41,6 +41,23 @@
   .se-bk-btn.pinned{color:var(--accent)}
   .se-bk-btn.danger:hover{color:#ef4444}
   .se-bk-btn svg{width:15px;height:15px}
+  .stt-summary-chip{display:inline-flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--border);border-radius:999px;color:var(--text);font-size:.72rem;font-weight:600;padding:4px 12px}
+  .stt-summary-chip--ok{color:#16a34a;border-color:rgba(22,163,74,.35);background:rgba(22,163,74,.08)}
+  .stt-summary-total{color:var(--muted);font-size:.72rem;margin-left:8px}
+  .stt-group{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-top:10px}
+  .stt-group-head{display:flex;align-items:center;gap:8px;padding:7px 12px;background:var(--bg);border-bottom:1px solid var(--border);font-size:.78rem}
+  .stt-group-head b{font-weight:700;color:var(--text)}
+  .stt-badge{background:var(--card);border:1px solid var(--border);border-radius:999px;color:var(--accent);font-size:.66rem;font-weight:700;padding:2px 8px}
+  .stt-group--done .stt-badge{color:#16a34a;border-color:rgba(22,163,74,.35);background:rgba(22,163,74,.08)}
+  .stt-total{margin-left:auto;font-weight:600}
+  .stt-row{display:flex;align-items:center;gap:8px;padding:5px 12px;border-bottom:1px solid var(--border);font-size:.75rem}
+  .stt-row:last-child{border-bottom:none}
+  .stt-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+  .stt-row--miss .stt-name{color:var(--muted)}
+  .stt-state{flex:0 0 auto;font-size:.66rem;font-weight:700}
+  .stt-state--ok{color:#16a34a}
+  .stt-state--no{color:#ef4444}
+  .stt-size{flex:0 0 auto;color:var(--muted);font-size:.72rem;min-width:64px;text-align:right}
 </style>
 </head>
 <body data-page="settings">
@@ -665,6 +682,7 @@
         </div>
         <div class="settings-field">
           <label>Модели распознавания</label>
+          <span class="hint">Файлы моделей на сервере: технология, наличие и размер</span>
           <div class="stt-models" id="sttStatus"><span class="hint">Загрузка…</span></div>
           <button class="btn-primary ghost" type="button" id="sttSyncBtn"><i data-lucide="download"></i> Скачать модели</button>
         </div>

@@ -1496,6 +1496,53 @@ function sttModelName(id) {
   return names[id] || id;
 }
 
+function sttFmtSize(b) {
+  b = Number(b) || 0;
+  if (!b) return '';
+  if (b < 1024) return `${b} Б`;
+  if (b < 1048576) return `${(b / 1024).toFixed(1)} КБ`;
+  return `${(b / 1048576).toFixed(1)} МБ`;
+}
+
+const STT_TECH_ORDER = ['whisper', 'tinyasr', 'ort', 'other'];
+const STT_TECH_LABELS = { whisper: 'Whisper (tiny)', tinyasr: 'TinyASR', ort: 'onnxruntime WASM', other: 'Прочее' };
+
+function sttTechKey(dest) {
+  if (dest.indexOf('whisper/') === 0) return 'whisper';
+  if (dest.indexOf('tinyasr/') === 0) return 'tinyasr';
+  if (dest.indexOf('ort/') === 0) return 'ort';
+  return 'other';
+}
+
+function sttStatusHtml(items) {
+  const groups = {};
+  for (const it of items) {
+    const key = sttTechKey(it.id);
+    (groups[key] = groups[key] || []).push(it);
+  }
+  return STT_TECH_ORDER
+    .filter(key => groups[key])
+    .map(key => {
+      const list = groups[key];
+      const present = list.filter(i => i.present);
+      const totalSize = present.reduce((s, i) => s + (Number(i.size) || 0), 0);
+      const rows = list.map(i => {
+        const name = (i.id || '').split('/').pop() || i.id;
+        return `<div class="stt-row${i.present ? '' : ' stt-row--miss'}">`
+          + `<span class="stt-name" title="${esc(i.id)}">${esc(name)}</span>`
+          + `<span class="stt-state stt-state--${i.present ? 'ok' : 'no'}">${i.present ? 'Скачано' : 'Нет'}</span>`
+          + `<span class="stt-size">${i.present ? esc(sttFmtSize(i.size)) : '—'}</span>`
+          + `</div>`;
+      }).join('');
+      return `<div class="stt-group${present.length === list.length ? ' stt-group--done' : ''}">`
+        + `<div class="stt-group-head"><b>${esc(STT_TECH_LABELS[key] || key)}</b>`
+        + `<span class="stt-badge">${present.length} из ${list.length}</span>`
+        + `<span class="stt-size stt-total">${totalSize ? esc(sttFmtSize(totalSize)) : ''}</span></div>`
+        + `<div class="stt-rows">${rows}</div>`
+        + `</div>`;
+    }).join('');
+}
+
 async function loadSttStatus() {
   if (!sttStatus) return;
   try {
@@ -1503,14 +1550,16 @@ async function loadSttStatus() {
     if (!res.ok) throw new Error('load failed');
     const d = await res.json();
     if (!Array.isArray(d.items)) throw new Error('bad payload');
-    const missing = (d.missing || []).map(sttModelName);
-    if (missing.length === 0) {
-      sttStatus.innerHTML = '<span class="chip ok">Все модели скачаны</span>';
-      return;
-    }
-    sttStatus.innerHTML = `<span class="chip">Модели для распознавания не скачаны: <b>${missing.join(', ')}</b></span>`;
+    const present = d.items.filter(i => i.present);
+    const totalSize = present.reduce((s, i) => s + (Number(i.size) || 0), 0);
+    const summary = (d.missing || []).length === 0
+      ? '<span class="stt-summary-chip stt-summary-chip--ok">Все модели скачаны</span>'
+      : `<span class="stt-summary-chip">Скачано ${present.length} из ${d.items.length} файлов</span>`;
+    sttStatus.innerHTML = summary
+      + (totalSize ? `<span class="stt-summary-total">${esc(sttFmtSize(totalSize))}</span>` : '')
+      + sttStatusHtml(d.items);
   } catch {
-    sttStatus.innerHTML = '<span class="chip">Статус моделей недоступен</span>';
+    sttStatus.innerHTML = '<span class="stt-summary-chip">Статус моделей недоступен</span>';
   }
 }
 

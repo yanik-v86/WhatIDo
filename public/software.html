@@ -90,13 +90,67 @@
     .software-file-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .software-file-current { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .84rem; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; max-width: 100%; overflow-wrap: anywhere; }
     #softwareModal .hint { font-size: .78rem; color: var(--muted); line-height: 1.5; display: block; }
+    .software-menu-btn { display: none; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none; padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text); cursor: pointer; }
+    .software-menu-btn svg { width: 20px; height: 20px; }
+    .software-nav-overlay { display: none; }
+    @media (max-width: 900px) {
+      body[data-page="software"].software-nav-open { overflow: hidden; }
+      body[data-page="software"] .layout { display: block; min-height: 100dvh; }
+      body[data-page="software"] .sidebar { width: min(84vw, 300px) !important; transform: translateX(-105%); transition: transform .22s ease; z-index: 80; box-shadow: 0 18px 48px rgba(0,0,0,.35); padding-bottom: env(safe-area-inset-bottom); }
+      body[data-page="software"].software-nav-open .sidebar { transform: translateX(0); }
+      body[data-page="software"] .sidebar .sidebar-rail-btn { display: none; }
+      body[data-page="software"] .main { margin-left: 0; padding: 14px 12px calc(24px + env(safe-area-inset-bottom)); min-width: 0; }
+      body.has-dock-bottom[data-page="software"] .main { padding-bottom: calc(24px + var(--dock-bottom-space, 80px)); }
+      .software-menu-btn { display: inline-flex; }
+      .software-nav-overlay:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 78; background: rgba(0,0,0,.45); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+      .page-head { flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 14px; }
+      .page-head h2 { font-size: 1.2rem; flex: 1 1 auto; min-width: 0; margin: 0; }
+      .page-head .page-sub { display: none; }
+      #softwareNewBtn { margin-left: auto; padding: 9px 14px; font-size: .84rem; min-height: 40px; flex: 0 0 auto; }
+      .actions-row { gap: 8px; margin-bottom: 12px !important; }
+      #softwareSearch { flex: 1 1 100%; max-width: none !important; width: 100%; min-width: 0; font-size: 16px; padding: 10px 12px; }
+      .software-list { gap: 12px; margin-top: 8px; }
+      .software-card { padding: 12px; gap: 8px; border-radius: 14px; }
+      .software-card:hover { box-shadow: none; }
+      .software-cover { height: 118px; }
+      .software-logo, .software-logo-ph { width: 42px; height: 42px; }
+      .software-drag { display: none; }
+      .software-title { font-size: .98rem; }
+      .software-desc { font-size: .88rem; line-height: 1.5; }
+      .software-foot { gap: 8px; padding-top: 8px; }
+      .software-host { display: none; }
+      .software-actions { width: 100%; gap: 6px; flex-wrap: wrap; }
+      .software-links { width: 100%; gap: 6px; flex-wrap: wrap; }
+      .software-link { flex: 1 1 auto; min-width: 0; max-width: 100%; height: 36px; padding: 0 10px; font-size: .78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .software-actions .btn-link { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 7px 10px; font-size: .78rem; }
+      .modal-overlay { padding: 12px; }
+      .edit-modal.software-edit-modal { width: 94vw; max-width: 94vw; max-height: 92dvh; padding: 16px; gap: 12px; border-radius: 14px; overflow-y: auto; overscroll-behavior: contain; }
+      .software-modal-grid { gap: 14px; }
+      .software-modal-col { gap: 12px; }
+      .software-modal-col-side { padding-top: 14px; }
+      #softwareModal input, #softwareModal textarea, #softwareModal select { font-size: 16px; }
+      .software-ai-row .settings-input { flex: 1 1 100%; min-width: 0; }
+      .software-ai-row .btn-link { width: 100%; justify-content: center; min-height: 40px; }
+      .software-photo-preview { max-height: 150px; }
+      .software-photo-actions, .software-file-actions { width: 100%; }
+      .software-photo-actions .btn-primary, .software-file-actions .btn-primary { flex: 1 1 auto; justify-content: center; min-height: 42px; padding: 9px 12px; font-size: .84rem; }
+      .software-edit-modal .card-foot { gap: 8px; }
+      .software-edit-modal .card-foot .btn-primary { flex: 1 1 45%; justify-content: center; min-height: 42px; }
+      .toast { max-width: calc(100vw - 24px); padding: 10px 16px; font-size: .84rem; }
+    }
+    @media (max-width: 420px) {
+      #softwareNewBtn { padding: 8px 11px; font-size: .8rem; gap: 6px; }
+      #softwareNewBtn svg { width: 15px; height: 15px; }
+    }
   </style>
 </head>
 <body data-page="software">
+  <div class="software-nav-overlay" id="softwareNavOverlay" hidden></div>
   <div class="layout">
     <div class="sidebar" id="sidebar"></div>
     <div class="main">
       <div class="page-head">
+        <button type="button" class="software-menu-btn" id="softwareMenuBtn" title="Меню" aria-label="Открыть меню" aria-controls="sidebar" aria-expanded="false"><i data-lucide="panel-left"></i></button>
         <h2>Софт</h2>
         <p class="page-sub">Программы и установщики для команды</p>
         <button type="button" class="btn-primary" id="softwareNewBtn"><i data-lucide="plus"></i> Новая программа</button>

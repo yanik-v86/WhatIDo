@@ -748,6 +748,41 @@
     });
   }
 
+  function setSoftwareNavOpen(open) {
+    document.body.classList.toggle('software-nav-open', !!open);
+    const overlay = document.getElementById('softwareNavOverlay');
+    if (overlay) overlay.hidden = !open;
+    const btn = document.getElementById('softwareMenuBtn');
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  function bindMobileNav() {
+    const menuBtn = document.getElementById('softwareMenuBtn');
+    const navOverlay = document.getElementById('softwareNavOverlay');
+    const sidebar = document.getElementById('sidebar');
+    if (menuBtn) menuBtn.addEventListener('click', function () {
+      setSoftwareNavOpen(!document.body.classList.contains('software-nav-open'));
+    });
+    if (navOverlay) navOverlay.addEventListener('click', function () { setSoftwareNavOpen(false); });
+    if (sidebar) {
+      sidebar.addEventListener('click', function (e) {
+        if (!document.body.classList.contains('software-nav-open')) return;
+        if (e.target.closest('.nav-dot')) return;
+        if (e.target.closest('a')) setSoftwareNavOpen(false);
+      });
+    }
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && document.body.classList.contains('software-nav-open')) setSoftwareNavOpen(false);
+    });
+    const mobileMq = window.matchMedia('(max-width: 900px)');
+    const syncViewport = function () {
+      if (mobileMq.matches) document.documentElement.classList.remove('sidebar-collapsed');
+      else setSoftwareNavOpen(false);
+    };
+    if (mobileMq.addEventListener) mobileMq.addEventListener('change', syncViewport);
+    syncViewport();
+  }
+
   function bindPage() {
     document.getElementById('softwareSearch').addEventListener('input', function () {
       clearTimeout(searchTimer);
@@ -782,6 +817,7 @@
   async function init() {
     if (!(await checkAuth())) return;
     buildSidebar(document.body.dataset.page);
+    bindMobileNav();
     try {
       const res = await fetch(API + '/api/public-settings');
       const f = await res.json();

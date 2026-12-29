@@ -453,10 +453,30 @@ app.use('/vendor/vosk', express.static(path.join(__dirname, 'public', 'vendor', 
     }
   }
 }));
+app.use('/vendor/tinyasr', express.static(path.join(__dirname, 'public', 'vendor', 'tinyasr'), {
+  maxAge: '30d',
+  setHeaders(res, filePath) {
+    if (path.basename(filePath) === 'worker.js') {
+      res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'self'");
+    }
+  }
+}));
+app.use('/vendor/whisper', express.static(path.join(__dirname, 'public', 'vendor', 'whisper'), {
+  maxAge: '30d',
+  setHeaders(res, filePath) {
+    if (path.basename(filePath) === 'worker.js') {
+      res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self' blob:");
+    }
+  }
+}));
 app.use('/vendor', express.static(path.join(__dirname, 'public', 'vendor'), { maxAge: '30d' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 registerTlsRoutes(app);
+
+const sttModels = require('./lib/stt-models');
+sttModels.registerSttModelRoutes({ app, requireAdmin, apiLimiter, logAudit });
+sttModels.ensureSttModelsOnStart();
 
 const { appTimezone, appTodayIso, appHour12 } = createTimezoneService({ pool, getSetting });
 
@@ -2070,8 +2090,8 @@ app.get('/api/settings', requireAdmin, async (_, res) => {
 
 app.get('/api/public-settings', apiLimiter, async (_, res) => {
   const out = await cacheWrap('public-settings', PUBLIC_TTL_MS, async () => {
-    const keys = ['system_name', 'system_logo', 'system_favicon', 'footer_left', 'footer_right', 'share_show_student_message', 'share_show_entry_date', 'share_show_student_names', 'share_show_group_photos', 'cookie_notice_text', 'spam_interval_min', 'photo_capture_resolution', 'photo_capture_quality', 'photo_enhance_engine', 'camera_enabled', 'screen_flash_enabled', 'screen_flash_color', 'photo_ai_face_mode', 'photo_ai_face_model', 'photo_ai_device_pref', 'timezone', 'time_format', 'calendar_week_start', 'calendar_day_start', 'calendar_day_end', 'feedback_imgbb_url', 'feedback_imgbb_key'];
-    const defaults = { system_name: 'WhatIDo', system_logo: '', system_favicon: '', spam_interval_min: '30', photo_capture_resolution: '640x480', photo_capture_quality: '0.92', photo_enhance_engine: 'auto', camera_enabled: 'true', screen_flash_enabled: 'false', screen_flash_color: '#ffffff', photo_ai_face_mode: PHOTO_AI_DEFAULT_FACE_MODE, photo_ai_face_model: PHOTO_AI_FACE_MODEL, photo_ai_device_pref: 'auto', timezone: DEFAULT_TIMEZONE, time_format: '24h', calendar_week_start: CALENDAR_WEEK_START_DEFAULT, calendar_day_start: CALENDAR_DAY_START_DEFAULT, calendar_day_end: CALENDAR_DAY_END_DEFAULT };
+    const keys = ['system_name', 'system_logo', 'system_favicon', 'footer_left', 'footer_right', 'share_show_student_message', 'share_show_entry_date', 'share_show_student_names', 'share_show_group_photos', 'cookie_notice_text', 'spam_interval_min', 'photo_capture_resolution', 'photo_capture_quality', 'photo_enhance_engine', 'camera_enabled', 'screen_flash_enabled', 'screen_flash_color', 'photo_ai_face_mode', 'photo_ai_face_model', 'photo_ai_device_pref', 'timezone', 'time_format', 'calendar_week_start', 'calendar_day_start', 'calendar_day_end', 'feedback_imgbb_url', 'feedback_imgbb_key', 'chat_stt_model'];
+    const defaults = { system_name: 'WhatIDo', system_logo: '', system_favicon: '', spam_interval_min: '30', photo_capture_resolution: '640x480', photo_capture_quality: '0.92', photo_enhance_engine: 'auto', camera_enabled: 'true', screen_flash_enabled: 'false', screen_flash_color: '#ffffff', photo_ai_face_mode: PHOTO_AI_DEFAULT_FACE_MODE, photo_ai_face_model: PHOTO_AI_FACE_MODEL, photo_ai_device_pref: 'auto', timezone: DEFAULT_TIMEZONE, time_format: '24h', calendar_week_start: CALENDAR_WEEK_START_DEFAULT, calendar_day_start: CALENDAR_DAY_START_DEFAULT, calendar_day_end: CALENDAR_DAY_END_DEFAULT, chat_stt_model: 'vosk' };
     const result = {};
     for (const k of keys) result[k] = await getSetting(k, defaults[k] || '');
     if (!/^#[0-9a-fA-F]{6}$/.test(String(result.screen_flash_color || ''))) result.screen_flash_color = '#ffffff';
@@ -2124,6 +2144,9 @@ app.put('/api/settings', requireAdmin, async (req, res) => {
     }
     if (key === 'photo_enhance_engine' && !['auto', 'server', 'client'].includes(String(value))) {
       return res.status(400).json({ error: 'photo_enhance_engine должен быть auto, server или client' });
+    }
+    if (key === 'chat_stt_model' && !['vosk', 'whisper', 'tinyasr'].includes(String(value))) {
+      return res.status(400).json({ error: 'chat_stt_model должен быть vosk, whisper или tinyasr' });
     }
     if (key === 'photo_ai_face_mode' && !PHOTO_AI_FACE_MODES.includes(String(value))) {
       return res.status(400).json({ error: `photo_ai_face_mode должен быть одним из: ${PHOTO_AI_FACE_MODES.join(', ')}` });

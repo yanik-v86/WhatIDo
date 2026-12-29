@@ -551,6 +551,8 @@ CREATE TABLE IF NOT EXISTS chat_message_user_delete (
 
 INSERT INTO settings (key, value) VALUES ('chat_retention_days', '365') ON CONFLICT (key) DO NOTHING;
 
+INSERT INTO settings (key, value) VALUES ('chat_stt_model', 'vosk') ON CONFLICT (key) DO NOTHING;
+
 INSERT INTO settings (key, value) VALUES ('notify_enabled', 'true') ON CONFLICT (key) DO NOTHING;
 INSERT INTO settings (key, value) VALUES ('notify_retention_days', '30') ON CONFLICT (key) DO NOTHING;
 INSERT INTO settings (key, value) VALUES ('notify_entry_new', 'true') ON CONFLICT (key) DO NOTHING;

@@ -2,6 +2,7 @@ node_modules
 .git
 uploads
 backups
+stt-models
 certs
 models
 wg

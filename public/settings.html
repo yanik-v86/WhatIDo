@@ -68,6 +68,7 @@
         <a href="#sec-photo-ai" data-nav="sec-photo-ai"><i data-lucide="sparkles"></i> Фото-ИИ</a>
         <a href="#sec-notify" data-nav="sec-notify"><i data-lucide="bell"></i> Уведомления</a>
         <a href="#sec-external-services" data-nav="sec-external-services"><i data-lucide="share-2"></i> Сторонние сервисы</a>
+        <a href="#sec-stt" data-nav="sec-stt"><i data-lucide="audio-lines"></i> Расшифровка голосовых</a>
         <a href="#sec-ai" data-nav="sec-ai"><i data-lucide="bot"></i> ИИ</a>
         <a href="#sec-lesson-ai" data-nav="sec-lesson-ai"><i data-lucide="notebook-pen"></i> Шаблон отчёта</a>
         <a href="#sec-faces" data-nav="sec-faces"><i data-lucide="scan-face"></i> Библиотека лиц</a>
@@ -645,6 +646,27 @@
           <label for="imgbbKey">API-ключ загрузки</label>
           <input type="text" id="imgbbKey" class="settings-input" placeholder="ключ из личного кабинета сервиса">
           <span class="hint">Ключ API сервиса загрузки картинок. Возвращается только при создании ключа в кабинете сервиса</span>
+        </div>
+      </div>
+      <div class="settings-card" id="sec-stt">
+        <div class="card-head">
+          <div class="ic"><i data-lucide="audio-lines"></i></div>
+          <h3>Расшифровка голосовых</h3>
+        </div>
+        <p class="hint">Какая модель расшифровывает голосовые сообщения в чате (кнопка «Расшифровать»). Распознавание полностью в браузере, аудио не покидает устройство.</p>
+        <div class="settings-field">
+          <label for="chatSttModel">Модель расшифровки</label>
+          <select id="chatSttModel" class="settings-input">
+            <option value="vosk">Vosk (текущая, работает без интернета)</option>
+            <option value="whisper">Whisper (tiny)</option>
+            <option value="tinyasr">TinyASR</option>
+          </select>
+          <span class="hint">Whisper и TinyASR требуют, чтобы сайт заранее скачал модели — см. ниже.</span>
+        </div>
+        <div class="settings-field">
+          <label>Модели распознавания</label>
+          <div class="stt-models" id="sttStatus"><span class="hint">Загрузка…</span></div>
+          <button class="btn-primary ghost" type="button" id="sttSyncBtn"><i data-lucide="download"></i> Скачать модели</button>
         </div>
       </div>
       <div class="settings-card" id="sec-bans">

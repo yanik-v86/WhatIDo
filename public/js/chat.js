@@ -160,19 +160,95 @@ function chatVoiceSttAvailable() {
   return !!(window.Worker && window.WebAssembly && (window.OfflineAudioContext || window.webkitOfflineAudioContext));
 }
 
+let chatSttModel = 'vosk';
+let chatSttModelLoaded = false;
+
+async function chatVoiceSttResolveModel() {
+  if (chatSttModelLoaded) return chatSttModel;
+  chatSttModelLoaded = true;
+  try {
+    const res = await fetch(`${API}/api/public-settings`);
+    const d = await res.json();
+    if (d && ['vosk', 'whisper', 'tinyasr'].includes(d.chat_stt_model)) chatSttModel = d.chat_stt_model;
+  } catch {}
+  return chatSttModel;
+}
+
+function chatVoiceSttLoadVosk() {
+  return import('/vendor/vosk/vosk.wasm.js')
+    .then(mod => mod.createVoskClient({
+      workerUrl: '/vendor/vosk/vosk.worker.js',
+      wasmUrl: '/vendor/vosk/vosk.wasm',
+      modelUrl: '/vendor/vosk/model/vosk-model-small-ru-0.22.tar.gz',
+      logLevel: -1,
+    }))
+    .then(client => ({ recognize: pcm => chatVoiceSttRecognize(client, pcm) }));
+}
+
+function chatVoiceSttWorkerRecognize(worker) {
+  return pcm => new Promise((resolve, reject) => {
+    const onMsg = e => {
+      const d = e.data;
+      if (d.type === 'result') { worker.removeEventListener('message', onMsg); resolve(d.text); }
+      else if (d.type === 'error') { worker.removeEventListener('message', onMsg); reject(new Error(d.text || 'Ошибка распознавания речи')); }
+    };
+    worker.addEventListener('message', onMsg);
+    worker.postMessage({ type: 'transcribe', pcm });
+  });
+}
+
+function chatVoiceSttLoadWhisper() {
+  return new Promise((resolve, reject) => {
+    let worker;
+    try {
+      worker = new Worker('/vendor/whisper/worker.js', { type: 'module' });
+    } catch (e) {
+      reject(new Error('Браузер не поддерживает расшифровку Whisper'));
+      return;
+    }
+    worker.addEventListener('error', () => reject(new Error('Не удалось запустить воркер Whisper')));
+    worker.addEventListener('message', e => {
+      const d = e.data;
+      if (d.type === 'ready') resolve({ recognize: chatVoiceSttWorkerRecognize(worker) });
+      else if (d.type === 'error') reject(new Error(d.text || 'Ошибка загрузки модели Whisper'));
+    });
+    worker.postMessage({ type: 'init' });
+  });
+}
+
+function chatVoiceSttLoadTinyasr() {
+  return new Promise((resolve, reject) => {
+    let worker;
+    try {
+      worker = new Worker('/vendor/tinyasr/worker.js');
+    } catch (e) {
+      reject(new Error('Браузер не поддерживает расшифровку TinyASR'));
+      return;
+    }
+    const fail = e => reject(new Error((e && e.text) || 'Ошибка загрузки модели TinyASR'));
+    worker.addEventListener('error', () => fail(null));
+    worker.addEventListener('message', e => {
+      const d = e.data;
+      if (d.type === 'ready') worker.postMessage({ type: 'model' });
+      else if (d.type === 'loaded') resolve({ recognize: chatVoiceSttWorkerRecognize(worker) });
+      else if (d.type === 'error') fail(d);
+    });
+    worker.postMessage({ type: 'init' });
+  });
+}
+
 function chatVoiceSttLoad() {
   if (chatVoiceSttClient) return Promise.resolve(chatVoiceSttClient);
   if (!chatVoiceSttClientPromise) {
-    chatVoiceSttClientPromise = import('/vendor/vosk/vosk.wasm.js')
-      .then(mod => mod.createVoskClient({
-        workerUrl: '/vendor/vosk/vosk.worker.js',
-        wasmUrl: '/vendor/vosk/vosk.wasm',
-        modelUrl: '/vendor/vosk/model/vosk-model-small-ru-0.22.tar.gz',
-        logLevel: -1,
-      }))
-      .then(client => {
-        chatVoiceSttClient = client;
-        return client;
+    chatVoiceSttClientPromise = chatVoiceSttResolveModel()
+      .then(model => {
+        if (model === 'whisper') return chatVoiceSttLoadWhisper();
+        if (model === 'tinyasr') return chatVoiceSttLoadTinyasr();
+        return chatVoiceSttLoadVosk();
+      })
+      .then(engine => {
+        chatVoiceSttClient = engine;
+        return engine;
       })
       .catch(e => {
         chatVoiceSttClientPromise = null;
@@ -271,7 +347,7 @@ async function chatVoiceSttTranscribe(voiceToken, onStage) {
     throw new Error('Не удалось загрузить модель расшифровки');
   }
   if (onStage) onStage('Расшифровываем…');
-  return chatVoiceSttQueueRun(() => chatVoiceSttRecognize(client, pcm));
+  return chatVoiceSttQueueRun(() => client.recognize(pcm));
 }
 
 async function transcribeChatVoice(btn) {

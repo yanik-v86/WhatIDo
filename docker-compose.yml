@@ -101,6 +101,7 @@ services:
       S3_SECRET_KEY: ${S3_SECRET_KEY:-whatido-secret}
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-1}
       S3_PREFIX: ${S3_PREFIX:-}
+      STT_MODELS_DIR: ${STT_MODELS_DIR:-}
     depends_on:
       db:
         condition: service_healthy
@@ -109,6 +110,7 @@ services:
     volumes:
       - ./uploads:/app/uploads
       - ./certs:/app/certs
+      - ./stt-models:/app/stt-models
 
   # S3-совместимое хранилище файлов. API 9000 доступен только внутри сети compose
   # (плюс loopback хоста для отладки/миграции).

@@ -1,6 +1,6 @@
-const DIRTY_FIELDS = ['systemName', 'timezone', 'timeFormat', 'calWeekStart', 'calDayStart', 'calDayEnd', 'spamInterval', 'footerLeft', 'footerRight', 'aiPrompt', 'aiAutoCheck', 'lessonAiPrompt', 'lessonAiEnabled', 'notesAiEnabled', 'quizAiEnabled', 'shareShowMessage', 'shareShowDate', 'shareShowNames', 'shareShowPhotos', 'cookieNoticeText', 'photoResolution', 'photoQuality', 'photoEngine', 'camEnabled', 'screenFlashEnabled', 'screenFlashColor', 'photoAiFaceMode', 'photoAiFaceModel', 'photoAiDevicePref', 'trashPurgeDays', 'notifyEnabled', 'notifyRetentionDays', 'imgbbUrl', 'imgbbKey', 'facesBrokenScanEnabled', 'facesBrokenScanInterval'];
+const DIRTY_FIELDS = ['systemName', 'timezone', 'timeFormat', 'calWeekStart', 'calDayStart', 'calDayEnd', 'spamInterval', 'footerLeft', 'footerRight', 'aiPrompt', 'aiAutoCheck', 'lessonAiPrompt', 'lessonAiEnabled', 'notesAiEnabled', 'quizAiEnabled', 'shareShowMessage', 'shareShowDate', 'shareShowNames', 'shareShowPhotos', 'cookieNoticeText', 'photoResolution', 'photoQuality', 'photoEngine', 'camEnabled', 'screenFlashEnabled', 'screenFlashColor', 'photoAiFaceMode', 'photoAiFaceModel', 'photoAiDevicePref', 'trashPurgeDays', 'notifyEnabled', 'notifyRetentionDays', 'imgbbUrl', 'imgbbKey', 'chatSttModel', 'facesBrokenScanEnabled', 'facesBrokenScanInterval'];
 const NOTIFY_IDS = [];
-const SECTION_IDS = ['sec-system', 'sec-stack', 'sec-brand', 'sec-datetime', 'sec-calendar', 'sec-antispam', 'sec-share', 'sec-ai', 'sec-lesson-ai', 'sec-notes-ai', 'sec-quiz-ai', 'sec-achievements', 'sec-tls', 'sec-backup', 'sec-trash', 'sec-form', 'sec-notify', 'sec-photo', 'sec-photo-ai', 'sec-external-services', 'sec-bans', 'sec-face-broken'];
+const SECTION_IDS = ['sec-system', 'sec-stack', 'sec-brand', 'sec-datetime', 'sec-calendar', 'sec-antispam', 'sec-share', 'sec-ai', 'sec-lesson-ai', 'sec-notes-ai', 'sec-quiz-ai', 'sec-achievements', 'sec-tls', 'sec-backup', 'sec-trash', 'sec-form', 'sec-notify', 'sec-photo', 'sec-photo-ai', 'sec-external-services', 'sec-stt', 'sec-bans', 'sec-face-broken'];
 const SPAM_MAX = 10080;
 const BAN_REASONS = {
   'honeypot': 'Антиспам-поле',
@@ -344,6 +344,8 @@ async function loadSettings() {
   if (sfc) sfc.value = /^#[0-9a-fA-F]{6}$/.test(String(s.screen_flash_color || '')) ? s.screen_flash_color : '#ffffff';
   document.getElementById('imgbbUrl').value = s.feedback_imgbb_url || '';
   document.getElementById('imgbbKey').value = s.feedback_imgbb_key || '';
+  const sttSel = document.getElementById('chatSttModel');
+  if (sttSel) sttSel.value = ['vosk', 'whisper', 'tinyasr'].includes(s.chat_stt_model) ? s.chat_stt_model : 'vosk';
   const fbe = document.getElementById('facesBrokenScanEnabled');
   const fbi = document.getElementById('facesBrokenScanInterval');
   if (fbe) fbe.checked = s.faces_broken_scan_enabled !== 'false';
@@ -357,6 +359,7 @@ async function loadSettings() {
   loadSystemInfo();
   loadPhotoAiStatus();
   loadFaceBrokenStatus();
+  loadSttStatus();
 }
 
 async function renderStats(res) {
@@ -984,6 +987,7 @@ async function saveSettings() {
         faces_broken_scan_interval: String((document.getElementById('facesBrokenScanInterval') || {}).value || '6'),
         feedback_imgbb_url: document.getElementById('imgbbUrl').value.trim(),
         feedback_imgbb_key: document.getElementById('imgbbKey').value.trim(),
+        chat_stt_model: document.getElementById('chatSttModel').value,
         ...notifySettingsPayload(notifyRetentionDays),
       } })
     });
@@ -1484,6 +1488,57 @@ const faceBrokenStatus = document.getElementById('faceBrokenStatus');
 const faceBrokenHint = document.getElementById('faceBrokenHint');
 const faceBrokenCleanupModal = document.getElementById('faceBrokenCleanupModal');
 const faceBrokenList = document.getElementById('faceBrokenList');
+const sttStatus = document.getElementById('sttStatus');
+const sttSyncBtn = document.getElementById('sttSyncBtn');
+
+function sttModelName(id) {
+  const names = { tinyasr: 'TinyASR', whisper: 'Whisper', vosk: 'Vosk' };
+  return names[id] || id;
+}
+
+async function loadSttStatus() {
+  if (!sttStatus) return;
+  try {
+    const res = await fetch(`${API}/api/stt-models/status`, { headers: hdr() });
+    if (!res.ok) throw new Error('load failed');
+    const d = await res.json();
+    if (!Array.isArray(d.items)) throw new Error('bad payload');
+    const missing = (d.missing || []).map(sttModelName);
+    if (missing.length === 0) {
+      sttStatus.innerHTML = '<span class="chip ok">Все модели скачаны</span>';
+      return;
+    }
+    sttStatus.innerHTML = `<span class="chip">Модели для распознавания не скачаны: <b>${missing.join(', ')}</b></span>`;
+  } catch {
+    sttStatus.innerHTML = '<span class="chip">Статус моделей недоступен</span>';
+  }
+}
+
+if (sttSyncBtn) sttSyncBtn.addEventListener('click', async () => {
+  sttSyncBtn.disabled = true;
+  if (sttStatus) sttStatus.innerHTML = '<span class="chip">Скачиваю модели… это может занять время</span>';
+  try {
+    const res = await fetch(`${API}/api/stt-models/sync`, { method: 'POST', headers: hdr() });
+    if (!res.ok) throw new Error('sync failed');
+    const poll = setInterval(async () => {
+      try {
+        const r = await fetch(`${API}/api/stt-models/status`, { headers: hdr() });
+        const s = await r.json();
+        if (s && Array.isArray(s.items) && s.missing.length === 0) {
+          clearInterval(poll);
+          sttSyncBtn.disabled = false;
+          loadSttStatus();
+          showToast('Модели скачаны');
+        } else if (sttStatus) {
+          sttStatus.innerHTML = `<span class="chip">Скачиваю модели… осталось: <b>${(s.missing || []).map(sttModelName).join(', ')}</b></span>`;
+        }
+      } catch {}
+    }, 3000);
+  } catch {
+    if (sttStatus) sttStatus.innerHTML = '<span class="chip">Не удалось запустить скачивание моделей</span>';
+    sttSyncBtn.disabled = false;
+  }
+});
 const faceBrokenSelectAllBtn = document.getElementById('faceBrokenSelectAllBtn');
 const faceBrokenSelectNoneBtn = document.getElementById('faceBrokenSelectNoneBtn');
 const faceBrokenSelectCount = document.getElementById('faceBrokenSelectCount');

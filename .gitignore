@@ -12,6 +12,7 @@ tmp/
 # --- Run-time data / uploads ---
 uploads/
 backups/
+stt-models/
 *.sql.gz
 *.tar.gz
 !public/vendor/vosk/model/vosk-model-small-ru-0.22.tar.gz

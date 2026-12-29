@@ -732,4 +732,35 @@ function acceptShortsAi() {
   closeShortsAi();
 }
 
+function setShortsNavOpen(open) {
+  document.body.classList.toggle('shorts-nav-open', !!open);
+  const overlay = document.getElementById('shortsNavOverlay');
+  if (overlay) overlay.hidden = !open;
+  const btn = document.getElementById('shortsMenuBtn');
+  if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+const shortsMenuBtn = document.getElementById('shortsMenuBtn');
+const shortsNavOverlay = document.getElementById('shortsNavOverlay');
+const shortsSidebar = document.getElementById('sidebar');
+if (shortsMenuBtn) shortsMenuBtn.addEventListener('click', () => setShortsNavOpen(!document.body.classList.contains('shorts-nav-open')));
+if (shortsNavOverlay) shortsNavOverlay.addEventListener('click', () => setShortsNavOpen(false));
+if (shortsSidebar) {
+  shortsSidebar.addEventListener('click', e => {
+    if (!document.body.classList.contains('shorts-nav-open')) return;
+    if (e.target.closest('.nav-dot')) return;
+    if (e.target.closest('a')) setShortsNavOpen(false);
+  });
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.body.classList.contains('shorts-nav-open')) setShortsNavOpen(false);
+});
+const shortsMobileMq = window.matchMedia('(max-width: 900px)');
+const syncShortsViewport = () => {
+  if (shortsMobileMq.matches) document.documentElement.classList.remove('sidebar-collapsed');
+  else setShortsNavOpen(false);
+};
+if (shortsMobileMq.addEventListener) shortsMobileMq.addEventListener('change', syncShortsViewport);
+syncShortsViewport();
+
 init();

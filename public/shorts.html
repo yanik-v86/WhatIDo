@@ -10,10 +10,12 @@
 <script src="js/rail.js"></script>
 </head>
 <body data-page="shorts">
+<div class="shorts-nav-overlay" id="shortsNavOverlay" hidden></div>
 <div class="layout">
   <div class="sidebar" id="sidebar"></div>
   <div class="main">
     <div class="page-head">
+      <button type="button" class="shorts-menu-btn" id="shortsMenuBtn" title="Меню" aria-label="Открыть меню" aria-controls="sidebar" aria-expanded="false"><i data-lucide="panel-left"></i></button>
       <h2>Короткие сообщения</h2>
       <p class="page-sub">Создание, поиск и редактирование коротких сообщений тьюторов</p>
     </div>
@@ -33,11 +35,11 @@
     </div>
 
     <div class="filters" id="shortsFilters">
-      <div class="shorts-search-wrap">
+      <div class="shorts-search-wrap filter-field--full">
         <label for="shortsSearch">Поиск</label>
         <input type="text" id="shortsSearch" class="search-input" placeholder="ФИО, тема, текст сообщения" autocomplete="off">
       </div>
-      <div>
+      <div class="filter-field--full">
         <label for="shortsGroup">Группа</label>
         <select id="shortsGroup" class="search-input">
           <option value="">Все группы</option>
@@ -68,14 +70,14 @@
           <option value="-1">−1 (плохо)</option>
         </select>
       </div>
-      <div>
+      <div class="filter-field--full">
         <label for="shortsOrder">Сортировка</label>
         <select id="shortsOrder" class="search-input">
           <option value="desc">Сначала новые</option>
           <option value="asc">Сначала старые</option>
         </select>
       </div>
-      <div>
+      <div class="filter-field--full">
         <label for="shortsDeleted">Удалённые</label>
         <label class="toggle" style="padding:4px 6px">
           <input type="checkbox" id="shortsDeleted">
@@ -83,7 +85,7 @@
           <span class="toggle-text"><small>Показать корзину</small></span>
         </label>
       </div>
-      <div class="shorts-clear-wrap">
+      <div class="shorts-clear-wrap filter-field--full">
         <button class="btn-primary ghost" id="shortsClearBtn" type="button">
           <i data-lucide="filter-x" style="width:15px;height:15px;vertical-align:-3px"></i> Сбросить
         </button>
@@ -261,10 +263,65 @@
 .shorts-compact-text { min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word }
 
 .ai-suggestion { background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px;min-height:60px;max-height:250px;overflow:auto;white-space:pre-wrap;font-family:inherit;font-size:.88rem }
-@media(max-width:640px){
-  .shorts-actions { margin-left:0;width:100% }
+
+.shorts-menu-btn { display:none;align-items:center;justify-content:center;width:40px;height:40px;flex-shrink:0;padding:0;border:1px solid var(--border);border-radius:10px;background:var(--card);color:var(--text);cursor:pointer }
+.shorts-menu-btn svg { width:20px;height:20px }
+.shorts-nav-overlay { display:none }
+
+@media (max-width:900px){
+  body[data-page="shorts"].shorts-nav-open { overflow:hidden }
+  body[data-page="shorts"] .layout { display:block;min-height:100dvh }
+  body[data-page="shorts"] .sidebar { width:min(84vw,300px) !important;transform:translateX(-105%);transition:transform .22s ease;z-index:80;box-shadow:0 18px 48px rgba(0,0,0,.35);padding-bottom:env(safe-area-inset-bottom) }
+  body[data-page="shorts"].shorts-nav-open .sidebar { transform:translateX(0) }
+  body[data-page="shorts"] .sidebar .sidebar-rail-btn { display:none }
+  body[data-page="shorts"] .main { margin-left:0;padding:14px 12px calc(24px + env(safe-area-inset-bottom));min-width:0 }
+  body.has-dock-bottom[data-page="shorts"] .main { padding-bottom:calc(24px + var(--dock-bottom-space,80px)) }
+  .shorts-menu-btn { display:inline-flex }
+  .shorts-nav-overlay:not([hidden]) { display:block;position:fixed;inset:0;z-index:78;background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px) }
+  .page-head { flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:14px }
+  .page-head h2 { font-size:1.2rem }
+  .page-head .page-sub { flex:1 1 100%;font-size:.82rem;line-height:1.35;margin:0 }
+  .actions-row { gap:8px;margin-bottom:10px !important }
+  .actions-row > * { flex:1 1 100% }
+  #addShortsBtn { width:100%;justify-content:center;min-height:42px }
+  #shortsViewToggle { display:flex;width:100% }
+  #shortsViewToggle button { flex:1;justify-content:center;padding:9px 10px;font-size:.8rem;line-height:1.2;white-space:normal;text-align:center }
+  .filters { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end;margin-bottom:14px }
+  .filters > div { min-width:0 }
+  .filters > .filter-field--full { grid-column:1 / -1 }
+  .filters input:not([type=checkbox]),.filters select { width:100%;max-width:none !important;min-width:0;font-size:16px }
+  .filters label { margin-bottom:3px }
+  .filters label.toggle { padding:8px 10px;min-height:42px;box-sizing:border-box }
   .shorts-clear-wrap { margin-left:0;width:100% }
-  .shorts-clear-wrap .btn-primary { width:100% }
+  .shorts-clear-wrap .btn-primary { width:100%;min-height:42px;justify-content:center }
+  .shorts-state-row { margin:-4px 0 10px;gap:6px 12px;font-size:.8rem }
+  .lesson-item { padding:12px;gap:8px }
+  .lesson-item-head { gap:6px 8px }
+  .lesson-item-head .lesson-group { min-width:0;overflow-wrap:anywhere }
+  .shorts-actions { margin-left:0;width:100%;gap:6px }
+  .shorts-actions .btn-link { flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;text-align:center;min-height:36px;padding:8px 10px;font-size:.78rem }
+  .shorts-item .lesson-text { font-size:.88rem !important;line-height:1.55 !important;padding:8px 10px 8px 12px }
+  .shorts-author { justify-content:flex-start;align-self:stretch;text-align:left;gap:8px }
+  .shorts-author .lesson-author-name { max-width:160px }
+  .usage-chip { padding:5px 11px;font-size:.76rem }
+  .shorts-compact-topic { flex-wrap:wrap }
+  .shorts-compact-row { padding:7px 10px;gap:6px 8px;font-size:.86rem }
+  .shorts-compact-name { white-space:normal;overflow-wrap:anywhere }
+  .shorts-lines-foot { gap:4px }
+  .delta-seg { width:100% }
+  .delta-seg-btn { flex:1;padding:10px 8px;min-height:40px }
+  .pager button { padding:8px 13px }
+  .modal-overlay { padding:12px }
+  .edit-modal { width:94vw !important;max-width:94vw !important;max-height:92dvh !important;overflow-y:auto;overscroll-behavior:contain;padding:16px;gap:12px;border-radius:14px }
+  .edit-modal input,.edit-modal select,.edit-modal textarea { font-size:16px }
+  #shortsModal .settings-row { flex-direction:column !important;align-items:stretch !important;gap:10px !important }
+  #shortsModal .settings-row > .settings-field { flex:1 1 auto !important;width:100% !important;min-width:0 }
+  #shortsModal .settings-stack { max-width:none !important }
+  .edit-modal .card-foot { gap:8px }
+  .edit-modal .card-foot > .field-note { flex:1 1 100%;margin-right:0 !important }
+  .edit-modal .card-foot .btn-primary { flex:1 1 45%;justify-content:center;text-align:center;min-height:42px }
+  .ai-suggestion { max-height:40dvh }
+  .toast { max-width:calc(100vw - 24px);padding:10px 16px;font-size:.84rem }
 }
 </style>
 </body>

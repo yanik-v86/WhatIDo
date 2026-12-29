@@ -12,7 +12,7 @@ function renderStats(s, disk) {
     const pct = disk.used_pct;
     const color = pct > 90 ? '#ef4444' : pct > 70 ? '#f59e0b' : '#16a34a';
     diskHtml = `
-    <div class="stat">
+    <div class="stat stat-disk">
       <div>${disk.used} <span class="stat-sub">/ ${disk.total}</span></div>
       <div class="label">Диск: свободно ${disk.free} (${100 - pct}%)</div>
       <div class="stat-bar"><i style="width:${pct}%;background:${color}"></i></div>
@@ -482,9 +482,41 @@ function closeDashReasonModal() {
   if (ta) ta.value = '';
 }
 
+function setDashNavOpen(open) {
+  document.body.classList.toggle('dash-nav-open', !!open);
+  const overlay = document.getElementById('dashNavOverlay');
+  if (overlay) overlay.hidden = !open;
+  const btn = document.getElementById('dashMenuBtn');
+  if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+const dashMenuBtn = document.getElementById('dashMenuBtn');
+const dashNavOverlay = document.getElementById('dashNavOverlay');
+const dashSidebar = document.getElementById('sidebar');
+if (dashMenuBtn) dashMenuBtn.addEventListener('click', () => setDashNavOpen(!document.body.classList.contains('dash-nav-open')));
+if (dashNavOverlay) dashNavOverlay.addEventListener('click', () => setDashNavOpen(false));
+if (dashSidebar) {
+  dashSidebar.addEventListener('click', e => {
+    if (!document.body.classList.contains('dash-nav-open')) return;
+    if (e.target.closest('.nav-dot')) return;
+    if (e.target.closest('a')) setDashNavOpen(false);
+  });
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.body.classList.contains('dash-nav-open')) setDashNavOpen(false);
+});
+const dashMobileMq = window.matchMedia('(max-width: 900px)');
+const syncDashViewport = () => {
+  if (dashMobileMq.matches) document.documentElement.classList.remove('sidebar-collapsed');
+  else setDashNavOpen(false);
+};
+if (dashMobileMq.addEventListener) dashMobileMq.addEventListener('change', syncDashViewport);
+syncDashViewport();
+
 (async () => {
   if (await checkAuth()) {
     buildSidebar(document.body.dataset.page);
+    renderIcons();
     loadDashboard();
   }
 })();

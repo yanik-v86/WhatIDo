@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Дашборд — Админ-панель</title>
 <link rel="stylesheet" href="admin.css">
 <link rel="stylesheet" href="/admin-dark.css" disabled id="themeCss">
@@ -44,13 +44,81 @@
   .digest-view-images { display:flex; gap:10px; flex-wrap:wrap; margin-top:6px; }
   .digest-view-image { position:relative; border:1px solid var(--border); border-radius:8px; overflow:hidden; width:150px; height:110px; flex-shrink:0; cursor:pointer; }
   .digest-view-image img { width:100%; height:100%; object-fit:cover; display:block; }
+  .dash-menu-btn { display:none; align-items:center; justify-content:center; width:40px; height:40px; flex-shrink:0; padding:0; border:1px solid var(--border); border-radius:10px; background:var(--card); color:var(--text); cursor:pointer; }
+  .dash-menu-btn svg { width:20px; height:20px; }
+  .dash-nav-overlay { display:none; }
+  @media (max-width:900px) {
+    body[data-page="dashboard"].dash-nav-open { overflow:hidden; }
+    body[data-page="dashboard"] .layout { display:block; min-height:100dvh; }
+    body[data-page="dashboard"] .sidebar { width:min(84vw,300px) !important; transform:translateX(-105%); transition:transform .22s ease; z-index:80; box-shadow:0 18px 48px rgba(0,0,0,.35); padding-bottom:env(safe-area-inset-bottom); }
+    body[data-page="dashboard"].dash-nav-open .sidebar { transform:translateX(0); }
+    body[data-page="dashboard"] .sidebar .sidebar-rail-btn { display:none; }
+    body[data-page="dashboard"] .main { margin-left:0; padding:14px 12px calc(24px + env(safe-area-inset-bottom)); min-width:0; }
+    body.has-dock-bottom[data-page="dashboard"] .main { padding-bottom:calc(24px + var(--dock-bottom-space, 80px)); }
+    .dash-menu-btn { display:inline-flex; }
+    .dash-nav-overlay:not([hidden]) { display:block; position:fixed; inset:0; z-index:78; background:rgba(0,0,0,.45); -webkit-backdrop-filter:blur(2px); backdrop-filter:blur(2px); }
+    .page-head { align-items:center; flex-wrap:wrap; gap:6px 12px; margin-bottom:16px; }
+    .page-head h2 { font-size:1.2rem; }
+    .page-head .page-sub { flex:1 0 100%; margin:0; }
+    .stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-bottom:16px; }
+    .stat { padding:12px 14px; }
+    .stat .num { font-size:1.5rem; }
+    .stat .label { font-size:.74rem; }
+    .stat .stat-sub { font-size:.85rem; }
+    .stat-disk { display:none; }
+    .dash-grid, .dash-col { gap:14px; }
+    .dash-card { padding:14px; gap:12px; border-radius:12px; min-width:0; }
+    .dash-card h3 { font-size:.94rem; gap:8px; }
+    .dash-card h3 .ic { width:26px; height:26px; border-radius:8px; }
+    .chart { height:120px; gap:3px; }
+    .bar-col { gap:4px; }
+    .bar { max-width:20px; border-radius:3px 3px 0 0; }
+    .bar-day { font-size:.6rem; }
+    .bar-col:nth-child(even) .bar-day { visibility:hidden; }
+    .recent-item { gap:10px; padding:7px 2px; }
+    .recent-item img, .recent-item .thumb { width:40px; height:40px; }
+    .recent-item .r-link { opacity:1; }
+    .recent-item .r-meta { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .photos-grid-dash { gap:6px; }
+    .actions-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+    .action-btn { padding:10px 6px; gap:6px; font-size:.72rem; line-height:1.2; text-align:center; min-height:68px; justify-content:center; }
+    .action-btn .aic i { width:20px; height:20px; }
+    .active-item { padding:8px 10px; flex-wrap:wrap; }
+    .active-item .a-right { gap:6px; }
+    .top-item { padding:7px 10px; gap:8px; }
+    .top-name { white-space:normal; overflow-wrap:anywhere; }
+    .lesson-dash-item { padding:8px 2px; }
+    .lesson-dash-when { margin-left:0; }
+    .digest-dash-item { padding:10px; gap:8px; }
+    .digest-dash-preview { width:56px; height:44px; }
+    .digest-dash-text { -webkit-line-clamp:2; }
+    .digest-dash-actions .btn-xs { min-height:36px; padding:6px 12px; display:inline-flex; align-items:center; }
+    .post-task { padding:10px; }
+    .post-task-head { align-items:flex-start; gap:6px 10px; }
+    .post-task-title, .post-task-meta, .post-task-hint { overflow-wrap:anywhere; }
+    .post-task-step { white-space:normal; min-height:32px; }
+    .post-task-actions .btn-xs { flex:1 1 auto; min-height:40px; display:inline-flex; align-items:center; justify-content:center; }
+    .digest-view-preview { max-height:220px; }
+    .digest-view-image { width:110px; height:82px; }
+    .digest-modal-body { max-height:56dvh; }
+    .modal-overlay:not(#imgModal) { padding:12px; }
+    .edit-modal { width:94vw !important; max-width:94vw !important; max-height:92dvh !important; overflow-y:auto; overscroll-behavior:contain; padding:16px; gap:12px; border-radius:14px; }
+    .edit-modal input, .edit-modal select, .edit-modal textarea { font-size:16px; }
+    #digestViewModal .edit-modal { display:flex; flex-direction:column; overflow:hidden; }
+    #digestViewModal .card-foot button, #digestViewModal .card-foot a { flex:1 1 auto; justify-content:center; text-align:center; }
+  }
+  @media (max-width:400px) {
+    .actions-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  }
 </style>
 </head>
 <body data-page="dashboard">
+<div class="dash-nav-overlay" id="dashNavOverlay" hidden></div>
 <div class="layout">
   <div class="sidebar" id="sidebar"></div>
   <div class="main">
     <div class="page-head">
+      <button type="button" class="dash-menu-btn" id="dashMenuBtn" title="Меню" aria-label="Открыть меню" aria-controls="sidebar" aria-expanded="false"><i data-lucide="panel-left"></i></button>
       <h2>Дашборд</h2>
       <p class="page-sub">Сводка по журналу и группам</p>
     </div>
